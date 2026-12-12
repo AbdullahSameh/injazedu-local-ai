@@ -468,9 +468,25 @@ a failed alert and confirm the history shows its reason.
 - [X] T552 *(operator)* Run the development smoke (`quickstart.md` §2), including reading the student group.
   - **2026-11-23:** the operator reports done. Development holds four sent alerts, every one edited to its
     final state, plus all three press kinds.
-- [ ] T553 *(operator)* Go live in production (`quickstart.md` §4): `pg_dump`, deploy `0013`, set
+- [X] T553 *(operator)* Go live in production (`quickstart.md` §4): `pg_dump`, deploy `0013`, set
   `MODERATION_PANEL_BASE_URL`, designate the group, `tg-doctor`, the first rules, then read every student
   group the next day.
+  - **2026-11-23, deployed:** `1858a03` (PR #22), the previous revision being `79e7898`.
+    - The dump was written first: `dumps/injaz_ai-20261123T183659Z-before-79e78986ab16.dump`.
+    - Migration `0012 → 0013` applied. Every service is up, and both health checks pass.
+    - `MODERATION_PANEL_BASE_URL` is set in `ai-worker` and `ai-telegram`, and the tick enqueues
+      `evaluate_alert_rules`.
+    - The database had 0 rules, 0 alerts and no destination.
+  - **2026-11-23, designated:** "Injaz Moderators Alert 🚨". Promoting the bot upgraded it, as in §1 step 2.
+    - Row 19074 (`-1004464263754`, supergroup, bot administrator, not monitored) is the destination.
+    - The old row 19072 (`-5396121594`) points to it through `migrated_to_chat_id`.
+    - `tg_doctor` reads `designated — Injaz Moderators Alert 🚨; bot can post (administrator); not monitored`,
+      with no ⚠. The database still has 0 rules and 0 alerts.
+  - **2026-11-24, the first rule:** `incident_flagged` on the monitored group (rule 1), enabled 00:45 Riyadh time;
+    the next-day read was done by the operator.
+  - **2026-12-12, closed** (agent, read-only check of production): revision `0013`; one destination (row 19074,
+    not monitored); one enabled rule; 72 alerts, 60 `sent` (latest 2026-12-12) and 12 `not_sent`
+    (`subject_ended`), none `failed` or `unknown`; 3 button acts (2 `alert_false_positive`, 1 `alert_handled`).
 
 ---
 

@@ -4,20 +4,24 @@ Every step is the operator's except where marked "agent". Git is the operator's 
 
 ## §1 — Development: the alert group and the probes
 
-1. Create a private Telegram group, "Moderators — dev". Make it a **supergroup** before adding anyone.
-   Telegram does this when "Chat history for new members" is set to visible. This avoids V5's migration
-   failure.
-2. Add the development bot and one test moderator account. The bot needs no admin right there.
+1. Create a private Telegram group, "Moderators — dev", with the development bot and one test moderator
+   account.
+2. Make the bot an **administrator with every right switched off** (Group → Administrators → Add admin).
+   - **Telegram turns the group into a supergroup** at this step, or when "Chat history for new members"
+     is set to visible, and gives it a new chat id. Found in development 2026-11-17 and again in production
+     2026-11-23.
+   - Telegram Groups then lists the group **twice**. Use the row of type "Supergroup" (مجموعة كبيرة), with
+     the bot "Administrator".
+   - The old "Group" row stays as the record of the upgrade. It is linked to the new row and is never
+     offered as the destination.
 3. Run `make migrate`. Rebuild the `migrate` image first if it may be stale. Then restart `ai-worker` and
    `ai-telegram`.
 4. Panel → Telegram Groups → the new group → **Use as alert destination**.
 
-   **If Telegram promoted the group after the bot joined** (found 2026-11-17): Telegram Groups lists the
-   group twice. The old basic-group row ("Group", bot "Member") is dead; the panel no longer offers it as
-   the destination. The new supergroup row may show the bot as **Restricted**: Telegram restricts members
-   carried over by the promotion, which the destination does not accept. Make the bot an administrator of the
-   alert group with every right switched off (Group → Administrators → Add admin). Its row then reads
-   "Administrator" and offers **Use as alert destination**.
+   - **If the supergroup row shows the bot as Restricted:** this happens when the upgrade came from the
+     history setting rather than the admin step. Telegram restricts members carried over by the upgrade,
+     and the destination does not accept that standing. Make the bot an administrator as in step 2; its row
+     then reads "Administrator" and offers the action.
 5. Run `make tg-doctor`. It should report "alert destination: designated, bot can post, not monitored".
 6. Run the probes (research §0b) and record the results in `research.md`:
    - **P1:** after 3 days, check that a dev alert can still be edited.
@@ -56,8 +60,9 @@ Run `make check`. It runs ruff, mypy, pytest (including `tests/moderation/alerts
 
 ## §4 — Production
 
-1. Create the production "Moderators" supergroup with every moderator and the bot. Set "Chat history for
-   new members" to visible **before** adding the bot; otherwise follow §1 step 4's recovery note.
+1. Create the production "Moderators" group with every moderator and the bot, and make the bot an
+   administrator with no rights. Telegram then upgrades it to a supergroup, so it appears twice in the panel
+   (§1, step 2). Designate the "Supergroup" row.
 2. Deploy. The migration is `0013`. Take a `pg_dump` first, as for every production write.
 3. Set `MODERATION_PANEL_BASE_URL` in the production `.env`, and recreate `ai-worker` and `ai-telegram`.
 4. Designate the group in the panel, then run `tg-doctor` the way `docs/runbooks/production-deployment.md`
