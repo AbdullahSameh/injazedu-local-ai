@@ -2,9 +2,9 @@
 Active feature: **TG-M6 — Alerts** (`specs/013-tg-m6-alerts/`). The suggested branch is `m6/alerts`, created
 by the operator.
 
-> **Status (2026-11-23): verified in development, awaiting production.** Tasks T501–T552 are done, including
-> the development probes and smoke (`research.md` §0b). T553, the production go-live, is the operator's
-> (`quickstart.md` §4). Rule guide: `docs/runbooks/tg-alert-rules.md`.
+> **Status (2026-12-12): live in production; closed.** Tasks T501–T553 are done. Deployed 2026-11-23
+> (`1858a03`, revision `0013`); the first rule (`incident_flagged`) has been on since 2026-11-24, with 60 alerts
+> sent by 2026-12-12 (T553). Rule guide: `docs/runbooks/tg-alert-rules.md`.
 > - **The panel:** Alert Rules (no delete), Alerts (read-only, paged at 10), "Use as alert destination" and
 >   "Stop using" on Telegram Groups, and an "Alerts" section on the incident page.
 > - **`make tg-doctor`:** reports the destination (D5).
