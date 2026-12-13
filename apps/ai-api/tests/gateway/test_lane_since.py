@@ -78,3 +78,45 @@ async def test_release_leaves_since_to_expire_and_the_lease_is_gone(
     assert await gateway_redis.get(f"ai:gw:{gateway_redis_namespace}:lane:llm:lease") is None
     pttl = await gateway_redis.pttl(f"ai:gw:{gateway_redis_namespace}:lane:llm:since")
     assert pttl == -2 or 0 < pttl <= 1000
+
+
+class _StalledSinceLane(Lane):
+    """A lane whose `since` write never finishes, so a test can cancel the caller inside it."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.writing_since = asyncio.Event()
+
+    async def _mark_since(self, token: str, ttl_ms: int) -> None:
+        self.writing_since.set()
+        await asyncio.Event().wait()
+
+
+async def test_a_caller_cancelled_while_since_is_written_releases_the_lease(
+    gateway_redis: Redis, gateway_redis_namespace: str
+) -> None:
+    """Review fix (2026-12-13). The `since` write is an await between winning the lease and
+    `hold`'s watchdog and `finally`. A cancellation there (a call deadline, a worker shutdown) must
+    still release the lease (M1 FR-034), not leave the lane held until its TTL with nobody to
+    release it."""
+    lane = _StalledSinceLane(
+        gateway_redis,
+        "llm",
+        lease_ttl_s=30.0,
+        renew_interval_s=10.0,
+        poll_interval_s=0.2,
+        key_prefix=f"ai:gw:{gateway_redis_namespace}",
+    )
+    lease_name = f"ai:gw:{gateway_redis_namespace}:lane:llm:lease"
+
+    task = asyncio.create_task(lane.acquire(timeout_s=2.0))
+    await asyncio.wait_for(lane.writing_since.wait(), timeout=2.0)
+    assert await gateway_redis.get(lease_name) is not None
+
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+    assert await gateway_redis.get(lease_name) is None

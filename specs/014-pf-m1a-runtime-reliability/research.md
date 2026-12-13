@@ -159,6 +159,12 @@ track; grep-checked, no collision).
 - **Alternatives**: An optional scheduler. A dead scheduler would then stay green overall and the monitor would need a
   per-component rule.
 
+- **Amendment (2026-12-13, review)**: the probe also reads `ai:scheduler:lease` and reports `down` unless it equals
+  the heartbeat's `holder`. Without it, the "fails the deploy" claim above did not hold: SIGTERM releases the lease
+  but leaves the heartbeat for up to `stale_s`, so `deploy.sh`'s first HTTP 200 could come from the old instance's
+  heartbeat while the new scheduler never started (§3 step 3 measured 27 s of `ok` after a stop). The cost: a
+  handover to a standby shows `down` for up to one cycle.
+
 ### D-PF-10 — Queue signals read Dramatiq's layout, pinned by a contract test
 - **Decision**: For each queue in `DECLARED_QUEUES = ("default", "moderation_attention", "moderation_classify")`
   (a new constant in `app/infrastructure/queue.py`), the probe reads:
@@ -196,6 +202,10 @@ track; grep-checked, no collision).
   - The sibling key leaves M1's Lua scripts and lease semantics untouched.
 - **Alternatives**: Encoding the time into the token, which changes the token's value; a Lua change to release, which
   touches M1's scripts for a health signal.
+
+- **Amendment (2026-12-13, review)**: the `since` write is an `await` between winning the lease and `hold`'s
+  `finally`. If the caller is cancelled there, `acquire` now releases the lease before re-raising, so the lane is not
+  left held until its TTL (M1 FR-034).
 
 ### D-PF-12 — Telegram: the oldest pending update
 - **Decision**: The existing pending count query gains `min(received_at)`. That is the same predicate and the same
@@ -254,6 +264,10 @@ track; grep-checked, no collision).
 - **Alternatives**: Removing them. They are documented and validated M1 settings, and the scripts' retry is real
   behaviour an operator may want to tune.
 
+- **Amendment (2026-12-13, review)**: the scripts run in the `migrate` service, which did not pass the three
+  settings, so they always read the defaults. `migrate` now passes them through, like `ai-classifier`, and a test
+  checks both services.
+
 ### D-PF-16 — Logging
 - **Decision**: `_EXTRA_KEYS` gains `"tenant_id"`, and nothing else. `test_logging_extras.py` already proves unlisted
   keys are dropped. A new test proves `tenant_id` passes and adds a generic unlisted key to the drop cases (FR-624).
@@ -277,6 +291,11 @@ track; grep-checked, no collision).
     cases with no database. It lives under Feature because `check.sh` runs only that suite (F11).
 - **Alternatives**: A check in `TestCase::setUp`. It fails each test separately instead of refusing the run, and the
   `DatabaseTransactions` trait connects before a test body.
+
+- **Amendment (2026-12-13, review)**: the guard now judges the whole resolved connection
+  (`TestDatabaseGuard::checkConnection`). It refuses a driver other than `pgsql`, and any `connect_via_database`,
+  `read` or `write` key, before the name, host and runtime rules. Laravel connects to `connect_via_database` in
+  preference to `database`, and a `DB_URL` query string can set any of the three.
 
 ### D-PF-18 — Composer scripts
 - **Decision**: Delete `"@php artisan migrate --force"` from `setup` and `"@php artisan migrate --graceful --ansi"`
@@ -315,4 +334,25 @@ track; grep-checked, no collision).
 
 ## §3. Development smoke
 
-*Filled at implementation (quickstart §1).*
+Run 2026-12-13 by the agent (T642), on the development stack (Docker Desktop on the MacBook), after `make up`
+rebuilt every image from the working tree. `make check` ran at the same time; neither touched the other's keys or
+databases.
+
+| Step | What was done | Result |
+|---|---|---|
+| 1 | `make up`, then `docker compose ps` | All eight services up: `postgres`, `redis`, `ai-api`, `ai-worker`, `ai-classifier`, `ai-telegram`, `ai-control` and `ai-scheduler`. No `n8n` service exists. `ai-scheduler` uses 28 MiB of its 128 MiB limit. |
+| 2 | `make health` | HTTP 200, overall `ok`. `scheduler` `ok`: heartbeat 3 s old, 0 jobs. `queues` lists the three declared queues; it is `degraded` with 1 dead letter in `default`, which leaves the verdict `ok` (optional). `gateway_state` `ok`, with `llm` and `embed` both free. `telegram_ingestion` `ok`, with `oldest_pending_update_age_s: null` and 0 pending updates. |
+| 3 | `docker compose stop ai-scheduler`, then `/health` every 3 s | Still `ok` while the last heartbeat lived. At +27 s: `scheduler: down` ("no heartbeat: the scheduler is not running"), overall `down`, HTTP 503. After `start`, HTTP 200 with a new holder at +3 s. |
+| 4 | `--scale ai-scheduler=2` | The new instance logged "scheduler started with 0 jobs; standing by until the lease is free". `docker stop` on the holder: the standby logged "scheduler lease won; dispatching" and `/health` named the new holder at +3 s, because SIGTERM released the lease. `/health` stayed `ok` throughout. Scaled back to 1; one instance holds. (T614 measured the SIGKILL case at 25 s, the TTL + cycle bound.) |
+| 5 | `ai-api` recreated with `API_DOCS_ENABLED` `false`, `true` and empty | `false` and empty: `/docs`, `/redoc` and `/openapi.json` all 404. `true`: all three 200. `/health/live` 200 in every case. The values were passed as shell overrides, so `.env` was not edited, and `ai-api` was left on `.env`'s value. This development `.env` holds `false`, not `.env.example`'s `true`. |
+| 6 | `.env.testing` edited to `DB_DATABASE=injaz_ai`, then `other_test`; `vendor/bin/phpunit` | Both refused before any test, exit 1: `database name "injaz_ai" is not exactly "injaz_ai_test"`, then the same for `other_test`. The file was restored byte-identical. Also refused: `DB_HOST=db.example.com`, a remote `DB_URL` and a shell `APP_ENV=local`. With the file restored, the Feature suite ran 296 tests, all passing. |
+
+**After the review fixes (2026-12-13):** steps 3 and 4 were recorded before the lease rule (D-PF-09 amendment).
+With it, step 3's `docker compose stop` shows `down` at once, not at +27 s. In step 4, `/health` shows `down` from
+the holder's stop until the standby's next cycle (≤ 5 s), rather than staying `ok`. These were not re-run.
+
+**Acceptance read from these results** (quickstart §4):
+- A9 (SC-601, SC-602, SC-603): the tests, plus steps 3 and 4.
+- A6 (SC-605): the test, plus step 5. The production half is quickstart §3 step 3.
+- SC-607: step 6.
+- A5 (SC-604): the signal half, step 3, where `down` showed within 30 s. The alerting half waits for PF-M0-E2 (G5).

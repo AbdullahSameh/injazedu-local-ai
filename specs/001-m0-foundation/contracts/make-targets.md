@@ -20,7 +20,7 @@ contract; the implementations may change.
 | `make check` | The quality gate: ruff, mypy, pytest, the PHP feature test, and a secret scan. Offline, no model | FR-025, SC-009 |
 | `make test-db-reset` | Drops and recreates `injaz_ai_test` from migrations. Refuses any database whose name lacks `_test` | FR-029 |
 | `make mem-report` | `docker stats` against the 5 GB budget, per service and total | SC-004 |
-| `make automation-up` | Starts n8n deliberately (`--profile automation`). Not part of `make up` | FR-003 |
+| ~~`make automation-up`~~ | ~~Starts n8n deliberately (`--profile automation`). Not part of `make up`~~ **Removed by PF-M1a (2026-12-13; FR-628, D-PF-19, ISS-33):** the target and the `n8n` service are gone. No plan uses n8n (PD-17), the image was unpinned, and it was never started in production. FR-003's rule, that optional components stay out of `make up`, still holds for the remaining profiles (`tools`, `devtools`). | FR-003 |
 
 ## Behavioral requirements on these commands
 

@@ -271,7 +271,9 @@ describes every route to anyone who reaches the service.
 **Health signals (PF-M1-E4)**
 - **FR-611** `/health` gains a `scheduler` component:
   - heartbeat age, whether a holder exists, the number of registered jobs, and each job's last dispatch age;
-  - `down` when there is no heartbeat or it is older than 30 seconds;
+  - `down` when there is no heartbeat, it is older than 30 seconds, or its writer no longer holds the lease
+    (amended 2026-12-13 after review: SIGTERM releases the lease but leaves the heartbeat, which kept `/health` `ok`
+    for up to 30 s after a stop);
   - `degraded` when a job is late;
   - **required**, so it takes part in the overall verdict. Both `down` and `degraded` answer HTTP 503.
 - **FR-611a** **A job is late** when either:

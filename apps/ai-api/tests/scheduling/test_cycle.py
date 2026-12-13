@@ -76,12 +76,17 @@ async def _cycle(
 
 
 async def _cycling(
-    redis: Redis, token: str, jobs: tuple[JobSpec, ...], prefix: str, stop: asyncio.Event
+    redis: Redis,
+    token: str,
+    jobs: tuple[JobSpec, ...],
+    prefix: str,
+    stop: asyncio.Event,
+    **overrides: Any,
 ) -> None:
     """One instance's loop with no release on exit: stopping it is a crash, not a shutdown."""
     state = SchedulerState(token=token)
     while not stop.is_set():
-        state = await _cycle(redis, state, jobs, prefix)
+        state = await _cycle(redis, state, jobs, prefix, **overrides)
         await asyncio.sleep(CYCLE_S)
 
 
@@ -103,12 +108,18 @@ async def test_two_instances_send_exactly_once_per_interval(
     sends = _Sends()
     other: Redis = Redis.from_url(redis_url(), decode_responses=True)
     stop = asyncio.Event()
+    # A 1 s lease rather than LEASE_TTL_MS (200 ms): with a 50 ms cycle, 200 ms tolerates a stall of
+    # only ~150 ms, and under the full suite one such stall handed the lease to the standby
+    # mid-run (2026-12-13). A takeover is legitimate, but this test is about one steady holder.
+    steady = {"lease_ttl_ms": 1_000}
     try:
         tasks = [
             asyncio.create_task(
-                _cycling(sched_redis, "a", (sends.job_for("a"),), sched_prefix, stop)
+                _cycling(sched_redis, "a", (sends.job_for("a"),), sched_prefix, stop, **steady)
             ),
-            asyncio.create_task(_cycling(other, "b", (sends.job_for("b"),), sched_prefix, stop)),
+            asyncio.create_task(
+                _cycling(other, "b", (sends.job_for("b"),), sched_prefix, stop, **steady)
+            ),
         ]
         await asyncio.sleep(INTERVAL_S * 30)
         stop.set()
@@ -249,6 +260,8 @@ async def test_a_failing_job_does_not_stop_the_next_job_or_the_heartbeat(
     assert warnings[0].levelno == logging.WARNING
     # N2: the exception's text is never logged, only its class.
     assert "payload" not in warnings[0].getMessage()
+    # FR-607: the failure names the job (`actor`) and its interval (review fix, 2026-12-13).
+    assert "interval 60s" in warnings[0].getMessage()
 
     # The next cycle runs: the broken job is retried; the fine job's claim still holds.
     state = await _cycle(sched_redis, state, jobs, sched_prefix)

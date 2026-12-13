@@ -13,7 +13,7 @@ from typing import Any
 
 from app.application.health_service import ComponentState
 from app.application.probes import scheduler as scheduler_probe
-from app.application.scheduling.lease import heartbeat_key, last_dispatch_key
+from app.application.scheduling.lease import heartbeat_key, last_dispatch_key, lease_key
 from redis.asyncio import Redis
 
 NOW = 1_800_000_000.0
@@ -40,7 +40,9 @@ async def _beat(
     stale_s: float = STALE_S,
     late_grace_s: float = GRACE_S,
     jobs: dict[str, float] | None = None,
+    lease: str | None = TOKEN,
 ) -> None:
+    """Writes the heartbeat and, unless `lease` is None, the lease the heartbeat's writer holds."""
     payload = {
         "ts": ts,
         "holder": TOKEN,
@@ -53,6 +55,8 @@ async def _beat(
         "jobs": jobs or {},
     }
     await redis.set(heartbeat_key(health_prefix_of(prefix)), json.dumps(payload))
+    if lease is not None:
+        await redis.set(lease_key(health_prefix_of(prefix)), lease)
 
 
 async def _check(redis: Redis, prefix: str, at: float = NOW) -> Any:
@@ -65,6 +69,32 @@ async def test_no_heartbeat_is_down(health_redis: Redis, health_prefix: str) -> 
     assert report.status == ComponentState.DOWN
     assert report.required is True
     assert "no heartbeat" in report.detail
+
+
+async def test_a_fresh_heartbeat_with_no_lease_holder_is_down(
+    health_redis: Redis, health_prefix: str
+) -> None:
+    """Review fix (2026-12-13): a scheduler stopped by SIGTERM releases its lease but leaves its
+    heartbeat for up to `stale_s`. Without this rule `/health` stayed `ok` for those seconds (27 s
+    in the smoke), so a deploy whose new scheduler never started could pass `deploy.sh`."""
+    await _beat(health_redis, health_prefix, ts=NOW - 1, lease=None)
+
+    report = await _check(health_redis, health_prefix)
+
+    assert report.status == ComponentState.DOWN
+    assert report.required is True
+    assert "lease" in report.detail
+
+
+async def test_a_fresh_heartbeat_whose_writer_lost_the_lease_is_down(
+    health_redis: Redis, health_prefix: str
+) -> None:
+    await _beat(health_redis, health_prefix, ts=NOW - 1, lease="another-instance-token")
+
+    report = await _check(health_redis, health_prefix)
+
+    assert report.status == ComponentState.DOWN
+    assert "lease" in report.detail
 
 
 async def test_a_heartbeat_older_than_its_stale_s_is_down(

@@ -60,7 +60,7 @@ async def judge_attention_once(
     attempt: int,
 ) -> str:
     """Wires one gateway per call (J2) and runs `judge_one`: the seam a test replaces."""
-    registry = ProfileRegistry(session_factory)
+    registry = ProfileRegistry(session_factory, ttl_s=settings.gateway_profile_cache_ttl_s)
     gateway = Gateway(
         registry,
         llm_lane=Lane(
@@ -122,7 +122,9 @@ async def _judge_with_retry(
             )
             return
         try:
-            profile = await ProfileRegistry(session_factory).resolve("attention")
+            profile = await ProfileRegistry(
+                session_factory, ttl_s=settings.gateway_profile_cache_ttl_s
+            ).resolve("attention")
         except NoActiveProfileError:
             # Deactivated mid-retry: a failure must name a profile (`ck_attention_attempt_profile`),
             # and with none active nothing more is judged, so nothing is recorded.

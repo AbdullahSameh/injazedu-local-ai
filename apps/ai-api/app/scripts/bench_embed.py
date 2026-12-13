@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.application.gateway.gateway import Gateway
 from app.application.gateway.registry import ProfileRegistry
 from app.domain.model_profile import ModelProfile
-from app.infrastructure.config import load_settings
+from app.infrastructure.config import Settings, load_settings
 from app.providers.embeddings.openai_compatible import OpenAICompatibleEmbeddingProvider
 
 _PASSAGE_LEN = 1944  # research §0 probe 6's measured passage size
@@ -46,8 +46,14 @@ async def _time_direct(profile: ModelProfile, texts: list[str]) -> float:
     return time.monotonic() - started
 
 
-async def _time_through_gateway(registry: ProfileRegistry, texts: list[str]) -> float:
-    gateway = Gateway(registry)
+async def _time_through_gateway(
+    registry: ProfileRegistry, texts: list[str], settings: Settings
+) -> float:
+    gateway = Gateway(
+        registry,
+        max_retries=settings.gateway_max_retries,
+        retry_base_s=settings.gateway_retry_base_s,
+    )
     started = time.monotonic()
     await gateway.embed_many(texts, "document", batch_size=_BATCH_SIZE)
     return time.monotonic() - started
@@ -57,7 +63,7 @@ async def _run() -> int:
     settings = load_settings()
     engine = create_async_engine(settings.database_url)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    registry = ProfileRegistry(session_factory)
+    registry = ProfileRegistry(session_factory, ttl_s=settings.gateway_profile_cache_ttl_s)
 
     profile = await registry.resolve("embedding")
     texts = _synthetic_passages(_BATCH_SIZE, _PASSAGE_LEN)
@@ -68,7 +74,7 @@ async def _run() -> int:
     await _time_direct(profile, texts)
 
     direct_s = await _time_direct(profile, texts)
-    gateway_s = await _time_through_gateway(registry, texts)
+    gateway_s = await _time_through_gateway(registry, texts, settings)
     await engine.dispose()
 
     direct_rate = _BATCH_SIZE / direct_s

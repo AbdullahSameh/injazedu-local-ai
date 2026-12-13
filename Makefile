@@ -1,4 +1,4 @@
-.PHONY: doctor up down down-hard logs health migrate migrate-down seed-profiles profiles seed-admin psql check test-db-reset mem-report automation-up logs-ui smoke-llm smoke-moderation smoke-attention qualify qualify-moderation test-llm check-lane tg-doctor
+.PHONY: doctor up down down-hard logs health migrate migrate-down seed-profiles profiles seed-admin psql check test-db-reset mem-report logs-ui smoke-llm smoke-moderation smoke-attention qualify qualify-moderation test-llm check-lane tg-doctor
 
 # Production's .env says DEPLOYMENT_ENV=production (docs/runbooks/production-deployment.md): there
 # every target uses the production override too — so `make up` can never publish Postgres or Redis
@@ -55,7 +55,7 @@ doctor: ## Check prerequisites: Docker memory, Ollama, .env completeness (FR-034
 up: ## Start the default services (FR-001)
 	$(COMPOSE) up -d --build
 
-down: ## Stop everything, keep volumes (FR-002); '*' includes opt-in profiles (dozzle, n8n, migrate)
+down: ## Stop everything, keep volumes (FR-002); '*' includes opt-in profiles (dozzle, migrate)
 	$(COMPOSE) --profile '*' down
 
 down-hard: ## Stop and delete the volume — prompts, names the database (FR-002)
@@ -159,9 +159,6 @@ test-llm: ## Run only @pytest.mark.llm tests — the ones `make check` excludes 
 
 check-lane: ## Prove the llm lane admits at most one caller at a time (FR-029, research D-33)
 	$(COMPOSE) --profile tools run --rm migrate python -m app.scripts.check_lane
-
-automation-up: ## Start n8n deliberately (FR-003)
-	$(COMPOSE) --profile automation up -d n8n
 
 logs-ui: ## Start Dozzle (dev-only browser log viewer) on http://localhost:9999
 	$(COMPOSE) --profile devtools up -d dozzle

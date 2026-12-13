@@ -297,15 +297,19 @@ FR-611…FR-618).
 
 **Goal**: The documentation pages are off unless enabled (PF-M1-E5, FR-619, FR-620).
 
-- [ ] T629 [P] [US3] Write `apps/ai-api/tests/unit/test_docs_toggle.py`:
+- [X] T629 [P] [US3] Write `apps/ai-api/tests/unit/test_docs_toggle.py`:
   - with `API_DOCS_ENABLED` unset, `/docs`, `/redoc` and `/openapi.json` return 404 (SC-605);
   - with it `true`, `/docs` returns 200;
   - `/health/live` is unaffected either way.
 
   Build the app through `create_app()` with env set, as `test_health_endpoint.py` does.
-- [ ] T630 [US3] In `apps/ai-api/app/main.py`, pass `docs_url`, `redoc_url` and `openapi_url` as `None` unless
+  - **Done 2026-12-13.** It covers all three paths for unset, `false` and `true`, and `/health/live` for each
+    value. The test first moves to an empty working directory, so a developer's `.env` (docs on, `.env.example`)
+    can never stand in for "unset".
+- [X] T630 [US3] In `apps/ai-api/app/main.py`, pass `docs_url`, `redoc_url` and `openapi_url` as `None` unless
   `settings.api_docs_enabled`. In `infra/docker-compose.yml`, add `API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}` to
   `ai-api`'s environment. **Done when**: T629 passes.
+  - **Done 2026-12-13.** T629 passes, and `test_health_endpoint.py` is unchanged and green.
 
 ---
 
@@ -313,14 +317,21 @@ FR-611…FR-618).
 
 **Goal**: No unread setting, the three `GATEWAY_*` wired, and `tenant_id` logged (PF-M1-E6, E7; FR-621…FR-624).
 
-- [ ] T631 [P] [US4] Write `apps/ai-api/tests/unit/test_gateway_settings_wiring.py`, an AST scan of `app/`:
+- [X] T631 [P] [US4] Write `apps/ai-api/tests/unit/test_gateway_settings_wiring.py`, an AST scan of `app/`:
   - every `ProfileRegistry(...)` call passes `ttl_s=`;
   - every `Gateway(...)` call passes `max_retries=`;
   - in `classify_message.py`, `judge_attention.py` and `scripts/classify_chat.py`, `max_retries` is the literal `0`.
 
   Add one behavioural case: a `ProfileRegistry` built with `ttl_s=5` re-resolves after 5 s, using an injected clock if
   the class has one, otherwise a fake session factory counting calls.
-- [ ] T632 [US4] Wire the settings:
+  - **Done 2026-12-13.** It is stricter than the list above:
+    - the values must be the settings themselves (`….gateway_profile_cache_ttl_s`, `….gateway_max_retries`), not
+      just the keywords;
+    - outside the three overrides, `retry_base_s=….gateway_retry_base_s` must sit beside `max_retries`;
+    - floors of 9 registry sites and 8 gateway sites stop the scan from passing by finding nothing.
+
+    The behavioural case uses the registry's own injected clock and a session factory counting reads.
+- [X] T632 [US4] Wire the settings:
   - pass `ttl_s=settings.gateway_profile_cache_ttl_s` at every `ProfileRegistry(` site:
     `app/workers/tasks/moderation/classify_message.py` (two sites), `judge_attention.py` (two sites), and
     `app/scripts/{classify_chat,smoke_moderation,smoke_llm,smoke_attention,bench_embed}.py`;
@@ -331,16 +342,28 @@ FR-611…FR-618).
 
   Load settings where a script does not already have them. **Done when**: T631 passes and the existing script tests
   pass.
-- [ ] T633 [P] [US4] Write `apps/ai-api/tests/unit/test_settings_read.py` (D-PF-14):
+  - **Done 2026-12-13.** Every script already loaded settings. `bench_embed`'s `_time_through_gateway` gains a
+    `settings` parameter, because it builds its gateway in a helper. The scripts' `_PinnedRegistry` (smoke and
+    qualification, `--profile`) has no cache, so it takes no TTL and is not a `ProfileRegistry` site.
+- [X] T633 [P] [US4] Write `apps/ai-api/tests/unit/test_settings_read.py` (D-PF-14):
   - for each `Settings.model_fields` name, assert it appears as `.{name}` in a `.py` file under `app/` other than
     `infrastructure/config.py`, or is in `OUTSIDE_CONSUMERS`;
   - for each allowlisted field, assert its env alias appears in the named consumer file.
 
   This is SC-606. It fails until T632 lands.
-- [ ] T634 [P] [US4] Add cases to `apps/ai-api/tests/moderation/test_logging_extras.py` (additive):
+  - **Done 2026-12-13.** Against `app/` at `8954726` it fails, naming `gateway_max_retries`,
+    `gateway_retry_base_s`, `gateway_profile_cache_ttl_s` and `api_docs_enabled`; with T630 and T632 it passes.
+    `OUTSIDE_CONSUMERS` holds D-PF-14's five fields and no others. Two extra cases: every entry must name a real
+    field, and an unread name is reported by name. A read is matched as `\.{field}\b`, so a longer field name
+    cannot vouch for a shorter one.
+- [X] T634 [P] [US4] Add cases to `apps/ai-api/tests/moderation/test_logging_extras.py` (additive):
   `extra={"tenant_id": 1}` appears in the JSON, and `extra={"tenant": 1}` does not (FR-623, FR-624).
-- [ ] T635 [US4] Add `"tenant_id"` to `_EXTRA_KEYS` in `apps/ai-api/app/infrastructure/logging.py`, and nothing
+  - **Done 2026-12-13.** The drop cases are `tenant`, `tenant_name`, and ISS-12's `category` and `nonce`, each
+    logged beside `tenant_id`.
+- [X] T635 [US4] Add `"tenant_id"` to `_EXTRA_KEYS` in `apps/ai-api/app/infrastructure/logging.py`, and nothing
   else. **Done when**: T634 passes.
+  - **Done 2026-12-13.** After Phases 5 and 6, ruff and mypy are clean, and the full Python suite gives 1976 passed,
+    9 skipped and 2 deselected. `make check` (with the PHP suite and the secret scan) is still T641's.
 
 ---
 
@@ -348,7 +371,7 @@ FR-611…FR-618).
 
 **Goal**: A PHP guard at bootstrap, no `artisan migrate` and no `n8n` (PF-M1-E8, FR-625…FR-628).
 
-- [ ] T636 [P] [US5] Write `apps/ai-control/tests/Feature/TestDatabaseGuardTest.php`, extending
+- [X] T636 [P] [US5] Write `apps/ai-control/tests/Feature/TestDatabaseGuardTest.php`, extending
   `PHPUnit\Framework\TestCase` with no app and no database. Cover `TestDatabaseGuard::check`:
   - `injaz_ai_test` on `localhost` passes, with no reason;
   - `injaz_ai` fails;
@@ -356,14 +379,20 @@ FR-611…FR-618).
   - host `db.example.com` fails;
   - a name equal to the runtime database fails;
   - an empty host passes.
-- [ ] T637 [US5] Create `apps/ai-control/tests/Support/TestDatabaseGuard.php`, namespace `Tests\Support`, covered by
+  - **Done 2026-12-13.** 17 cases, all without an application or a database. Beyond the list: a name with
+    surrounding whitespace, `:memory:` and an empty name fail; `127.0.0.1`, `::1` and a null host pass; a blank or
+    absent runtime database passes. Before T637 every case errored on the missing class.
+- [X] T637 [US5] Create `apps/ai-control/tests/Support/TestDatabaseGuard.php`, namespace `Tests\Support`, covered by
   the existing `autoload-dev` mapping. It has:
   - `public const REQUIRED_DATABASE = 'injaz_ai_test'`;
   - `public static function check(string $database, ?string $host, ?string $runtimeDatabase): ?string`.
 
   The name check is exact and case-sensitive. Host and runtime checks follow `app/infrastructure/test_safety.py`
   (D-PF-17). **Done when**: T636 passes.
-- [ ] T638 [US5] Create `apps/ai-control/tests/bootstrap.php`:
+  - **Done 2026-12-13.** T636 passes (17 tests). The order is name, then host, then runtime database, so a reason
+    names the first rule broken. A host is local only as `localhost`, `127.0.0.1`, `::1`, empty or absent, compared
+    exactly.
+- [X] T638 [US5] Create `apps/ai-control/tests/bootstrap.php`:
   - require `vendor/autoload.php`;
   - boot the app's configuration under `APP_ENV=testing`;
   - read the default connection's `database` and `host`;
@@ -372,26 +401,98 @@ FR-611…FR-618).
 
   Set `bootstrap="tests/bootstrap.php"` in `apps/ai-control/phpunit.xml`. **Done when**: the Feature suite still runs
   in full, and quickstart §1 step 6 refuses (SC-607).
-- [ ] T639 [P] [US5] In `apps/ai-control/composer.json`, remove `"@php artisan migrate --force"` from `setup` and
+  - **Done 2026-12-13.** How the configuration is resolved:
+    - Only Laravel's `LoadEnvironmentVariables` and `LoadConfiguration` bootstrappers run: no provider, facade or
+      error handler. The application is flushed afterwards, so each test still builds its own.
+    - The connection is merged through `ConfigurationUrlParser`, as the database manager does, so a `DB_URL` is
+      judged too.
+    - `APP_ENV` is not forced. phpunit.xml sets it to `testing`, but a shell `APP_ENV=local` (which would make the
+      tests read `.env`) is refused rather than masked.
+    - The runtime database is `DB_DATABASE` from `.env`, parsed with `Dotenv::parse` without loading it.
+  - **Results:**
+    - The Feature suite runs in full: 296 tests, the 279 existing plus T636's 17.
+    - These are refused with exit 1 and 0 tests run, each naming its reason:
+      - quickstart §1 step 6, with `.env.testing` edited to `DB_DATABASE=injaz_ai`, then to `other_test` (the file
+        was restored byte-identical);
+      - `DB_HOST=db.example.com`;
+      - `DB_URL=pgsql://…@db.example.com:5432/injaz_ai_test`;
+      - a shell `APP_ENV=local`.
+- [X] T639 [P] [US5] In `apps/ai-control/composer.json`, remove `"@php artisan migrate --force"` from `setup` and
   `"@php artisan migrate --graceful --ansi"` from `post-create-project-cmd` (FR-627). Run `composer validate` and
   confirm the lock file is not reported stale.
-- [ ] T640 [P] [US5] Remove `n8n` (D-PF-19, FR-628):
+  - **Done 2026-12-13.** No `migrate` remains in `composer.json`. `composer validate` reports it valid, with exit 0
+    and no lock warning: scripts are not part of the lock's content hash. `post-create-project-cmd` keeps its other
+    two steps.
+- [X] T640 [P] [US5] Remove `n8n` (D-PF-19, FR-628):
   - delete the `n8n` service from `infra/docker-compose.yml`;
   - in `Makefile`, delete the `automation-up` target, its `.PHONY` entry and the `n8n` mention in `down`'s help text;
   - add dated "Amended by PF-M1a" notes in `specs/001-m0-foundation/contracts/make-targets.md` and
     `docs/runbooks/m0-foundation.md`.
+  - **Done 2026-12-13.**
+    - The contract and runbook rows for `make automation-up` are struck through, with a dated removal note.
+    - The runbook's `make up` row no longer promises an `n8n` that stays off.
+    - `docker compose config --services` no longer lists it.
+    - No `n8n` or `automation` remains in `Makefile`, `infra/` or `.env*`.
+    - Earlier specs (001, 003) and the core plan still mention n8n as history; they are left as written.
 
 ---
 
 ## Phase 8: Polish, verification and operator steps
 
-- [ ] T641 Run `make check`. It must be green: ruff, the boundaries, mypy, pytest, the PHP Feature suite and the
+- [X] T641 Run `make check`. It must be green: ruff, the boundaries, mypy, pytest, the PHP Feature suite and the
   secret scan. Record the pass counts here (SC-608: the only changed existing test is T621's).
-- [ ] T642 Run the development smoke, quickstart §1 steps 1–6, and record the results in `research.md` §3.
-- [ ] T643 Close-out documentation:
+  - **Done 2026-12-13: green, exit 0, "ALL CHECKS PASSED".**
+    - ruff: clean. Boundary checks: OK. mypy: no issues in 112 source files.
+    - pytest: 1976 passed, 9 skipped, 2 deselected (2 min 57 s).
+    - PHP Feature: 296 tests, 3978 assertions (279 existing plus T636's 17).
+    - The secret scan: clean.
+  - **SC-608, checked with `git diff main`:**
+    - Within PF-M1a, the only existing test changed is `test_health_endpoint.py` (T621, one line replaced).
+    - `test_health_block.py` (T620) and `test_logging_extras.py` (T634) only gain cases.
+    - No snapshot or fixture file changed.
+    - The branch also carries `236f15f`, the secret-scan fix committed before PF-M1a's phases. It renamed two
+      private constants that `tests/moderation/alerts/` imports and reshaped one fixture argument. The assertions
+      are unchanged.
+- [X] T642 Run the development smoke, quickstart §1 steps 1–6, and record the results in `research.md` §3.
+  - **Done 2026-12-13.** All six steps passed. The details are in `research.md` §3:
+    - the scheduler went `down` (HTTP 503) 27 s after being stopped, and was `ok` again 3 s after a start;
+    - a standby took over 3 s after the holder's SIGTERM;
+    - the docs paths gave 404 with the setting off or unset, and 200 with it on;
+    - the PHP guard refused `injaz_ai` and `other_test` with 0 tests run.
+- [X] T643 Close-out documentation:
   - a dated status note on PF-M1a in master plan §14.2;
   - the `CLAUDE.md` status line;
   - `docs/runbooks/intelligence-platform-runbook.md` §10 (PF-M1a done, next PF-M6b).
+  - **Done 2026-12-13.** Each note says the engineering is done and the operator's T644–T646 remain.
+  - Left as written:
+    - the master plan's and the runbook's header status lines ("implementation not started");
+    - the runbook's §2.
+
+    They are documentation drift for PF-M0-E4's sync, outside this task.
+- [X] T647 Review fixes (2026-12-13), after an adversarial review of the working tree. Each test was written first and
+  watched to fail:
+  - the `scheduler` probe reads the lease and reports `down` unless it is held by the heartbeat's writer
+    (`tests/health/test_scheduler_probe.py`; FR-611, `contracts/health.md` §1, D-PF-09);
+  - the `migrate` service passes the three `GATEWAY_*` settings, so the operator's scripts read them
+    (`tests/unit/test_gateway_settings_wiring.py`; FR-621, D-PF-15);
+  - `Lane.acquire` releases the lease when it is cancelled during the `since` write
+    (`tests/gateway/test_lane_since.py`; D-PF-11);
+  - a failed send's log line carries the job's interval (`tests/scheduling/test_cycle.py`; FR-607);
+  - the PHP guard refuses a non-`pgsql` driver and any `connect_via_database`, `read` or `write` override
+    (`TestDatabaseGuardTest.php`; FR-625, D-PF-17).
+
+  Reviewed and left open:
+  - SC-601 says "exactly once per interval". The claim design meets G2: consecutive sends are `interval_s` to
+    `interval_s + cycle_s` apart. A job whose interval is not a multiple of the cycle therefore runs less often than
+    its interval suggests. Reword SC-601 or align claims to interval boundaries before PF-M6b adds a job.
+  - The 30 s takeover and `down` bounds hold at the default timings only. Validation enforces the ordering, not the
+    30 s.
+  - `GATEWAY_PROFILE_CACHE_TTL_S=0` makes a worker resolve the profile twice per message. A profile switch between
+    the two reads would mislabel that prediction. Nothing sets 0 today.
+  - A crash between a job's claim and its send loses that interval, and a lost broker reply can send twice. The
+    window is sub-millisecond. PF-M6b's job bodies should be safe to run twice.
+  - The `queues` age reads the head message, and the settings audit matches attribute names by text. Both are
+    informational.
 - [ ] T644 *(operator)* Run the pre-deploy check: confirm production's three `GATEWAY_*` keys and leave
   `API_DOCS_ENABLED` unset (quickstart §2).
 - [ ] T645 *(operator)* Commit, open the PR, merge and deploy with `scripts/prod/deploy.sh` (PF-M1-O2). Run the

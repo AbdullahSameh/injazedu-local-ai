@@ -4,7 +4,14 @@ Active feature: **PF-M1a — Runtime reliability, part a** (`specs/014-pf-m1a-ru
 The plans are in `docs/plan/{platform,communication,knowledge,intelligence}/`, and how to run them is in
 `docs/runbooks/intelligence-platform-runbook.md`.
 
-> **Status (2026-12-12): specified and planned, not implemented.**
+> **Status (2026-12-13): implemented and verified in development; awaiting the operator.**
+> - T601–T643 are done: `make check` is green, and the development smoke is recorded in `research.md` §3.
+> - T647 (review fixes, 2026-12-13): the `scheduler` probe also needs the lease, `migrate` passes the three
+>   `GATEWAY_*` keys, a cancelled lane `acquire` releases its lease, and the PHP guard refuses connection
+>   overrides. What was left open is listed under T647.
+> - T644 and T645 are the operator's: check the three `GATEWAY_*` keys, then commit and deploy. The operator has
+>   deferred the deploy for now (2026-12-13).
+> - T646 (A5's alerting) waits for PF-M0-E2.
 
 Read first for PF-M1a:
 - `specs/014-pf-m1a-runtime-reliability/spec.md`: FR-601…FR-631 and SC-601…SC-609.

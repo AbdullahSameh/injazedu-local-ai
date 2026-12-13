@@ -98,3 +98,22 @@ def test_existing_call_sites_produce_byte_identical_lines(logger: logging.Logger
     assert set(payload.keys()) == {"timestamp", "level", "logger", "message"}
     assert payload["level"] == "INFO"
     assert payload["message"] == "plain event"
+
+
+# --- Added by PF-M1a (FR-623, FR-624, D-PF-16), 2026-12-13 ---
+# `tenant_id` joins the whitelist, ready for PF-M3; a near-miss name and any other unlisted key
+# still have no path to the output.
+
+
+def test_tenant_id_is_emitted(logger: logging.Logger) -> None:
+    logger.info("event", extra={"tenant_id": 1})
+    payload = _emitted(logger)
+    assert payload["tenant_id"] == 1
+
+
+@pytest.mark.parametrize("key", ["tenant", "tenant_name", "category", "nonce"])
+def test_keys_beside_tenant_id_are_still_dropped(logger: logging.Logger, key: str) -> None:
+    logger.info("event", extra={key: 1, "tenant_id": 1})
+    payload = _emitted(logger)
+    assert key not in payload
+    assert payload["tenant_id"] == 1

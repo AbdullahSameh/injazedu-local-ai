@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     health_queue_oldest_degraded_s: int = Field(
         default=900, alias="HEALTH_QUEUE_OLDEST_DEGRADED_S"
     )
-    # `/docs`, `/redoc` and `/openapi.json`: off unless set (ISS-24, D-PF-14).
+    # `/docs`, `/redoc` and `/openapi.json`: off unless set (ISS-24, D-PF-13).
     api_docs_enabled: bool = Field(default=False, alias="API_DOCS_ENABLED")
 
     # --- Moderation Intelligence (TG-M0, all optional, all defaulted) ---

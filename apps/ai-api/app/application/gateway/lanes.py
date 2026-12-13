@@ -99,7 +99,14 @@ class Lane:
         while True:
             claimed = await self._redis.set(self._lease_key, holder_id, px=ttl_ms, nx=True)
             if claimed:
-                await self._mark_since(holder_id, ttl_ms)
+                try:
+                    await self._mark_since(holder_id, ttl_ms)
+                except BaseException:
+                    # Cancelled between winning the lease and handing it to `hold`, whose
+                    # `finally` would release it: nobody else can, so release it here (FR-034,
+                    # every exit path; review fix 2026-12-13).
+                    await self.release(holder_id)
+                    raise
                 return holder_id
 
             remaining = deadline - time.monotonic()

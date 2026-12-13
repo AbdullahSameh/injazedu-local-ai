@@ -192,6 +192,15 @@ PF-M6b, and so on.
 
 ## 10. Starting now: PF-M1a
 
+> **Status (2026-12-13): PF-M1a's engineering is done and verified in development** (`specs/014-…/tasks.md`,
+> T601–T643). What is left is yours:
+> 1. Check production's three `GATEWAY_*` keys, and leave `API_DOCS_ENABLED` unset (quickstart §2, T644).
+> 2. Commit, open the PR, merge and deploy with `scripts/prod/deploy.sh`, then run the post-deploy checks
+>    (quickstart §3, T645).
+> 3. A5's alerting half follows once PF-M0's monitor exists (T646).
+>
+> **Next: PF-M6b**, once you say *"Start PF-M6b."*
+
 **What it delivers:**
 - an `ai-scheduler` service with its own lease and heartbeat;
 - health signals in `/health`;

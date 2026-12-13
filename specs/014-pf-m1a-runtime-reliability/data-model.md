@@ -7,7 +7,7 @@ here can be lost and is rebuilt on the next cycle (R-1).
 
 | Key | Type, TTL | Written by | Read by | Value |
 |---|---|---|---|---|
-| `ai:scheduler:lease` | string, `PX SCHEDULER_LEASE_TTL_S` | the holder: claim, renew each cycle, release | the scheduler's standbys | the holder's token (uuid hex) |
+| `ai:scheduler:lease` | string, `PX SCHEDULER_LEASE_TTL_S` | the holder: claim, renew each cycle, release | the scheduler's standbys; `/health` `scheduler` (compared with the heartbeat's `holder`, 2026-12-13) | the holder's token (uuid hex) |
 | `ai:scheduler:job:{name}:claim` | string, `PX interval_s × 1000` | the holder, before each dispatch; deleted by compare-and-`DEL` if the send fails | the scheduler | the holder's token |
 | `ai:scheduler:heartbeat` | string, `EX SCHEDULER_HEARTBEAT_STALE_S` | the holder, every cycle | `/health` `scheduler` | JSON: `{"ts": epoch_s, "holder": token, "holder_since": epoch_s, "host": str, "pid": int, "cycle_s": float, "stale_s": int, "late_grace_s": int, "jobs": {name: interval_s}}` |
 | `ai:scheduler:last_dispatch` | hash, no TTL | the holder, after each successful send | `/health` `scheduler` | field = job name, value = epoch seconds |

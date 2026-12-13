@@ -15,6 +15,8 @@ _EXTRA_KEYS = (
     "incident_id",
     "alert_id",
     "actor",
+    # PF-M1a (FR-623, D-PF-16): ready for PF-M3's tenancy. An identifier, never a name.
+    "tenant_id",
 )
 
 

@@ -23,7 +23,7 @@ the aggregation rule and `/health/live` are unchanged.
 
 | Condition | Status |
 |---|---|
-| No heartbeat key, or `heartbeat_age_s > stale_s` | `down` (HTTP 503) |
+| No heartbeat key, `heartbeat_age_s > stale_s`, or `ai:scheduler:lease` is not held by the heartbeat's `holder` | `down` (HTTP 503) |
 | A job is **late**: `last_dispatch_age_s > interval_s + late_grace_s`, or it has never been dispatched and `now − holder_since > late_grace_s` | `degraded` (HTTP 503); `detail` names the late jobs |
 | Otherwise, including zero jobs | `ok` |
 
@@ -31,6 +31,9 @@ the aggregation rule and `/health/live` are unchanged.
   30 s and 600 s.
 - A restart does not make a job late: the claims and `last_dispatch` survive, and a due job is dispatched on the
   new holder's first cycle (research D-PF-09).
+- **Amended 2026-12-13 (review):** the lease rule. A graceful stop shows `down` at once, not after `stale_s`, and a
+  handover to a standby shows `down` until the standby's next cycle (≤ one cycle). After a crash, `down` comes when
+  the lease expires (TTL, 20 s), sooner than `stale_s`.
 
 ### `queues` (optional)
 

@@ -136,10 +136,12 @@ async def _dispatch(redis: Redis, job: JobSpec, token: str, *, now: float, prefi
         job.send()
     except Exception as exc:
         await release_job(redis, job.name, token, prefix=prefix)
-        # N2: the exception's class only — its text could carry an argument.
+        # N2: the exception's class only — its text could carry an argument. FR-607: the job's
+        # name (`actor`) and its interval.
         logger.warning(
-            "scheduler job send failed (%s); claim released, retrying next cycle",
+            "scheduler job send failed (%s, interval %gs); claim released, retrying next cycle",
             type(exc).__name__,
+            job.interval_s,
             extra={"actor": job.name},
         )
         return

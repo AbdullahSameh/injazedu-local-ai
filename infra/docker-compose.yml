@@ -58,6 +58,9 @@ services:
       # as the workers', so the probe judges a lane against the deadline the workers run with.
       HEALTH_QUEUE_OLDEST_DEGRADED_S: ${HEALTH_QUEUE_OLDEST_DEGRADED_S:-900}
       GATEWAY_CALL_TIMEOUT_S: ${GATEWAY_CALL_TIMEOUT_S:-180}
+      # PF-M1a (FR-619, D-PF-13): `/docs`, `/redoc` and `/openapi.json` are served only when this
+      # is true. `.env.example` turns them on for development; production leaves it unset.
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
     ports:
       - "${API_PORT}:8000"
     mem_limit: 768m
@@ -250,17 +253,16 @@ services:
       MODERATION_AI_ATTENTION_FROM: ${MODERATION_AI_ATTENTION_FROM:-}
       MODERATION_ITEM_MAX_AGE_S: ${MODERATION_ITEM_MAX_AGE_S:-86400}
       MODERATION_GROUP_ANSWER_WINDOW_S: ${MODERATION_GROUP_ANSWER_WINDOW_S:-1800}
+      # PF-M1a (FR-621, D-PF-15; review fix 2026-12-13): the operator's scripts (smoke-*, qualify,
+      # bench_embed, classify_chat) build their gateways here. Without this passthrough they read
+      # the defaults whatever .env says. The retry pair takes effect only in these scripts.
+      GATEWAY_MAX_RETRIES: ${GATEWAY_MAX_RETRIES:-2}
+      GATEWAY_RETRY_BASE_S: ${GATEWAY_RETRY_BASE_S:-0.5}
+      GATEWAY_PROFILE_CACHE_TTL_S: ${GATEWAY_PROFILE_CACHE_TTL_S:-30}
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
-
-  n8n:
-    image: n8nio/n8n:latest
-    profiles: ["automation"]
-    mem_limit: 768m
-    depends_on:
-      - postgres
 
   # Development-only log viewer — opt-in via the `devtools` profile, never started by `make up`.
   # The Docker socket is read-only and container actions stay off (Dozzle's default): it reads

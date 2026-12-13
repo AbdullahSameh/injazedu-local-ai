@@ -1223,6 +1223,20 @@ After the pilot
 
 Split on 2026-12-08 (PD-20). Task and acceptance IDs are kept, each labelled with its part.
 
+> **Status (2026-12-13): PF-M1a is built and verified in development, awaiting the operator's deploy.**
+> Spec: `specs/014-pf-m1a-runtime-reliability/`.
+> - **Engineering done:** E1 and E4–E8 (tasks T601–T643).
+>   - `make check` is green: 1976 Python tests passed, 9 skipped, 2 deselected; 296 PHP Feature tests passed.
+>   - The development smoke passed (research §3).
+> - **Engineering choices:**
+>   - `n8n` was removed, not pinned (D-PF-19).
+>   - The `GATEWAY_*` settings were wired, not removed (D-PF-15).
+>   - The scheduler's registry is empty; PF-M6b adds the first job.
+> - **The operator's steps:**
+>   - PF-M1-O2: the pre-deploy check of the three `GATEWAY_*` keys, then the deploy (T644, T645).
+>   - A5's alerting half, with PF-M0-E2 (T646).
+> - PF-M1b has not started.
+
 | Part | When | Tasks | Acceptance |
 |---|---|---|---|
 | **PF-M1a** (the first engineering milestone) | Step 1 | E1, E4–E8 (E9 deferred, G22) | A5, A6, A9; A7 (A8 deferred) |

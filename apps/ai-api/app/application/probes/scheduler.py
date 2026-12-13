@@ -7,6 +7,12 @@ judges with exactly the values the scheduler runs with, and `ai-api` needs no `S
 setting. The last-dispatch hash has no TTL, so a restart or a lease takeover keeps each job's
 history and cannot make a job late by itself.
 
+The heartbeat alone does not prove a live scheduler: SIGTERM releases the lease, but the heartbeat
+lives on for up to `stale_s`. So the probe also reads the lease, and reports `down` unless it is
+held by the instance that wrote the heartbeat (review fix, 2026-12-13). A scheduler that stops
+gracefully shows `down` at once, and a deploy whose new scheduler never starts fails `deploy.sh`'s
+wait instead of passing on the old instance's heartbeat (D-PF-09).
+
 Reads Redis only, through a client with `decode_responses=True` (`app.state.redis`).
 """
 
@@ -20,7 +26,12 @@ from typing import Any
 from redis.asyncio import Redis
 
 from app.application.health_service import ComponentReport, ComponentState
-from app.application.scheduling.lease import DEFAULT_PREFIX, heartbeat_key, last_dispatch_key
+from app.application.scheduling.lease import (
+    DEFAULT_PREFIX,
+    heartbeat_key,
+    last_dispatch_key,
+    lease_key,
+)
 
 REQUIRED = True
 
@@ -63,13 +74,16 @@ async def check(
     async with redis.pipeline(transaction=False) as pipe:
         pipe.get(heartbeat_key(prefix))
         pipe.hgetall(last_dispatch_key(prefix))
-        raw, last_dispatch = await pipe.execute()
+        pipe.get(lease_key(prefix))
+        raw, last_dispatch, lease_holder = await pipe.execute()
 
     if raw is None:
         return _no_holder("no heartbeat: the scheduler is not running")
     heartbeat = _read_heartbeat(raw)
     if heartbeat is None:
         return _no_holder("heartbeat unreadable")
+    if lease_holder != heartbeat["holder"]:
+        return _no_holder("no live holder: the heartbeat's writer does not hold the lease")
 
     at = now()
     heartbeat_age = at - heartbeat["ts"]
