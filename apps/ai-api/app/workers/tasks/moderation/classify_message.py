@@ -59,7 +59,7 @@ async def classify_message_once(
 ) -> str:
     """Wires one gateway per call (O1) and runs `classify_one` — the seam a test replaces with a
     scripted gateway/registry/redis rather than this module's own defaults."""
-    registry = ProfileRegistry(session_factory)
+    registry = ProfileRegistry(session_factory, ttl_s=settings.gateway_profile_cache_ttl_s)
     gateway = Gateway(
         registry,
         llm_lane=Lane(
@@ -124,7 +124,9 @@ async def _classify_with_retry(
                 args=(chat_pk, message_id, path, attempt + 1), delay=delay_ms
             )
             return
-        registry = ProfileRegistry(session_factory)
+        registry = ProfileRegistry(
+            session_factory, ttl_s=settings.gateway_profile_cache_ttl_s
+        )
         profile = await registry.resolve("moderation")
         async with session_factory() as session:
             await record_failure(

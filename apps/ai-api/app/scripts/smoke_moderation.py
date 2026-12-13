@@ -310,7 +310,7 @@ async def _run(argv: list[str]) -> None:
     registry: Any = (
         _PinnedRegistry(session_factory, profile_name=args.profile)
         if args.profile
-        else ProfileRegistry(session_factory)
+        else ProfileRegistry(session_factory, ttl_s=settings.gateway_profile_cache_ttl_s)
     )
 
     try:
@@ -328,7 +328,11 @@ async def _run(argv: list[str]) -> None:
         f"floor={floor} threshold={threshold}"
     )
 
-    gateway = Gateway(registry)
+    gateway = Gateway(
+        registry,
+        max_retries=settings.gateway_max_retries,
+        retry_base_s=settings.gateway_retry_base_s,
+    )
     rows: list[SmokeRow] = []
 
     for line, fixture in enumerate(fixtures, start=1):

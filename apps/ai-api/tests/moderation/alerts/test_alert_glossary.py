@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from app.application.moderation.alert_render import _OPENER_KEY, _VIA_KEY, GLOSSARY
+from app.application.moderation.alert_render import _OPENER_TERM, _VIA_TERM, GLOSSARY
 
 _AR_JSON = Path(__file__).resolve().parents[5] / "apps" / "ai-control" / "lang" / "ar.json"
 
@@ -29,9 +29,9 @@ def test_every_value_the_renderer_meets_has_a_glossary_entry() -> None:
     categories = {"SPAM_OR_AD", "ABUSE", "OTHER"}  # ck_incident_category
     severities = {"low", "medium", "high"}  # ck_incident_severity
     standings = {"member", "administrator", "left", "kicked", "restricted"}
-    expected = categories | severities | standings | set(_OPENER_KEY.values()) | set(
-        _VIA_KEY.values()
+    expected = categories | severities | standings | set(_OPENER_TERM.values()) | set(
+        _VIA_TERM.values()
     )
 
     assert expected - set(GLOSSARY) == set()
-    assert set(_OPENER_KEY) == {"rule", "ai", "operator"}  # ck_incident_source
+    assert set(_OPENER_TERM) == {"rule", "ai", "operator"}  # ck_incident_source

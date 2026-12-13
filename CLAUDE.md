@@ -1,6 +1,45 @@
 <!-- SPECKIT START -->
-Active feature: **TG-M6 — Alerts** (`specs/013-tg-m6-alerts/`). The suggested branch is `m6/alerts`, created
-by the operator.
+Active feature: **PF-M1a — Runtime reliability, part a** (`specs/014-pf-m1a-runtime-reliability/`), branch
+`pf-m1a/runtime-reliability` (created by the operator). It is the first milestone of the intelligence platform.
+The plans are in `docs/plan/{platform,communication,knowledge,intelligence}/`, and how to run them is in
+`docs/runbooks/intelligence-platform-runbook.md`.
+
+> **Status (2026-12-13): implemented and verified in development; awaiting the operator.**
+> - T601–T643 are done: `make check` is green, and the development smoke is recorded in `research.md` §3.
+> - T647 (review fixes, 2026-12-13): the `scheduler` probe also needs the lease, `migrate` passes the three
+>   `GATEWAY_*` keys, a cancelled lane `acquire` releases its lease, and the PHP guard refuses connection
+>   overrides. What was left open is listed under T647.
+> - T644 and T645 are the operator's: check the three `GATEWAY_*` keys, then commit and deploy. The operator has
+>   deferred the deploy for now (2026-12-13).
+> - T646 (A5's alerting) waits for PF-M0-E2.
+
+Read first for PF-M1a:
+- `specs/014-pf-m1a-runtime-reliability/spec.md`: FR-601…FR-631 and SC-601…SC-609.
+- `plan.md` (the Constitution Check and the implementation order) and `research.md` (D-PF-01…D-PF-21).
+- `contracts/scheduler.md` (S, L, C, G, V, N) and `contracts/health.md` (the new `/health` components).
+
+PF-M1a in one line: **periodic work no longer depends on the Telegram poller, and a stopped component shows in
+`/health`.**
+- `ai-scheduler`:
+  - Redis only and enqueue only;
+  - a holder lease (`ai:scheduler:lease`) plus per-job interval claims, so a job runs at most once per interval;
+  - a heartbeat;
+  - an empty registry; PF-M6b adds the first job.
+- **The moderation tick stays in the poller until PF-M1b.**
+- `/health`:
+  - `scheduler` is required, so a dead scheduler, or a job late by its interval plus 10 minutes, gives 503;
+  - `queues` and `gateway_state` are optional;
+  - `telegram_ingestion` gains `oldest_pending_update_age_s`.
+- Hygiene:
+  - `/docs` is off unless `API_DOCS_ENABLED`;
+  - the `GATEWAY_*` settings are wired, and a test fails on any unread setting;
+  - `tenant_id` joins the log whitelist;
+  - a PHP test-database guard at PHPUnit bootstrap;
+  - no `artisan migrate` and no `n8n`.
+- No schema change; CI is deferred (G22).
+
+Previous active feature: **TG-M6 — Alerts** (`specs/013-tg-m6-alerts/`), closed 2026-12-12. The branch was
+`m6/alerts`, created by the operator.
 
 > **Status (2026-12-12): live in production; closed.** Tasks T501–T553 are done. Deployed 2026-11-23
 > (`1858a03`, revision `0013`); the first rule (`incident_flagged`) has been on since 2026-11-24, with 60 alerts

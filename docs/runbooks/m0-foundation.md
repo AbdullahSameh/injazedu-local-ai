@@ -44,7 +44,7 @@ green check without a relaunch is misleading.
 | Command | Effect |
 |---|---|
 | `make doctor` | Checks `.env` completeness, Docker memory, Ollama reachability and env vars (FR-034) |
-| `make up` | Starts `postgres`, `redis`, `ai-api`, `ai-worker`, `ai-control`. `n8n` stays off (profile-gated) |
+| `make up` | Starts `postgres`, `redis`, `ai-api`, `ai-worker`, `ai-control`. *Amended by PF-M1a (2026-12-13): the `n8n` service no longer exists (FR-628); later milestones add services, and `docker compose ps` lists them.* |
 | `make down` | Stops everything, **keeps** the data volume |
 | `make down-hard` | Stops and **deletes** the data volume — prompts, names the database first |
 | `make health` | `GET /health`, pretty-printed — four named components: `database`, `broker`, `worker`, `model_runtime` |
@@ -55,7 +55,7 @@ green check without a relaunch is misleading.
 | `make test-db-reset` | Recreates `injaz_ai_test` from migrations; refuses any name lacking `_test` |
 | `make mem-report` | `docker stats` per service and total, against the 5 GB budget |
 | `make logs` | Tails all service logs |
-| `make automation-up` | Starts `n8n` deliberately (off by default) |
+| ~~`make automation-up`~~ | **Removed by PF-M1a (2026-12-13; FR-628, D-PF-19):** `n8n` and its target are gone. No plan uses it (PD-17), and it was never started in production. |
 
 A raw `docker compose -f infra/docker-compose.yml ...` call needs `--env-file .env` added
 explicitly — compose resolves its default `.env` search relative to the `-f` file's directory

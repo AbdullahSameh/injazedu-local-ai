@@ -192,7 +192,11 @@ async def _run(argv: list[str]) -> int:
             except SystemExit:
                 return 2  # an unreachable runtime is no verdict on the model
 
-        gateway = Gateway(registry)  # type: ignore[arg-type]
+        gateway = Gateway(
+            registry,  # type: ignore[arg-type]
+            max_retries=settings.gateway_max_retries,
+            retry_base_s=settings.gateway_retry_base_s,
+        )
         if args.task == "attention":
             print(
                 f"{name}: profile={profile.name} model={profile.model} prompt={prompt} "

@@ -296,7 +296,7 @@ async def _run(argv: list[str]) -> int:
     session_factory = make_session_factory(make_engine(settings))
     redis: Redis = Redis.from_url(settings.redis_url, decode_responses=True)
 
-    registry = ProfileRegistry(session_factory)
+    registry = ProfileRegistry(session_factory, ttl_s=settings.gateway_profile_cache_ttl_s)
     gateway = Gateway(
         registry,
         llm_lane=Lane(

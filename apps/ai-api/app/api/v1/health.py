@@ -10,7 +10,10 @@ from starlette.responses import JSONResponse
 from app.application.health_service import ComponentState, ProbeSpec, run_health_check
 from app.application.probes import broker as broker_probe
 from app.application.probes import database as database_probe
+from app.application.probes import gateway_state as gateway_state_probe
 from app.application.probes import model_runtime as model_runtime_probe
+from app.application.probes import queues as queues_probe
+from app.application.probes import scheduler as scheduler_probe
 from app.application.probes import worker as worker_probe
 
 SERVICE_NAME = "ai-api"
@@ -50,11 +53,31 @@ async def readiness(request: Request) -> JSONResponse:
             worker_probe.REQUIRED,
             lambda: worker_probe.check(redis_client, settings.worker_heartbeat_ttl_s),
         ),
+        # PF-M1a (specs/014 contracts/health.md §1). Required: a dead scheduler or a late job
+        # answers 503. Its thresholds travel in the scheduler's heartbeat, so no setting is read.
+        ProbeSpec(
+            "scheduler", scheduler_probe.REQUIRED, lambda: scheduler_probe.check(redis_client)
+        ),
         ProbeSpec(
             "model_runtime",
             model_runtime_probe.REQUIRED,
             lambda: model_runtime_probe.check(
                 settings.ollama_base_url, engine, settings.gateway_capture_payloads
+            ),
+        ),
+        # PF-M1a, optional: they report, and never change the overall verdict.
+        ProbeSpec(
+            "queues",
+            queues_probe.REQUIRED,
+            lambda: queues_probe.check(
+                redis_client, oldest_degraded_s=settings.health_queue_oldest_degraded_s
+            ),
+        ),
+        ProbeSpec(
+            "gateway_state",
+            gateway_state_probe.REQUIRED,
+            lambda: gateway_state_probe.check(
+                redis_client, engine, call_timeout_s=settings.gateway_call_timeout_s
             ),
         ),
         *_optional_probes(request.app.state),

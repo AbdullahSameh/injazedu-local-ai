@@ -40,6 +40,14 @@ class ComponentReport(BaseModel):
     # `extra="forbid"` means pydantic v2 accepts and silently drops an undeclared one (probe 3,
     # D-TG-32) — a health payload with no ingestion data in it, looking green throughout.
     ingestion: dict[str, Any] | None = None
+    # PF-M1a (specs/014 contracts/health.md H3), declared for the same reason. `None` for every
+    # other component.
+    # `scheduler`'s only: heartbeat age, holder, thresholds and per-job last dispatch ages.
+    scheduler: dict[str, Any] | None = None
+    # `queues`' only: per declared queue, depth, oldest waiting age and dead-letter count.
+    queues: dict[str, Any] | None = None
+    # `gateway_state`'s only: open breakers and lane holders with their ages.
+    gateway_state: dict[str, Any] | None = None
 
 
 class HealthReport(BaseModel):

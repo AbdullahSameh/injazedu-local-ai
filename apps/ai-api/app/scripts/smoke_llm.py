@@ -59,7 +59,7 @@ async def _run(argv: list[str]) -> None:
     settings = load_settings()
     engine = create_async_engine(settings.database_url)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    registry = ProfileRegistry(session_factory)
+    registry = ProfileRegistry(session_factory, ttl_s=settings.gateway_profile_cache_ttl_s)
 
     try:
         llm_profile = await registry.resolve("llm")
@@ -72,7 +72,11 @@ async def _run(argv: list[str]) -> None:
     if llm_profile.base_url:
         await _fail_if_unreachable(llm_profile.base_url)
 
-    gateway = Gateway(registry)
+    gateway = Gateway(
+        registry,
+        max_retries=settings.gateway_max_retries,
+        retry_base_s=settings.gateway_retry_base_s,
+    )
 
     try:
         print("== structured generation ==")

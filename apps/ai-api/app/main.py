@@ -36,7 +36,16 @@ def create_app() -> FastAPI:
 
     from app.api.v1.diagnostics import router as diagnostics_router
 
-    app = FastAPI(title="InjazEdu Local AI — ai-api", version=SERVICE_VERSION)
+    # PF-M1a (FR-619, D-PF-13): the documentation pages are off unless a setting turns them on,
+    # so a forgotten setting fails closed (ISS-24). With them off, the three paths answer 404.
+    docs_enabled = settings.api_docs_enabled
+    app = FastAPI(
+        title="InjazEdu Local AI — ai-api",
+        version=SERVICE_VERSION,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
     app.state.settings = settings
     app.state.engine = make_engine(settings)
     app.state.redis = make_redis_client(settings)

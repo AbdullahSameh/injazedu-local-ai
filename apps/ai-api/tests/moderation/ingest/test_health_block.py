@@ -4,14 +4,17 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import sqlalchemy as sa
 from app.api.v1.health import _optional_probes
 from app.application.health_service import ComponentReport
 from app.application.moderation import ingestion_probe
 from app.application.moderation.ingest import record_poll_outcome, store_batch
 from app.application.moderation.ingestion_probe import IngestionProbeResult
 from app.infrastructure.config import Settings
+from app.infrastructure.models_moderation import telegram_updates
 from app.providers.telegram.client import parse_update
 from app.providers.telegram.errors import TelegramAuthError, TelegramUnreachableError
 from app.providers.telegram.models import BotIdentity
@@ -169,3 +172,66 @@ def test_health_py_adds_the_probespec_when_the_state_attribute_is_present() -> N
     probes = _optional_probes(SimpleNamespace(ingestion_probe=_dummy))
     assert [p.name for p in probes] == ["telegram_ingestion"]
     assert probes[0].required is False
+
+
+# --- Added by PF-M1a (2026-12-13; FR-613, D-PF-12, contracts/health.md §2): the oldest pending
+# update's age. The tests above are unchanged.
+
+
+async def test_the_oldest_pending_update_age_is_none_with_nothing_pending(
+    ingest_engine: AsyncEngine,
+) -> None:
+    fresh_bot_id = 987654322  # never referenced by any telegram_updates row
+    resolved = await ingestion_probe.check(
+        engine=ingest_engine,
+        settings=_settings(credential="test-token"),
+        client=_StubProvider(identity=BotIdentity(bot_id=fresh_bot_id, username=None)),
+    )
+    absent = await ingestion_probe.check(engine=ingest_engine, settings=_settings(credential=None))
+
+    assert resolved.ingestion["oldest_pending_update_age_s"] is None
+    assert absent.ingestion["oldest_pending_update_age_s"] is None
+
+
+async def test_the_oldest_pending_update_age_covers_the_oldest_pending_row(
+    ingest_engine: AsyncEngine,
+    ingest_session_factory: async_sessionmaker[AsyncSession],
+    ingest_bot_id: int,
+    ingest_cleanup: None,
+) -> None:
+    updates = [parse_update(make_message_update(42000)), parse_update(make_message_update(42001))]
+    await store_batch(
+        ingest_session_factory, bot_id=ingest_bot_id, updates=updates, schedule=lambda *_a: None
+    )
+    # Back-date one of the two pending rows, so the oldest is unambiguous.
+    async with ingest_session_factory() as session:
+        await session.execute(
+            sa.update(telegram_updates)
+            .where(
+                telegram_updates.c.bot_id == ingest_bot_id,
+                telegram_updates.c.update_id == 42000,
+            )
+            .values(received_at=sa.func.now() - sa.text("interval '300 seconds'"))
+        )
+        await session.commit()
+        oldest_received_at = (
+            await session.execute(
+                sa.select(sa.func.min(telegram_updates.c.received_at)).where(
+                    telegram_updates.c.bot_id == ingest_bot_id,
+                    telegram_updates.c.processed_at.is_(None),
+                )
+            )
+        ).scalar_one()
+    expected_at_least = int((datetime.now(UTC) - oldest_received_at).total_seconds())
+
+    report = await ingestion_probe.check(
+        engine=ingest_engine,
+        settings=_settings(credential="test-token"),
+        client=_StubProvider(identity=BotIdentity(bot_id=ingest_bot_id, username="injaz_test_bot")),
+    )
+
+    age = report.ingestion["oldest_pending_update_age_s"]
+    assert isinstance(age, int)
+    assert age >= expected_at_least
+    assert age >= 290  # the back-dated row, not the fresh one
+    assert report.ingestion["pending_updates"] == 2

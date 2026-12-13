@@ -53,6 +53,14 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL}
       TELEGRAM_ALLOWED_UPDATES: ${TELEGRAM_ALLOWED_UPDATES}
+      # PF-M1a: the `queues` component's oldest-message threshold, and the `gateway_state`
+      # component's lane limit (2 × the call timeout). The timeout is passed with the same default
+      # as the workers', so the probe judges a lane against the deadline the workers run with.
+      HEALTH_QUEUE_OLDEST_DEGRADED_S: ${HEALTH_QUEUE_OLDEST_DEGRADED_S:-900}
+      GATEWAY_CALL_TIMEOUT_S: ${GATEWAY_CALL_TIMEOUT_S:-180}
+      # PF-M1a (FR-619, D-PF-13): `/docs`, `/redoc` and `/openapi.json` are served only when this
+      # is true. `.env.example` turns them on for development; production leaves it unset.
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
     ports:
       - "${API_PORT}:8000"
     mem_limit: 768m
@@ -175,6 +183,25 @@ services:
       redis:
         condition: service_healthy
 
+  # PF-M1a (specs/014-pf-m1a-runtime-reliability/contracts/scheduler.md): periodic work, independent
+  # of ai-telegram. Redis only and enqueue only. DATABASE_URL is required by Settings validation but
+  # never connected. The registry is empty until PF-M6b; the moderation tick stays in ai-telegram.
+  ai-scheduler:
+    build: ../apps/ai-api
+    command: ["python", "-m", "app.scheduler_main"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      LOG_LEVEL: ${LOG_LEVEL}
+      SCHEDULER_CYCLE_S: ${SCHEDULER_CYCLE_S:-5}
+      SCHEDULER_LEASE_TTL_S: ${SCHEDULER_LEASE_TTL_S:-20}
+      SCHEDULER_HEARTBEAT_STALE_S: ${SCHEDULER_HEARTBEAT_STALE_S:-30}
+      SCHEDULER_LATE_GRACE_S: ${SCHEDULER_LATE_GRACE_S:-600}
+    mem_limit: 128m
+    depends_on:
+      redis:
+        condition: service_healthy
+
   ai-control:
     build: ../apps/ai-control
     environment:
@@ -226,17 +253,16 @@ services:
       MODERATION_AI_ATTENTION_FROM: ${MODERATION_AI_ATTENTION_FROM:-}
       MODERATION_ITEM_MAX_AGE_S: ${MODERATION_ITEM_MAX_AGE_S:-86400}
       MODERATION_GROUP_ANSWER_WINDOW_S: ${MODERATION_GROUP_ANSWER_WINDOW_S:-1800}
+      # PF-M1a (FR-621, D-PF-15; review fix 2026-12-13): the operator's scripts (smoke-*, qualify,
+      # bench_embed, classify_chat) build their gateways here. Without this passthrough they read
+      # the defaults whatever .env says. The retry pair takes effect only in these scripts.
+      GATEWAY_MAX_RETRIES: ${GATEWAY_MAX_RETRIES:-2}
+      GATEWAY_RETRY_BASE_S: ${GATEWAY_RETRY_BASE_S:-0.5}
+      GATEWAY_PROFILE_CACHE_TTL_S: ${GATEWAY_PROFILE_CACHE_TTL_S:-30}
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
-
-  n8n:
-    image: n8nio/n8n:latest
-    profiles: ["automation"]
-    mem_limit: 768m
-    depends_on:
-      - postgres
 
   # Development-only log viewer — opt-in via the `devtools` profile, never started by `make up`.
   # The Docker socket is read-only and container actions stay off (Dozzle's default): it reads
