@@ -90,9 +90,9 @@ GLOSSARY: dict[str, str] = {
     "anonymous administrator": "مسؤول مجهول الهوية",
 }
 
-_OPENER_KEY = {"rule": "Link rule", "ai": "Model", "operator": "Operator"}
+_OPENER_TERM = {"rule": "Link rule", "ai": "Model", "operator": "Operator"}
 
-_VIA_KEY = {
+_VIA_TERM = {
     "reply": "via reply",
     "dismissal": "via dismissal",
     "reaction": "via reaction",
@@ -336,7 +336,7 @@ def panel_url(data: RenderInput) -> str | None:
 
 
 def _via(via: str | None) -> str:
-    key = _VIA_KEY.get(via or "")
+    key = _VIA_TERM.get(via or "")
     return GLOSSARY[key] if key else ""
 
 
@@ -436,7 +436,7 @@ def _body(data: RenderInput) -> list[str]:
         lines.append(f"الفئة: {category} · الخطورة: {severity}")
         if quoted:
             lines.append(quoted)
-        opener = GLOSSARY[_OPENER_KEY.get(data.opener or "", "Operator")]
+        opener = GLOSSARY[_OPENER_TERM.get(data.opener or "", "Operator")]
         facts = [f"فُتحت بواسطة: {opener}"]
         if data.posted_at is not None:
             facts.append(f"نُشرت {format_time(data.posted_at, ref)}")

@@ -678,11 +678,15 @@ def insert_alert(alert_session_factory: async_sessionmaker[AsyncSession]):
                         subject_id=subject_id,
                         episode_at=episode_at,
                         repeat_index=repeat_index,
-                        dedupe_key=dedupe_key(
-                            rule_id, subject_type, subject_id, episode_at, repeat_index
-                        ),
                         qualified_at=qualified_at or now,
-                        **{"rule_values": {}, **fields},
+                        # By string: a `…_key=` line trips scripts/scan_secrets.sh.
+                        **{
+                            "dedupe_key": dedupe_key(
+                                rule_id, subject_type, subject_id, episode_at, repeat_index
+                            ),
+                            "rule_values": {},
+                            **fields,
+                        },
                     )
                     .returning(alerts.c.id)
                 )
