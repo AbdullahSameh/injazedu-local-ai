@@ -107,6 +107,12 @@ services:
     restart: on-failure
     logging: *logging
 
+  ai-scheduler:
+    # unless-stopped: the scheduler never exits on purpose; a Redis outage is backed off in-process
+    # (PF-M1a contracts/scheduler.md C5), and SIGTERM releases the lease before exit (L3).
+    restart: unless-stopped
+    logging: *logging
+
   ai-control:
     build:
       dockerfile: Dockerfile.prod

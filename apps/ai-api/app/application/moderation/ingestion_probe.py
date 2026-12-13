@@ -53,6 +53,9 @@ _EMPTY_BOT_SCOPED_FIELDS: dict[str, Any] = {
     "last_update_at": None,
     "seconds_since_last_poll": None,
     "pending_updates": 0,
+    # PF-M1a (FR-613, D-PF-12): whole seconds since the oldest unprocessed update was received;
+    # None when nothing is pending.
+    "oldest_pending_update_age_s": None,
     "consecutive_failures": 0,
     "open_gaps": 0,
     "stood_down": False,
@@ -116,15 +119,17 @@ async def _bot_scoped_fields(engine: AsyncEngine, bot_id: int) -> dict[str, Any]
                 ).where(ingestion_state.c.bot_id == bot_id)
             )
         ).one_or_none()
-        pending_updates = (
+        # The same predicate as before, on the same partial index (`ix_telegram_updates_pending`),
+        # now also reading the oldest `received_at` (PF-M1a D-PF-12).
+        pending_updates, oldest_pending_at = (
             await conn.execute(
-                sa.select(sa.func.count())
+                sa.select(sa.func.count(), sa.func.min(telegram_updates.c.received_at))
                 .select_from(telegram_updates)
                 .where(
                     telegram_updates.c.bot_id == bot_id, telegram_updates.c.processed_at.is_(None)
                 )
             )
-        ).scalar_one()
+        ).one()
         open_gaps = (
             await conn.execute(
                 sa.select(sa.func.count())
@@ -133,14 +138,21 @@ async def _bot_scoped_fields(engine: AsyncEngine, bot_id: int) -> dict[str, Any]
             )
         ).scalar_one()
 
+    now = datetime.now(UTC)
+    oldest_pending_update_age_s = (
+        max(int((now - oldest_pending_at).total_seconds()), 0)
+        if oldest_pending_at is not None
+        else None
+    )
+
     if state_row is None:
         return {
             **_EMPTY_BOT_SCOPED_FIELDS,
             "pending_updates": pending_updates,
+            "oldest_pending_update_age_s": oldest_pending_update_age_s,
             "open_gaps": open_gaps,
         }
 
-    now = datetime.now(UTC)
     seconds_since_last_poll = (
         int((now - state_row.last_poll_at).total_seconds())
         if state_row.last_poll_at is not None
@@ -150,6 +162,7 @@ async def _bot_scoped_fields(engine: AsyncEngine, bot_id: int) -> dict[str, Any]
         "last_update_at": state_row.last_event_at,
         "seconds_since_last_poll": seconds_since_last_poll,
         "pending_updates": pending_updates,
+        "oldest_pending_update_age_s": oldest_pending_update_age_s,
         "consecutive_failures": state_row.consecutive_failures,
         "open_gaps": open_gaps,
         "stood_down": state_row.stood_down_at is not None,

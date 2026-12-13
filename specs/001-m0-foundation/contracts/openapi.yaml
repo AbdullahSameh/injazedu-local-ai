@@ -50,6 +50,17 @@ paths:
         The **model runtime is informational** (FR-008): it may be `down` while the overall
         verdict remains `ok`. M0 makes no model calls, so an absent Ollama does not make the
         environment unusable.
+
+        **Amended by PF-M1a (2026-12-13; FR-611…FR-618, D-PF-09;
+        `specs/014-pf-m1a-runtime-reliability/contracts/health.md`).** Three components are added,
+        each probed under the same 1 s cap and always present in the body:
+        - `scheduler` is **required**. It is `down` when `ai-scheduler`'s heartbeat is absent or
+          stale, and `degraded` when a registered job is late; both answer 503.
+        - `queues` and `gateway_state` are **optional**, like `model_runtime`: they may be
+          `degraded` or `down` while the overall verdict remains `ok`.
+
+        The four M0 components, the aggregation rule (`ok` only when every required component is
+        `ok`) and `/health/live` are unchanged. `telegram_ingestion` (TG-M1) is unaffected.
       responses:
         '200':
           description: Overall status is `ok` — database, broker, and worker are all healthy.
@@ -216,6 +227,18 @@ components:
         detail:
           type: string
           description: Human-readable specifics — the version when healthy, the reason when not.
+        # Amended by PF-M1a (2026-12-13): each new component carries its numbers in a field named
+        # after it (contracts/health.md §1, H2: counts, ages and names only). Absent or null on
+        # every other component.
+        scheduler:
+          type: [object, 'null']
+          description: "`scheduler`'s only: `heartbeat_age_s`, `holder` and per-job `interval_s` and `last_dispatch_age_s`."
+        queues:
+          type: [object, 'null']
+          description: "`queues`' only: per declared queue, `waiting`, `delayed`, `oldest_waiting_age_s` and `dead_letters`."
+        gateway_state:
+          type: [object, 'null']
+          description: "`gateway_state`'s only: `open_breakers` (profile names) and per-lane `held` and `age_s`."
     HealthReport:
       type: object
       required: [status, checked_at, components]
@@ -230,13 +253,25 @@ components:
         duration_ms: { type: integer, minimum: 0 }
         components:
           type: object
-          required: [database, broker, worker, model_runtime]
-          description: All four are always present, whatever their state (SC-003).
+          required: [database, broker, worker, model_runtime, scheduler, queues, gateway_state]
+          description: |
+            All four are always present, whatever their state (SC-003).
+            Amended by PF-M1a (2026-12-13): so are `scheduler`, `queues` and `gateway_state`.
+            `scheduler` is required for the verdict; `queues` and `gateway_state` are not.
           properties:
             database: { $ref: '#/components/schemas/ComponentStatus' }
             broker: { $ref: '#/components/schemas/ComponentStatus' }
             worker: { $ref: '#/components/schemas/ComponentStatus' }
             model_runtime: { $ref: '#/components/schemas/ComponentStatus' }
+            scheduler:
+              $ref: '#/components/schemas/ComponentStatus'
+              description: Required (PF-M1a FR-611). `down` or `degraded` answers 503.
+            queues:
+              $ref: '#/components/schemas/ComponentStatus'
+              description: Optional (PF-M1a FR-612). Never changes the overall verdict.
+            gateway_state:
+              $ref: '#/components/schemas/ComponentStatus'
+              description: Optional (PF-M1a FR-614). Never changes the overall verdict.
     DiagnosticResult:
       type: object
       required: [nonce, status]

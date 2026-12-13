@@ -1,0 +1,183 @@
+"""`app.scheduler_main`, the `ai-scheduler` composition root (contracts/scheduler.md L3, V, N4;
+research D-PF-07; spec FR-608, FR-609).
+
+The SIGTERM test runs the loop in a child process and sends it a real signal, as
+`tests/moderation/ingest/test_sigterm_releases_lease.py` does for the poller: without the handler
+the child dies with the lease still set, and this test fails rather than the test run.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import dramatiq
+import pytest
+from app import scheduler_main
+from app.application.scheduling import JobSpec
+from app.application.scheduling.lease import lease_key
+from redis.asyncio import Redis
+
+from tests.scheduling.conftest import redis_url
+
+_APP_DIR = Path(__file__).resolve().parents[2]
+
+_CHILD = """
+import asyncio, os
+from redis.asyncio import Redis
+from app.application.scheduling.cycle import run_forever
+from app.scheduler_main import _stop_on_sigterm
+
+async def main():
+    redis = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+    try:
+        await _stop_on_sigterm(
+            run_forever(
+                redis,
+                (),
+                cycle_s=0.05,
+                lease_ttl_ms=30_000,
+                heartbeat_ttl_s=30,
+                late_grace_s=600,
+                prefix=os.environ["SCHED_PREFIX"],
+            )
+        )
+    finally:
+        await redis.aclose()
+
+asyncio.run(main())
+"""
+
+_SCHEDULER_VARS = (
+    "SCHEDULER_CYCLE_S",
+    "SCHEDULER_LEASE_TTL_S",
+    "SCHEDULER_HEARTBEAT_STALE_S",
+    "SCHEDULER_LATE_GRACE_S",
+)
+
+
+async def test_sigterm_releases_the_lease_and_exits_zero(
+    sched_redis: Redis, sched_prefix: str
+) -> None:
+    child = subprocess.Popen(
+        [sys.executable, "-c", _CHILD],
+        cwd=_APP_DIR,
+        env={**os.environ, "REDIS_URL": redis_url(), "SCHED_PREFIX": sched_prefix},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert child.stderr is not None
+    try:
+        deadline = time.monotonic() + 30
+        while await sched_redis.exists(lease_key(sched_prefix)) == 0:
+            assert child.poll() is None, child.stderr.read().decode()
+            assert time.monotonic() < deadline, "the child never took the lease"
+            await asyncio.sleep(0.05)
+
+        child.send_signal(signal.SIGTERM)
+        returncode = await asyncio.to_thread(child.wait, 10)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+
+    assert returncode == 0, child.stderr.read().decode()
+    # The lease's TTL is 30 s, so only the release on the exit path can have removed it.
+    assert await sched_redis.exists(lease_key(sched_prefix)) == 0
+
+
+def _settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in (*_SCHEDULER_VARS, "TELEGRAM_BOT_TOKEN"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai")
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+
+
+def _isolate_process_globals(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Keeps `main()` from replacing this test process's broker and logging handlers."""
+    brokers: list[Any] = []
+    monkeypatch.setattr(dramatiq, "set_broker", brokers.append)
+    monkeypatch.setattr(scheduler_main, "configure_logging", lambda level: None)
+    return brokers
+
+
+def test_startup_needs_no_telegram_token_and_opens_no_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _settings_env(monkeypatch)
+    brokers = _isolate_process_globals(monkeypatch)
+
+    import app.infrastructure.db as db
+
+    def _forbidden(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the scheduler opened a database engine")
+
+    monkeypatch.setattr(db, "make_engine", _forbidden)
+    seen: dict[str, Any] = {}
+
+    async def fake_run_forever(redis: Redis, jobs: tuple[JobSpec, ...], **kwargs: Any) -> None:
+        seen.update(kwargs, jobs=jobs)
+
+    monkeypatch.setattr(scheduler_main, "run_forever", fake_run_forever)
+
+    scheduler_main.main()
+
+    assert len(brokers) == 1
+    assert seen == {
+        "jobs": (),
+        "cycle_s": 5,
+        "lease_ttl_ms": 20_000,
+        "heartbeat_ttl_s": 30,
+        "late_grace_s": 600,
+    }
+
+
+def test_the_module_never_imports_the_database_layer() -> None:
+    tree = ast.parse(Path(scheduler_main.__file__).read_text())
+    imported = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module is not None
+    } | {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+
+    assert "app.infrastructure.db" not in imported
+    assert not any("sqlalchemy" in name for name in imported)
+
+
+def test_an_invalid_registry_exits_1_naming_the_job(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _settings_env(monkeypatch)
+    _isolate_process_globals(monkeypatch)
+    monkeypatch.setattr(
+        scheduler_main, "build_registry", lambda: (JobSpec("Bad-Name", 60, lambda: None),)
+    )
+
+    async def _never(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("the loop started with an invalid registry")
+
+    monkeypatch.setattr(scheduler_main, "run_forever", _never)
+
+    with pytest.raises(SystemExit) as exc_info:
+        scheduler_main.main()
+
+    assert exc_info.value.code == 1
+    err = capsys.readouterr().err
+    assert "Bad-Name" in err
+    assert "Traceback" not in err
+
+
+def test_the_registry_is_empty_in_pf_m1a() -> None:
+    assert scheduler_main.build_registry() == ()

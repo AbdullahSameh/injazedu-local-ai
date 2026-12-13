@@ -15,6 +15,12 @@ needed (FR-034). A watchdog renews the TTL periodically while the call runs, and
 (the holder id) stops a delayed renewal or release from ever touching a *different* holder's lease
 after expiry and reclaim. A separate list is used only as a wakeup channel, so waiters block via
 `BLPOP` (FIFO among clients continuously blocked in one such call) instead of busy-polling.
+
+PF-M1a (D-PF-11) adds one sibling key, `…:lane:{name}:since` = `"{token}|{epoch_ms}"`, written
+right after a successful claim and extended with the lease, so `/health` can report how long a lane
+has been held. It is information only: the lease key, its token and the scripts below are
+unchanged, release leaves it to expire, and a reader trusts it only while its token matches the
+lease.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppres
 from typing import Protocol
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.application.gateway.errors import ModelTimeoutError
 
@@ -74,6 +81,7 @@ class Lane:
         self._poll_interval_s = poll_interval_s
         self._lease_key = f"{key_prefix}:lane:{name}:lease"
         self._wakeup_key = f"{key_prefix}:lane:{name}:tokens"
+        self._since_key = f"{key_prefix}:lane:{name}:since"
 
     async def acquire(self, *, timeout_s: float, holder: str | None = None) -> str:
         """Claim the lease; raise `ModelTimeoutError` past `timeout_s`.
@@ -91,6 +99,7 @@ class Lane:
         while True:
             claimed = await self._redis.set(self._lease_key, holder_id, px=ttl_ms, nx=True)
             if claimed:
+                await self._mark_since(holder_id, ttl_ms)
                 return holder_id
 
             remaining = deadline - time.monotonic()
@@ -104,6 +113,13 @@ class Lane:
             )
             # Whether that woke us or simply timed out, loop back and retry the atomic claim.
 
+    async def _mark_since(self, token: str, ttl_ms: int) -> None:
+        """Records when `token` won the lease (D-PF-11). Information only: a failure here must not
+        turn a won claim into an error, which would leave the lease held with nobody to release
+        it."""
+        with suppress(RedisError):
+            await self._redis.set(self._since_key, f"{token}|{int(time.time() * 1000)}", px=ttl_ms)
+
     async def release(self, token: str) -> None:
         await self._redis.eval(_RELEASE_SCRIPT, 2, self._lease_key, self._wakeup_key, token)
 
@@ -111,7 +127,10 @@ class Lane:
         ttl_ms = int(self._lease_ttl_s * 1000)
         while True:
             await asyncio.sleep(self._renew_interval_s)
-            await self._redis.eval(_RENEW_SCRIPT, 1, self._lease_key, token, ttl_ms)
+            renewed = await self._redis.eval(_RENEW_SCRIPT, 1, self._lease_key, token, ttl_ms)
+            if renewed:
+                with suppress(RedisError):  # information only (D-PF-11): never ends the watchdog
+                    await self._redis.pexpire(self._since_key, ttl_ms)
 
     @asynccontextmanager
     async def hold(self, *, timeout_s: float, holder: str | None = None) -> AsyncIterator[str]:

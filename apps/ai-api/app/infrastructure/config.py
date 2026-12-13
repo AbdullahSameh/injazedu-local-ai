@@ -55,6 +55,21 @@ class Settings(BaseSettings):
     gateway_profile_cache_ttl_s: int = Field(default=30, alias="GATEWAY_PROFILE_CACHE_TTL_S")
     gateway_capture_payloads: bool = Field(default=False, alias="GATEWAY_CAPTURE_PAYLOADS")
 
+    # --- Runtime reliability (PF-M1a, all optional, all defaulted — specs/014, data-model §2) ---
+    # `ai-scheduler`'s timings. `/health` never reads these: the scheduler writes the values it
+    # runs with into its heartbeat, and the probe reads them from there (FR-611a).
+    scheduler_cycle_s: int = Field(default=5, alias="SCHEDULER_CYCLE_S")
+    scheduler_lease_ttl_s: int = Field(default=20, alias="SCHEDULER_LEASE_TTL_S")
+    scheduler_heartbeat_stale_s: int = Field(default=30, alias="SCHEDULER_HEARTBEAT_STALE_S")
+    # A job is late after its interval plus this grace without a successful dispatch (FR-611a).
+    scheduler_late_grace_s: int = Field(default=600, alias="SCHEDULER_LATE_GRACE_S")
+    # `/health`'s `queues` component reports `degraded` past this oldest-message age.
+    health_queue_oldest_degraded_s: int = Field(
+        default=900, alias="HEALTH_QUEUE_OLDEST_DEGRADED_S"
+    )
+    # `/docs`, `/redoc` and `/openapi.json`: off unless set (ISS-24, D-PF-14).
+    api_docs_enabled: bool = Field(default=False, alias="API_DOCS_ENABLED")
+
     # --- Moderation Intelligence (TG-M0, all optional, all defaulted) ---
     # `str | None`, not `str = ""`: "not configured" and "configured empty" are the same state
     # (D-TG-26). Never validated here — carried, unread until TG-M1 (D-TG-27).
@@ -250,6 +265,56 @@ class Settings(BaseSettings):
         if self.gateway_max_retries < 0:
             raise ValueError(
                 f"GATEWAY_MAX_RETRIES must be non-negative (got {self.gateway_max_retries})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _scheduler_cycle_is_in_range(self) -> Settings:
+        # At most 10 s, so the heartbeat written every cycle is at most 10 s old (FR-606).
+        if not 1 <= self.scheduler_cycle_s <= 10:
+            raise ValueError(
+                f"SCHEDULER_CYCLE_S must be between 1 and 10 (got {self.scheduler_cycle_s})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _scheduler_lease_ttl_covers_three_cycles(self) -> Settings:
+        if self.scheduler_lease_ttl_s < 3 * self.scheduler_cycle_s:
+            raise ValueError(
+                "SCHEDULER_LEASE_TTL_S must be at least 3 x SCHEDULER_CYCLE_S "
+                f"(got SCHEDULER_LEASE_TTL_S={self.scheduler_lease_ttl_s}, "
+                f"SCHEDULER_CYCLE_S={self.scheduler_cycle_s})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _scheduler_heartbeat_stale_covers_lease_ttl(self) -> Settings:
+        if self.scheduler_heartbeat_stale_s < self.scheduler_lease_ttl_s:
+            raise ValueError(
+                "SCHEDULER_HEARTBEAT_STALE_S must be at least SCHEDULER_LEASE_TTL_S "
+                f"(got SCHEDULER_HEARTBEAT_STALE_S={self.scheduler_heartbeat_stale_s}, "
+                f"SCHEDULER_LEASE_TTL_S={self.scheduler_lease_ttl_s})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _scheduler_late_grace_covers_a_takeover(self) -> Settings:
+        # A lease takeover (TTL expiry plus one cycle) must never make a job late (FR-611a).
+        floor = max(120, self.scheduler_lease_ttl_s + self.scheduler_cycle_s)
+        if self.scheduler_late_grace_s < floor:
+            raise ValueError(
+                "SCHEDULER_LATE_GRACE_S must be at least 120 and at least "
+                "SCHEDULER_LEASE_TTL_S + SCHEDULER_CYCLE_S "
+                f"(got SCHEDULER_LATE_GRACE_S={self.scheduler_late_grace_s}, minimum {floor})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _health_queue_oldest_threshold_is_at_least_a_minute(self) -> Settings:
+        if self.health_queue_oldest_degraded_s < 60:
+            raise ValueError(
+                "HEALTH_QUEUE_OLDEST_DEGRADED_S must be at least 60 "
+                f"(got {self.health_queue_oldest_degraded_s})"
             )
         return self
 

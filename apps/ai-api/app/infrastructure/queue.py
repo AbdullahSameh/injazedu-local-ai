@@ -21,6 +21,11 @@ from app.infrastructure.config import Settings
 
 HEARTBEAT_KEY_PREFIX = "ai:worker:heartbeat"
 
+# Every queue a worker service consumes (PF-M1a D-PF-10): `ai-worker` takes `default`, and
+# `ai-classifier` takes the two model queues. `/health`'s `queues` component reports exactly these.
+# `tests/health/test_declared_queues.py` fails when an actor uses a queue not listed here.
+DECLARED_QUEUES: tuple[str, ...] = ("default", "moderation_attention", "moderation_classify")
+
 
 class HeartbeatMiddleware(Middleware):
     def __init__(self, redis_url: str, interval_s: int, ttl_s: int) -> None:
