@@ -2,7 +2,7 @@
 N1–N2; research D-PF-02…D-PF-05, D-PF-07; data-model.md §1, §4).
 
 A STANDBY instance tries to take the lease. A HOLDER renews it, writes the heartbeat, and for each
-job, in registry order, claims the interval and enqueues. Nothing here opens a database
+job, in registry order, claims its aligned window and enqueues. Nothing here opens a database
 connection or runs a job body (S3).
 """
 
@@ -12,6 +12,7 @@ import asyncio
 import enum
 import json
 import logging
+import math
 import os
 import socket
 import time
@@ -128,14 +129,19 @@ async def _write_heartbeat(
 
 
 async def _dispatch(redis: Redis, job: JobSpec, token: str, *, now: float, prefix: str) -> None:
-    """C3. Claim, then send; a failed send releases the claim so the next cycle retries
-    (D-PF-04). C4: a failing send is contained here, so it never skips the next job."""
-    if not await claim_job(redis, job.name, token, int(job.interval_s * 1000), prefix=prefix):
+    """C3 (PF-M6b D-PF-31). Claim the current Unix-epoch window. The extra interval
+    protects against clock skew while the next window can use its own key immediately.
+    C4 keeps a failed send local to this job and allows a retry in the same window.
+    """
+    interval_s = job.interval_s
+    k = math.floor(now / interval_s)
+    ttl_ms = math.ceil(((k + 1) * interval_s - now + interval_s) * 1000)
+    if not await claim_job(redis, job.name, token, k, ttl_ms, prefix=prefix):
         return
     try:
         job.send()
     except Exception as exc:
-        await release_job(redis, job.name, token, prefix=prefix)
+        await release_job(redis, job.name, token, k, prefix=prefix)
         # N2: the exception's class only — its text could carry an argument. FR-607: the job's
         # name (`actor`) and its interval.
         logger.warning(

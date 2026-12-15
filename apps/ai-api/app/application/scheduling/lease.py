@@ -1,5 +1,5 @@
-"""The scheduler's Redis keys: the holder lease and the per-job interval claims (PF-M1a;
-contracts/scheduler.md L1–L3, C3; research D-PF-02; data-model.md §1).
+"""The scheduler's Redis keys for the holder lease and per-job window claims
+(PF-M1a L1–L3, C3 as amended by PF-M6b A1–A3, D-PF-31).
 
 Every key is built from `prefix`, `ai:scheduler` in production. Tests pass their own prefix so a
 development `ai-scheduler` on the same Redis is never touched.
@@ -35,8 +35,9 @@ def lease_key(prefix: str = DEFAULT_PREFIX) -> str:
     return f"{prefix}:lease"
 
 
-def job_claim_key(name: str, prefix: str = DEFAULT_PREFIX) -> str:
-    return f"{prefix}:job:{name}:claim"
+def job_claim_key(name: str, k: int, prefix: str = DEFAULT_PREFIX) -> str:
+    """One claim per job per Unix-epoch window, shared across lease handovers."""
+    return f"{prefix}:job:{name}:claim:{k}"
 
 
 def heartbeat_key(prefix: str = DEFAULT_PREFIX) -> str:
@@ -69,14 +70,15 @@ async def release_lease(redis: Redis, token: str, *, prefix: str = DEFAULT_PREFI
 
 
 async def claim_job(
-    redis: Redis, name: str, token: str, interval_ms: int, *, prefix: str = DEFAULT_PREFIX
+    redis: Redis, name: str, token: str, k: int, ttl_ms: int, prefix: str = DEFAULT_PREFIX
 ) -> bool:
-    """C3.1: `SET claim token NX PX interval`. Holding it means this interval's dispatch is
-    taken; it expires on its own when the interval ends."""
-    return bool(await redis.set(job_claim_key(name, prefix), token, px=interval_ms, nx=True))
+    """C3.1: reserve window k until one interval past its end to tolerate clock skew."""
+    return bool(await redis.set(job_claim_key(name, k, prefix), token, px=ttl_ms, nx=True))
 
 
-async def release_job(redis: Redis, name: str, token: str, *, prefix: str = DEFAULT_PREFIX) -> bool:
-    """C3.4: compare-and-`DEL` after a failed send, so the next cycle retries (D-PF-04)."""
-    result = await redis.eval(_RELEASE_SCRIPT, 1, job_claim_key(name, prefix), token)
+async def release_job(
+    redis: Redis, name: str, token: str, k: int, prefix: str = DEFAULT_PREFIX
+) -> bool:
+    """C3.4: after a failed send, release only this token's claim on window k for retry."""
+    result = await redis.eval(_RELEASE_SCRIPT, 1, job_claim_key(name, k, prefix), token)
     return bool(result)

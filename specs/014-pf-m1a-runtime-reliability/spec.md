@@ -254,6 +254,9 @@ describes every route to anyone who reaches the service.
 - **FR-604** Each registered job is enqueued at most once per interval, whatever the number of scheduler instances.
   It is enqueued at least once per interval while a healthy scheduler runs, within one scheduler cycle of the
   interval boundary.
+  **Amended by PF-M6b (2026-12-13)**. [The scheduler amendment](../015-pf-m6b-retention-engine/contracts/scheduler-amendment.md)
+  aligns windows to the Unix epoch. A restart sends on the first holder cycle if the window is unclaimed.
+  FR-611a is unchanged.
 - **FR-605** The scheduler only enqueues. It runs no job body, opens no database connection and writes no domain
   data. Its only store is Redis: the lease, the per-job claims, the heartbeat and the last-dispatch times.
 - **FR-606** While it holds the lease, the scheduler writes a heartbeat with a timestamp every cycle. The cycle may
@@ -326,6 +329,7 @@ describes every route to anyone who reaches the service.
 
 **Logging (PF-M1-E7)**
 - **FR-623** The log whitelist (`app/infrastructure/logging.py`) gains `tenant_id`, and nothing else.
+  Amended by PF-M6b (2026-12-13): + retention_class, verdict, row_count (D-PF-34)
 - **FR-624** A test proves that an extra key outside the whitelist never reaches the output.
 
 **PHP and tooling (PF-M1-E8)**
@@ -363,6 +367,8 @@ describes every route to anyone who reaches the service.
 
 - **SC-601** (A9) Over 30 consecutive intervals with two scheduler instances running, every registered job is
   dispatched exactly once per interval (test).
+  **Amended by PF-M6b (2026-12-13)**. [SC-708](../015-pf-m6b-retention-engine/contracts/scheduler-amendment.md)
+  checks exactly one dispatch per job in each of 30 consecutive aligned windows with two instances.
 - **SC-602** (A9) When the scheduler stops, `/health` reports it `down` within 30 seconds (test).
 - **SC-602a** A restarted scheduler reports `ok` within one cycle and makes no job late. A job whose dispatch keeps
   failing reports `degraded` once `interval_s + SCHEDULER_LATE_GRACE_S` has passed (test).

@@ -1,0 +1,25 @@
+"""Shared by the migration tests' drop-to-empty helpers (PF-M6b, 2026-12-14).
+
+Revision 0014's registry and audit table reference no Telegram table, so no CASCADE in those
+helpers reaches them, and its functions are not tables at all. Left behind, they make the next
+`alembic upgrade head` from empty fail at 0014 with DuplicateFunction. `purge_content` is owned
+by `ai_retention`; the migrator may drop it because it is that role's only member.
+"""
+
+from sqlalchemy import Connection, text
+
+_RETENTION_DROPS = (
+    "DROP FUNCTION IF EXISTS purge_content(text, integer)",
+    "DROP FUNCTION IF EXISTS retention_dry_run(text)",
+    "DROP VIEW IF EXISTS retention_telegram_update_verdicts",
+    "DROP TABLE IF EXISTS purge_events",
+    "DROP TABLE IF EXISTS retention_classes",
+    # Last: the registry's generated column depends on it.
+    "DROP FUNCTION IF EXISTS retention_scope_sha256("
+    "text, text, text[], text, text, text, integer, text, integer)",
+)
+
+
+def drop_retention_objects(conn: Connection) -> None:
+    for statement in _RETENTION_DROPS:
+        conn.execute(text(statement))

@@ -1293,6 +1293,18 @@ Consequence, stated plainly: **reclassification of messages older than the reten
 impossible.** That is the accepted cost of not keeping a permanent archive of students' payment
 problems.
 
+**Amended by PF-M6b (2026-12-13)**. Option C replaces D-TG-11's automatic purge of Telegram text
+and non-moderator names. The engine counts them as archived after 90 days from message capture
+(`telegram_messages.created_at`) or the member's last observation (`telegram_users.last_seen_at`).
+It removes neither text nor names. Review the policy by 2027-12-10 or at the legal review, whichever
+comes first. Age alone no longer prevents reclassification.
+
+The retention engine applies [multi-tenant §10.3](../platform/multi-tenant-architecture.md#103-raw-payloads-purged-only-once-processed-and-preserved)
+to raw updates. Only processed and preserved payloads past 90 days from `received_at` can qualify.
+The class stays off pending PF-M6-E10, scope approval and confirmation of the first dry-run count.
+A purge remains a hard delete of columns. `MODERATION_TEXT_RETENTION_DAYS` now governs only
+TG-M6 U4, which edits the excerpt out of a sent alert at 90 days.
+
 ### 19.3 Security
 
 - The bot token lives in `.env` as `TELEGRAM_BOT_TOKEN` and is never written to a table, a log, or a

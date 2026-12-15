@@ -17,6 +17,10 @@ _EXTRA_KEYS = (
     "actor",
     # PF-M1a (FR-623, D-PF-16): ready for PF-M3's tenancy. An identifier, never a name.
     "tenant_id",
+    # PF-M6b (D-PF-34, FR-708): class keys, verdicts and counts only.
+    "retention_class",
+    "verdict",
+    "row_count",
 )
 
 

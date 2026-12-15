@@ -23,6 +23,7 @@ import pytest
 from app import scheduler_main
 from app.application.scheduling import JobSpec
 from app.application.scheduling.lease import lease_key
+from dramatiq.brokers.stub import StubBroker
 from redis.asyncio import Redis
 
 from tests.scheduling.conftest import redis_url
@@ -131,7 +132,8 @@ def test_startup_needs_no_telegram_token_and_opens_no_database(
 
     assert len(brokers) == 1
     assert seen == {
-        "jobs": (),
+        # PF-M6b (2026-12-14, FR-705) registers the first daily job.
+        "jobs": scheduler_main.build_registry(),
         "cycle_s": 5,
         "lease_ttl_ms": 20_000,
         "heartbeat_ttl_s": 30,
@@ -179,5 +181,19 @@ def test_an_invalid_registry_exits_1_naming_the_job(
     assert "Traceback" not in err
 
 
-def test_the_registry_is_empty_in_pf_m1a() -> None:
-    assert scheduler_main.build_registry() == ()
+def test_registry_enqueues_daily_retention(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Amended by PF-M6b (2026-12-14, FR-705, J7). PF-M1a's registry was empty.
+    (job,) = scheduler_main.build_registry()
+    assert (job.name, job.interval_s) == ("retention_daily", 86_400)
+
+    from app.workers.tasks.retention import run_retention
+
+    broker = StubBroker()
+    broker.declare_actor(run_retention)
+    monkeypatch.setattr(run_retention, "broker", broker)
+    job.send()
+    message = dramatiq.Message.decode(broker.queues["default"].get_nowait())
+    assert (message.actor_name, message.queue_name) == ("run_retention", "default")
+    assert message.args == () and message.kwargs == {}
+    assert broker.get_actor(message.actor_name).options["max_retries"] == 0
+    assert broker.queues["default"].empty()

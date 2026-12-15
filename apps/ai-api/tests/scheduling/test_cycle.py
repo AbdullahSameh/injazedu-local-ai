@@ -1,9 +1,8 @@
 """One scheduler cycle and the process loop (contracts/scheduler.md L1–L4, C1–C5, G1–G2; research
 D-PF-02…D-PF-05; spec SC-601, SC-602a, SC-603).
 
-Real Redis under a per-test key prefix, so a development `ai-scheduler` on the same Redis is never
-touched. Timings are sub-second (interval 300 ms, cycle 50 ms, lease TTL 200 ms), and each job's
-`send` is a fake that records the call.
+Amended by PF-M6b (2026-12-13). SC-708 counts sends in aligned windows. The cycle clock is
+injected, while the lease and claims use real Redis with a per-test key prefix.
 """
 
 from __future__ import annotations
@@ -18,6 +17,8 @@ from collections.abc import Callable, Iterator
 from typing import Any, cast
 
 import pytest
+from app.application.health_service import ComponentState
+from app.application.probes import scheduler as scheduler_probe
 from app.application.scheduling import JobSpec
 from app.application.scheduling.cycle import Role, SchedulerState, run_cycle, run_forever
 from app.application.scheduling.lease import (
@@ -27,37 +28,21 @@ from app.application.scheduling.lease import (
     job_claim_key,
     last_dispatch_key,
     lease_key,
+    release_lease,
 )
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from tests.scheduling.conftest import redis_url
 
-INTERVAL_S = 0.3
+INTERVAL_S = 0.2
 CYCLE_S = 0.05
-LEASE_TTL_MS = 200
+LEASE_TTL_MS = 5_000
 HEARTBEAT_TTL_S = 1
 LATE_GRACE_S = 600
-# Scheduling jitter on a busy test machine; PX expiry itself is millisecond-exact.
-TOLERANCE_S = 0.01
+NOW = 2_000.0  # Window 33 for a 60 s job.
+# Scheduling jitter on a busy test machine during real lease expiry.
 SLACK_S = 0.15
-
-
-class _Sends:
-    """Every `send()` across instances, labelled by the instance that made it."""
-
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, float]] = []
-
-    def job_for(self, label: str) -> JobSpec:
-        def send() -> None:
-            self.calls.append((label, time.monotonic()))
-
-        return JobSpec("tick", INTERVAL_S, send)
-
-    def gaps(self) -> list[float]:
-        times = [t for _, t in self.calls]
-        return [b - a for a, b in zip(times, times[1:], strict=False)]
 
 
 async def _cycle(
@@ -68,115 +53,106 @@ async def _cycle(
         "heartbeat_ttl_s": HEARTBEAT_TTL_S,
         "late_grace_s": LATE_GRACE_S,
         "cycle_s": CYCLE_S,
-        "now": time.time(),
+        "now": NOW,
         "prefix": prefix,
     }
     kwargs.update(overrides)
     return await run_cycle(redis, state, jobs, **kwargs)
 
 
-async def _cycling(
-    redis: Redis,
-    token: str,
-    jobs: tuple[JobSpec, ...],
-    prefix: str,
-    stop: asyncio.Event,
-    **overrides: Any,
-) -> None:
-    """One instance's loop with no release on exit: stopping it is a crash, not a shutdown."""
-    state = SchedulerState(token=token)
-    while not stop.is_set():
-        state = await _cycle(redis, state, jobs, prefix, **overrides)
-        await asyncio.sleep(CYCLE_S)
+# --- G1, G1a, SC-708: exactly one dispatch per aligned window -----------------------------------
 
 
-async def _wait_for(predicate: Callable[[], Any], timeout_s: float) -> None:
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        if await predicate():
-            return
-        await asyncio.sleep(0.005)
-    raise AssertionError("condition not met in time")
-
-
-# --- G1, SC-601: two instances, one send per interval --------------------------------------------
-
-
-async def test_two_instances_send_exactly_once_per_interval(
+async def test_two_instances_dispatch_each_job_once_in_each_of_30_windows(
     sched_redis: Redis, sched_prefix: str
 ) -> None:
-    sends = _Sends()
-    other: Redis = Redis.from_url(redis_url(), decode_responses=True)
-    stop = asyncio.Event()
-    # A 1 s lease rather than LEASE_TTL_MS (200 ms): with a 50 ms cycle, 200 ms tolerates a stall of
-    # only ~150 ms, and under the full suite one such stall handed the lease to the standby
-    # mid-run (2026-12-13). A takeover is legitimate, but this test is about one steady holder.
-    steady = {"lease_ttl_ms": 1_000}
-    try:
-        tasks = [
-            asyncio.create_task(
-                _cycling(sched_redis, "a", (sends.job_for("a"),), sched_prefix, stop, **steady)
-            ),
-            asyncio.create_task(
-                _cycling(other, "b", (sends.job_for("b"),), sched_prefix, stop, **steady)
-            ),
-        ]
-        await asyncio.sleep(INTERVAL_S * 30)
-        stop.set()
-        await asyncio.gather(*tasks)
-    finally:
-        await other.aclose()
-
-    # One instance held the lease throughout and made every send.
-    assert len({label for label, _ in sends.calls}) == 1
-    # 30 intervals with a gap of interval..interval+cycle: between 26 and 31 sends.
-    assert 24 <= len(sends.calls) <= 31
-    # G1: never twice in one interval. G2: never later than interval + cycle (plus jitter).
-    assert min(sends.gaps()) >= INTERVAL_S - TOLERANCE_S
-    assert max(sends.gaps()) <= INTERVAL_S + CYCLE_S + SLACK_S
+    sends: list[str] = []
+    jobs = (
+        JobSpec("tick", INTERVAL_S, lambda: sends.append("tick")),
+        JobSpec("sweep", INTERVAL_S, lambda: sends.append("sweep")),
+    )
+    a, b = SchedulerState(token="a"), SchedulerState(token="b")
+    async with Redis.from_url(redis_url(), decode_responses=True) as other:
+        for k in range(100, 130):
+            sends.clear()
+            # Advance both clocks together, half a cycle off the boundary. This avoids
+            # float rounding at multiples of 0.2 and never counts a partial wall-clock window.
+            for tick in range(round(INTERVAL_S / CYCLE_S)):
+                now = k * INTERVAL_S + (tick + 0.5) * CYCLE_S
+                a, b = await asyncio.gather(
+                    _cycle(sched_redis, a, jobs, sched_prefix, now=now),
+                    _cycle(other, b, jobs, sched_prefix, now=now),
+                )
+                assert not a.redis_failed and not b.redis_failed
+                assert {a.role, b.role} == {Role.HOLDER, Role.STANDBY}
+                # Already sent on the first cycle, still exactly once on the last.
+                assert sends == ["tick", "sweep"], (k, tick, sends)
 
 
-# --- L4, SC-603: a standby takes over, and no interval is sent twice ------------------------------
+async def test_restart_mid_window_claims_once_and_next_boundary_dispatches(
+    sched_redis: Redis, sched_prefix: str
+) -> None:
+    sends: list[str] = []
+    jobs = (JobSpec("tick", 60, lambda: sends.append("tick")),)
+    first = await _cycle(
+        sched_redis,
+        SchedulerState(token="a"),
+        jobs,
+        sched_prefix,
+        now=168.87525,
+        cycle_s=1,
+    )
+    assert first.role is Role.HOLDER
+    assert sends == ["tick"]
+    # Window 2 ends at 180. Round 11.12475 seconds plus a full minute up to ms.
+    key = job_claim_key("tick", 2, sched_prefix)
+    assert 71_125 - 1_000 <= await sched_redis.pttl(key) <= 71_125
+    assert await release_lease(sched_redis, first.token, prefix=sched_prefix)
+
+    restarted = await _cycle(
+        sched_redis,
+        SchedulerState(token="b"),
+        jobs,
+        sched_prefix,
+        now=179.99,
+    )
+    assert restarted.role is Role.HOLDER
+    assert sends == ["tick"]
+    assert await sched_redis.get(key) == "a"
+
+    await _cycle(sched_redis, restarted, jobs, sched_prefix, now=180.0)
+    assert sends == ["tick", "tick"]
+    assert await sched_redis.get(job_claim_key("tick", 3, sched_prefix)) == "b"
+    assert await sched_redis.get(key) == "a"
 
 
 async def test_a_standby_takes_over_within_ttl_plus_cycle(
     sched_redis: Redis, sched_prefix: str
 ) -> None:
-    sends = _Sends()
-    other: Redis = Redis.from_url(redis_url(), decode_responses=True)
-    stop_a, stop_b = asyncio.Event(), asyncio.Event()
-    try:
-        task_a = asyncio.create_task(
-            _cycling(sched_redis, "a", (sends.job_for("a"),), sched_prefix, stop_a)
-        )
-        await _wait_for(lambda: _equals(sched_redis.get(lease_key(sched_prefix)), "a"), timeout_s=2)
-        task_b = asyncio.create_task(
-            _cycling(other, "b", (sends.job_for("b"),), sched_prefix, stop_b)
-        )
-        await asyncio.sleep(INTERVAL_S * 3)
+    # L4, SC-603. Only lease expiry uses elapsed time. Keep both holders in window 33
+    # through the crash, then advance the new holder to the next window.
+    sends: list[str] = []
+    first = (JobSpec("tick", 60, lambda: sends.append("a")),)
+    second = (JobSpec("tick", 60, lambda: sends.append("b")),)
+    async with Redis.from_url(redis_url(), decode_responses=True) as other:
+        a = await _cycle(sched_redis, SchedulerState(token="a"), first, sched_prefix)
+        assert a.role is Role.HOLDER
+        b = await _cycle(other, SchedulerState(token="b"), second, sched_prefix)
+        assert b.role is Role.STANDBY
 
-        stop_a.set()
-        await task_a  # a stops cycling without releasing: a crash
-        dead_at = time.monotonic()
-        await _wait_for(lambda: _equals(sched_redis.get(lease_key(sched_prefix)), "b"), timeout_s=2)
-        taken_over_in = time.monotonic() - dead_at
-
-        await asyncio.sleep(INTERVAL_S * 4)
-        stop_b.set()
-        await task_b
-    finally:
-        await other.aclose()
-
-    assert taken_over_in <= LEASE_TTL_MS / 1000 + CYCLE_S + SLACK_S
-    labels = [label for label, _ in sends.calls]
-    assert "a" in labels and "b" in labels
-    # Every send by a precedes every send by b: no interleaving across the handover.
-    assert labels == sorted(labels)
-    assert min(sends.gaps()) >= INTERVAL_S - TOLERANCE_S
-
-
-async def _equals(value: Any, expected: str) -> bool:
-    return bool(await value == expected)
+        # Shorten the lease only after both clients are connected and cycling.
+        ttl_ms = 200
+        a = await _cycle(sched_redis, a, first, sched_prefix, lease_ttl_ms=ttl_ms)
+        assert a.role is Role.HOLDER and not a.redis_failed
+        dead_at = time.monotonic()  # a stops without releasing its lease
+        async with asyncio.timeout(2):
+            while b.role is Role.STANDBY:
+                await asyncio.sleep(CYCLE_S)
+                b = await _cycle(other, b, second, sched_prefix)
+        assert time.monotonic() - dead_at <= ttl_ms / 1000 + CYCLE_S + SLACK_S
+        assert sends == ["a"]
+        await _cycle(other, b, second, sched_prefix, now=2_040.0)
+        assert sends == ["a", "b"]
 
 
 # --- D-PF-04: a failed send releases its claim, and the next cycle sends --------------------------
@@ -185,25 +161,57 @@ async def _equals(value: Any, expected: str) -> bool:
 async def test_a_failed_send_releases_its_claim_and_the_next_cycle_sends(
     sched_redis: Redis, sched_prefix: str
 ) -> None:
-    calls: list[float] = []
+    attempts = 0
 
     def flaky() -> None:
-        calls.append(time.time())
-        if len(calls) == 1:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
             raise RuntimeError("broker unavailable")
 
     jobs = (JobSpec("flaky", 60, flaky),)
+    assert await claim_job(sched_redis, "flaky", "a", 32, 60_000, prefix=sched_prefix)
     state = await _cycle(sched_redis, SchedulerState(token="a"), jobs, sched_prefix)
 
-    assert len(calls) == 1
-    assert await sched_redis.exists(job_claim_key("flaky", sched_prefix)) == 0
+    assert attempts == 1
+    assert await sched_redis.exists(job_claim_key("flaky", 33, sched_prefix)) == 0
+    assert await sched_redis.get(job_claim_key("flaky", 32, sched_prefix)) == "a"
     assert await sched_redis.hget(last_dispatch_key(sched_prefix), "flaky") is None
 
-    state = await _cycle(sched_redis, state, jobs, sched_prefix)
+    await _cycle(sched_redis, state, jobs, sched_prefix, now=NOW + CYCLE_S)
 
-    assert len(calls) == 2
-    assert await sched_redis.get(job_claim_key("flaky", sched_prefix)) == "a"
-    assert await sched_redis.hget(last_dispatch_key(sched_prefix), "flaky") is not None
+    assert attempts == 2
+    assert await sched_redis.get(job_claim_key("flaky", 33, sched_prefix)) == "a"
+    last = await sched_redis.hget(last_dispatch_key(sched_prefix), "flaky")
+    assert last is not None and float(last) == NOW + CYCLE_S
+
+
+async def test_lateness_still_uses_last_success_plus_interval_and_grace(
+    sched_redis: Redis, sched_prefix: str
+) -> None:
+    def fail() -> None:
+        raise RuntimeError("broker unavailable")
+
+    state = await _cycle(
+        sched_redis,
+        SchedulerState(token="a"),
+        (JobSpec("tick", 60, lambda: None),),
+        sched_prefix,
+    )
+    deadline = NOW + 60 + LATE_GRACE_S
+    await _cycle(
+        sched_redis,
+        state,
+        (JobSpec("tick", 60, fail),),
+        sched_prefix,
+        now=deadline,
+        heartbeat_ttl_s=30,
+    )
+    # FR-611a is strict. A later failed attempt cannot reset the last successful dispatch.
+    on_time = await scheduler_probe.check(sched_redis, now=lambda: deadline, prefix=sched_prefix)
+    late = await scheduler_probe.check(sched_redis, now=lambda: deadline + 1, prefix=sched_prefix)
+    assert on_time.status == ComponentState.OK
+    assert late.status == ComponentState.DEGRADED
 
 
 # --- C4: one failing job stops nothing else -------------------------------------------------------
@@ -284,7 +292,6 @@ async def test_the_holder_writes_the_heartbeat_and_last_dispatch(
         SchedulerState(token="a"),
         jobs,
         sched_prefix,
-        lease_ttl_ms=5_000,
         heartbeat_ttl_s=7,
         cycle_s=5,
         now=won_at,
@@ -315,7 +322,6 @@ async def test_the_holder_writes_the_heartbeat_and_last_dispatch(
         state,
         jobs,
         sched_prefix,
-        lease_ttl_ms=5_000,
         heartbeat_ttl_s=7,
         cycle_s=5,
         now=won_at + 5,
@@ -354,7 +360,7 @@ async def test_a_holder_that_lost_its_lease_stands_by_and_dispatches_nothing(
     state = await _cycle(sched_redis, SchedulerState(token="a"), jobs, sched_prefix)
     assert state.role is Role.HOLDER
     await sched_redis.set(lease_key(sched_prefix), "other", px=5_000)
-    await sched_redis.delete(job_claim_key("tick", sched_prefix))
+    await sched_redis.delete(job_claim_key("tick", 33, sched_prefix))
 
     state = await _cycle(sched_redis, state, jobs, sched_prefix)
 
@@ -370,10 +376,11 @@ async def test_a_new_holder_keeps_last_dispatch_and_sends_a_due_job_at_once(
     sched_redis: Redis, sched_prefix: str
 ) -> None:
     await sched_redis.hset(
-        last_dispatch_key(sched_prefix), mapping={"held": "1000.0", "due": "1000.0"}
+        last_dispatch_key(sched_prefix), mapping={"held": "1990.0", "due": "1970.0"}
     )
-    # The previous holder's claim on `held` is still live; `due`'s has expired.
-    await claim_job(sched_redis, "held", "old", 60_000, prefix=sched_prefix)
+    # Both keys are live, but only `held` has a claim in the current window.
+    await claim_job(sched_redis, "held", "old", 33, 60_000, prefix=sched_prefix)
+    await claim_job(sched_redis, "due", "old", 32, 40_000, prefix=sched_prefix)
     held_sent: list[int] = []
     due_sent: list[int] = []
     jobs = (
@@ -387,7 +394,7 @@ async def test_a_new_holder_keeps_last_dispatch_and_sends_a_due_job_at_once(
     assert held_sent == []
     assert due_sent == [1]
     stored = await sched_redis.hgetall(last_dispatch_key(sched_prefix))
-    assert {name: float(ts) for name, ts in stored.items()} == {"held": 1000.0, "due": 2000.0}
+    assert {name: float(ts) for name, ts in stored.items()} == {"held": 1990.0, "due": 2000.0}
 
 
 # --- C5: a Redis error is handled, and the loop keeps going ---------------------------------------

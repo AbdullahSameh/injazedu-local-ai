@@ -493,10 +493,11 @@ FR-611…FR-618).
     window is sub-millisecond. PF-M6b's job bodies should be safe to run twice.
   - The `queues` age reads the head message, and the settings audit matches attribute names by text. Both are
     informational.
-- [ ] T644 *(operator)* Run the pre-deploy check: confirm production's three `GATEWAY_*` keys and leave
-  `API_DOCS_ENABLED` unset (quickstart §2).
+- [X] T644 *(operator)* Run the pre-deploy check: confirm production's three `GATEWAY_*` keys and leave
+  `API_DOCS_ENABLED` unset (quickstart §2). *Done by the operator, 2026-12-13.*
 - [ ] T645 *(operator)* Commit, open the PR, merge and deploy with `scripts/prod/deploy.sh` (PF-M1-O2). Run the
-  post-deploy checks in quickstart §3.
+  post-deploy checks in quickstart §3. *2026-12-13: committed, merged to `main` (PR #24, `d6667b4`); the deploy is
+  deferred by the operator.*
 - [ ] T646 *(operator, with PF-M0)* A5's alerting half: once the monitoring service is chosen (G5) and PF-M0-E2's
   cron exists, confirm a stopped scheduler and a stood-down poller each alert within 5 minutes
   (`contracts/health.md` §4).

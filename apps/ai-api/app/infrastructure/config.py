@@ -70,6 +70,12 @@ class Settings(BaseSettings):
     # `/docs`, `/redoc` and `/openapi.json`: off unless set (ISS-24, D-PF-13).
     api_docs_enabled: bool = Field(default=False, alias="API_DOCS_ENABLED")
 
+    # PF-M6b (D-PF-33): rows per transaction and transactions per class.
+    retention_batch_size: int = Field(default=500, alias="RETENTION_BATCH_SIZE", ge=1, le=10_000)
+    retention_max_batches_per_run: int = Field(
+        default=200, alias="RETENTION_MAX_BATCHES_PER_RUN", ge=1, le=10_000
+    )
+
     # --- Moderation Intelligence (TG-M0, all optional, all defaulted) ---
     # `str | None`, not `str = ""`: "not configured" and "configured empty" are the same state
     # (D-TG-26). Never validated here — carried, unread until TG-M1 (D-TG-27).
@@ -86,6 +92,8 @@ class Settings(BaseSettings):
     moderation_group_answer_window_s: int = Field(
         default=1800, alias="MODERATION_GROUP_ANSWER_WINDOW_S"
     )
+    # Amended by PF-M6b (2026-12-13). Only TG-M6 U4 uses this age to remove alert excerpts
+    # (90 days by default). The retention registry controls archive and purge periods.
     moderation_text_retention_days: int = Field(default=90, alias="MODERATION_TEXT_RETENTION_DAYS")
 
     # --- Telegram Event Ingestion (TG-M1, all optional, all defaulted) ---

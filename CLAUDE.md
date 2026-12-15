@@ -1,16 +1,49 @@
 <!-- SPECKIT START -->
-Active feature: **PF-M1a — Runtime reliability, part a** (`specs/014-pf-m1a-runtime-reliability/`), branch
+Active feature: **PF-M6b — Automated retention (the retention engine)** (`specs/015-pf-m6b-retention-engine/`),
+branch `pf-m6b/retention-engine` (created by the operator). Step 2 of the platform order.
+
+> **Status (2026-12-14): implemented; awaiting the operator (T739–T741).**
+> - T701–T738 are done. `make check` is green, and `injaz_ai` (development) is at `0014`, with the smoke recorded
+>   in `research.md` §3.
+> - T739 (production role), T740 (commit, PR, deploy) and T741 (the first night's checks) are the operator's.
+> - Migration tests' drop-to-empty helpers must call `tests/support/schema.py::drop_retention_objects`. A later
+>   revision's objects that no CASCADE reaches go there too.
+> - Clarified 2026-12-13 (FR-716): `0014` narrows `telegram_updates` UPDATE for both runtime roles to every column
+>   except `payload` and `payload_purged_at`.
+> - Planning found that the panel reads administrator status from `chat_member` and `my_chat_member` payloads
+>   (`ModeratorForm.php:151-166`), so those are `only_copy` and never purged (D-PF-28).
+
+Read first for PF-M6b:
+- `specs/015-pf-m6b-retention-engine/spec.md`: FR-701…FR-728 and SC-701…SC-711.
+- `plan.md` and `research.md` (F1–F17, D-PF-22…D-PF-40).
+- `data-model.md` (revision `0014`), `contracts/retention.md` (R, P, D, J, O, A, N, L) and
+  `contracts/scheduler-amendment.md`.
+
+PF-M6b in one line: **one audited path can remove a value, and only for a class whose exact scope the operator
+approved and whose first dry run they confirmed. In PF-M6b nothing is approved.**
+- `retention_classes` has a database-generated scope hash. An approval and a confirmation hold only for the hash
+  they were given (MTD-20).
+- `purge_content()` is `SECURITY DEFINER`, owned by the NOLOGIN `ai_retention` (created once per cluster by the
+  superuser: `make retention-role`, or `scripts/prod/retention-role.sh`). EXECUTE belongs to `ai_app` alone. It
+  nulls only registered columns, on rows whose verdict is `due`, and writes one `purge_events` row per call, which
+  holds no values.
+- The Telegram classes:
+  - text (`telegram_message_text`) and non-moderator names (`telegram_member_names`) are archive classes that
+    count and remove nothing (option C);
+  - payloads (`telegram_update_payloads`) are a purge class, off until PF-M6-E10 and the operator's approval.
+- `retention_daily` is the scheduler's first job. It runs just after 00:00 UTC, because claims are now keyed to
+  aligned windows (amends 014's C3 and SC-601).
+- Approval runs only through operator commands with the migrator's credentials. The runtime roles can only read
+  the registry.
+
+Previous active feature: **PF-M1a — Runtime reliability, part a** (`specs/014-pf-m1a-runtime-reliability/`), branch
 `pf-m1a/runtime-reliability` (created by the operator). It is the first milestone of the intelligence platform.
 The plans are in `docs/plan/{platform,communication,knowledge,intelligence}/`, and how to run them is in
 `docs/runbooks/intelligence-platform-runbook.md`.
 
-> **Status (2026-12-13): implemented and verified in development; awaiting the operator.**
-> - T601–T643 are done: `make check` is green, and the development smoke is recorded in `research.md` §3.
-> - T647 (review fixes, 2026-12-13): the `scheduler` probe also needs the lease, `migrate` passes the three
->   `GATEWAY_*` keys, a cancelled lane `acquire` releases its lease, and the PHP guard refuses connection
->   overrides. What was left open is listed under T647.
-> - T644 and T645 are the operator's: check the three `GATEWAY_*` keys, then commit and deploy. The operator has
->   deferred the deploy for now (2026-12-13).
+> **Status (2026-12-13): merged to `main` (PR #24, `d6667b4`); not yet deployed.**
+> - T601–T643 and T647 are done. `make check` was green, and the development smoke is recorded in `research.md` §3.
+> - T644 is done (the operator confirmed the `GATEWAY_*` keys). T645's deploy is deferred by the operator.
 > - T646 (A5's alerting) waits for PF-M0-E2.
 
 Read first for PF-M1a:
@@ -331,6 +364,10 @@ persistent). Every new UI string goes through `__()` with an entry in `lang/ar.j
 byte-identical. `PanelTranslationCoverageTest` fails otherwise. The Arabic keeps the English promises: no deletion
 word on incident screens (`IncidentWordingArabicTest`), and confidence "يقدّرها النموذج بنفسه", never a
 probability.
+
+**Amended by PF-M6b (2026-12-13)**. The only exceptions to “No `GRANT` in a migration” are the grants
+allowed by `docs/plan/platform/multi-tenant-architecture.md` §5 rule 3. Revision `0014` is the first to
+apply the rule with explicit `REVOKE` and `GRANT` statements.
 
 Previous milestones (still current infrastructure): `specs/001-m0-foundation/`,
 `specs/002-m1-model-gateway/`, `specs/003-tg-m0-moderation-foundation/`,

@@ -1,5 +1,8 @@
 """The holder lease and per-job claims against real Redis (contracts/scheduler.md L1–L3, C3;
-research D-PF-02). Keys use a per-test prefix, never `ai:scheduler`."""
+research D-PF-02). Keys use a per-test prefix, never `ai:scheduler`.
+
+Amended by PF-M6b (2026-12-13). C3 claims belong to a job and an aligned window (D-PF-31).
+"""
 
 from __future__ import annotations
 
@@ -54,31 +57,33 @@ async def test_the_holder_releases_its_own_lease(sched_redis: Redis, sched_prefi
     assert await claim_lease(sched_redis, "b", 5_000, prefix=sched_prefix) is True
 
 
-async def test_a_job_claim_is_exclusive_until_it_expires(
+async def test_a_claim_excludes_only_the_same_job_and_window(
     sched_redis: Redis, sched_prefix: str
 ) -> None:
-    assert await claim_job(sched_redis, "sweep", "a", 150, prefix=sched_prefix) is True
-    assert await claim_job(sched_redis, "sweep", "b", 150, prefix=sched_prefix) is False
-    # Another job's claim is independent.
-    assert await claim_job(sched_redis, "other", "b", 150, prefix=sched_prefix) is True
+    key = job_claim_key("sweep", 42, sched_prefix)
+    assert key == f"{sched_prefix}:job:sweep:claim:42"
+    assert await claim_job(sched_redis, "sweep", "a", 42, 5_000, prefix=sched_prefix)
+    assert 4_000 <= await sched_redis.pttl(key) <= 5_000
+    assert not await claim_job(sched_redis, "sweep", "b", 42, 5_000, prefix=sched_prefix)
+    assert await claim_job(sched_redis, "other", "b", 42, 5_000, prefix=sched_prefix)
+    assert await claim_job(sched_redis, "sweep", "b", 43, 5_000, prefix=sched_prefix)
+    assert await sched_redis.get(key) == "a"
 
-    await asyncio.sleep(0.25)
 
-    assert await claim_job(sched_redis, "sweep", "b", 150, prefix=sched_prefix) is True
-
-
-async def test_releasing_a_job_claim_deletes_only_the_callers_own(
+async def test_releasing_a_claim_matches_both_token_and_window(
     sched_redis: Redis, sched_prefix: str
 ) -> None:
-    await claim_job(sched_redis, "sweep", "a", 5_000, prefix=sched_prefix)
+    for k in (42, 43):
+        assert await claim_job(sched_redis, "sweep", "a", k, 5_000, prefix=sched_prefix)
 
-    assert await release_job(sched_redis, "sweep", "b", prefix=sched_prefix) is False
-    assert await sched_redis.get(job_claim_key("sweep", sched_prefix)) == "a"
+    assert not await release_job(sched_redis, "sweep", "b", 42, prefix=sched_prefix)
+    assert await sched_redis.get(job_claim_key("sweep", 42, sched_prefix)) == "a"
 
-    assert await release_job(sched_redis, "sweep", "a", prefix=sched_prefix) is True
-    assert await sched_redis.exists(job_claim_key("sweep", sched_prefix)) == 0
+    assert await release_job(sched_redis, "sweep", "a", 42, prefix=sched_prefix)
+    assert await sched_redis.exists(job_claim_key("sweep", 42, sched_prefix)) == 0
+    assert await sched_redis.get(job_claim_key("sweep", 43, sched_prefix)) == "a"
 
 
 def test_the_production_keys_are_under_ai_scheduler() -> None:
     assert lease_key() == "ai:scheduler:lease"
-    assert job_claim_key("sweep") == "ai:scheduler:job:sweep:claim"
+    assert job_claim_key("sweep", 42) == "ai:scheduler:job:sweep:claim:42"

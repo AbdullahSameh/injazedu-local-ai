@@ -20,6 +20,7 @@ import pytest
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from app.infrastructure.models_moderation import moderation_actions
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -374,7 +375,10 @@ async def test_the_downgrade_refuses_while_an_alert_act_exists(
     engine = create_engine(url)
     try:
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0013"
+            # Amended by PF-M6b (2026-12-14): head is no longer 0013. The refused run rolls back
+            # whole, 0014's step included, so the database stays at whatever head is.
+            head = ScriptDirectory.from_config(_alembic_config(url)).get_current_head()
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
     finally:
         engine.dispose()
 

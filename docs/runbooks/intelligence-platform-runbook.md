@@ -1,7 +1,7 @@
 # Intelligence platform: how to run the plans
 
-**Date**: 2026-12-11 · **For**: the operator and the coding agent · **Status**: planning closed (PD-29), implementation
-not started.
+**Date**: 2026-12-11, updated 2026-12-14 · **For**: the operator and the coding agent · **Status**: implementation
+under way (§2). When to deploy: §11.
 
 This runbook explains how to use the five plans: what to read, in what order the milestones run, how each one starts
 and finishes, and who does what. It changes no decision. If it ever disagrees with a plan, the plan wins.
@@ -25,12 +25,12 @@ and a rollback note. Those are the starting material for its spec.
 
 ## 2. Where things stand
 
-- **Planning is closed.** Nothing new is built yet.
-- **Live today:** the Telegram moderation track, TG-M0…TG-M6. TG-M6 was closed on 2026-12-12 (T553).
-- **Git needs tidying first:**
-  - the `injazedu` folder was removed on purpose (2026-12-12), and the deletion is not committed yet;
-  - two TG-M6 spec files have uncommitted edits;
-  - the five plans and this runbook are untracked.
+*Updated 2026-12-14.*
+- **Live in production:** the Telegram moderation track, TG-M0…TG-M6 (revision `0013`). TG-M6 was closed on
+  2026-12-12 (T553).
+- **Step 1, PF-M1a:** merged to `main` (PR #24, `d6667b4`), not yet deployed.
+- **Step 2, PF-M6b:** built and verified in development (T701–T738). T739–T741 are yours.
+- **The Git tidying in §3 is done** (committed 2026-12-12).
 
 ---
 
@@ -125,7 +125,7 @@ PF-M6b, and so on.
 | 6 | **Approve** | You | Read the spec and the plan once, then approve or correct them. This is the only review gate. |
 | 7 | **Build** | Agent | `/speckit-implement`. Tests come first for risky behaviour, and `make check` must be green. Tests use `injaz_ai_test` only. |
 | 8 | **Verify** | Agent, then you | The development smoke from the quickstart, then every acceptance criterion checked with evidence. |
-| 9 | **Ship** | You | Commit, open the PR, merge, deploy with `scripts/prod/deploy.sh`, and do the milestone's operator tasks. |
+| 9 | **Ship** | You | Commit, open the PR, merge, deploy with `scripts/prod/deploy.sh`, and do the milestone's operator tasks. When to deploy, and what never shares a deploy: §11. |
 | 10 | **Close** | Agent writes, you commit | Every task in `tasks.md` is done or recorded, and the plan gets a dated status note. Any amendment the milestone owns is applied with a dated note. |
 
 **Phrases that drive the loop:**
@@ -224,3 +224,103 @@ private repository needs a paid GitHub plan). Until you ask for them, `make chec
 is the gate.
 
 **Next:** PF-M6b, then PF-M3.
+
+---
+
+## 11. When to deploy to production
+
+*Added 2026-12-14.* How: `scripts/prod/deploy.sh <sha>` (production runbook §6). This section is about when.
+
+### 11.1 The rule: one engineering milestone, one deploy
+
+Deploy each engineering milestone soon after it merges, once its Verify step (§6, step 8) has passed. Do not hold
+finished milestones back to release several together.
+
+**Why, for this project:**
+1. **Most milestones can only close in production.** Examples:
+   - PF-M6b's first-night check (T741);
+   - PF-M1b's 14-day soak;
+   - PF-M4a's ingress drill;
+   - the DE-M0 labelling round, which needs DE-M1a's page on production data.
+
+   A milestone held back stays open. The next one is then built on something production has not confirmed.
+2. **A rollback gets dearer the more one deploy carries.**
+   - `deploy.sh` never migrates down.
+   - Undoing a migration means restoring the dump taken before it (production runbook §9). That restore also
+     discards every Telegram update, panel act and alert written since the deploy.
+   - With one migration per deploy, you know which change failed and exactly what a restore undoes.
+3. **The plans already make each milestone safe to ship alone:**
+   - migrations only add (master C-3);
+   - new behaviour stays off until you switch it on (C-4);
+   - Telegram's figures stay identical (C-2).
+
+   A milestone that changes nothing visible in production is normal.
+4. **Merged work that is not deployed goes out with the next deploy.** Today `main` holds PF-M1a, not yet
+   deployed, so deploying after PF-M6b merges would ship both at once. Deploying soon after each merge is what
+   keeps every deploy to one milestone.
+
+**When one deploy may carry two milestones:** both finished within a few days, and at most one of them has a
+migration. Never put two migrations in one deploy.
+
+**What is not a deploy:**
+- **Operator-only milestones:** CM-M0, KB-M0, DE-M0, and PF-M0's operator part.
+- **PF-M2:** its scripts ship like a milestone without a migration. The run itself is a window you approve.
+- **Switching something on**, for example:
+  - the pilot's sending (`channel_accounts.sending_enabled`);
+  - approving a retention class;
+  - a DE-M3 or DE-M4 rollout for a group;
+  - `TELEGRAM_POLLER_TICK=false` after the soak.
+
+  These are your decisions, made after a deploy and never inside one. Put the deploy and the switch-on on
+  different days, so a problem points at one of them.
+
+### 11.2 The schedule, step by step
+
+Step numbers are from master §13.2.
+
+| Step | Deploy | Notes |
+|---|---|---|
+| 1 | **PF-M1a, now** (`main`, `d6667b4`) | No migration, so rollback is redeploying the previous commit. Watch `/health` for a day or two: the `scheduler` component is ok and its heartbeat is fresh. |
+| 2 | **PF-M6b**, once PF-M1a has run cleanly | Run T739 (`scripts/prod/retention-role.sh`) first, or `0014` refuses to run. Deploy in the daytime, so T741's count can be taken before and after the first 00:00 UTC. Due before 2027-01-15. |
+| 3 | PF-M3 alone | Sign-in changes (MFA for owner and admin), and `tenant_id` reaches many tables. Enrol MFA the same day. |
+| 4 | DE-M1a alone | The labellers work on production data, so the first round (DE-M0-O4) starts only after this deploy. |
+| 5 | CM-M1 alone, with nothing switched on | Only the fake adapter exists, so nothing is sent. The new tables and their jobs run empty in production before a real channel arrives. |
+| 6 | PF-M4a alone | The first public endpoint. The nginx and secret-file steps are yours. Run the ingress drill: the ingress stopped for 3 minutes loses 0 events (ISS-50). |
+| 7 | CM-M2, then CM-M3, each alone | Sending stays off. CM-M2 is tested with the test number. |
+| 8 | PF-M6a alone | The last deploy before the pilot. |
+| 9 | **CM-M4: no new code.** You switch the pilot on. | Not on the day of a deploy. In the pilot's first week, deploy fixes only. |
+| 10–22 | One milestone per deploy, the same rule | See §11.3 for the pilot's ingress and PF-M1b's soak. The gated steps (DE-M2…DE-M4, DE-M5…DE-M8) deploy with everything off. Switching each one on is a separate decision. |
+
+### 11.3 Time of day, and when to wait
+
+**Deploy on a working day, early enough to watch for an hour and roll back.** Not just before a weekend or a
+holiday.
+
+**Do not deploy while:**
+- a migration is waiting on the server that you have not read (`deploy.sh` lists it and asks first);
+- the previous milestone's production check has not passed yet;
+- PF-M1b's 14-day soak is running, except for fixes. A deploy restarts the scheduler and the poller, so read the
+  interval-gap report after each one.
+
+**From the pilot on (CM-M4):**
+- every deploy restarts the ingress, so keep the restart under 5 minutes (ISS-50);
+- deploy outside the support desk's working hours;
+- Meta retries a missed webhook, but Messenger switches a webhook off after an hour of failures.
+
+**Before every deploy:**
+- `make check` is green on the commit you deploy;
+- the milestone's quickstart is open at its production section;
+- you know the rollback command, which the previous deploy printed.
+
+### 11.4 Right now
+
+1. **Deploy PF-M1a** from `main` (`d6667b4`), PF-M1a's T645, then watch it for a day or two.
+2. **Then PF-M6b:**
+   - T739: run `scripts/prod/retention-role.sh`;
+   - T740: commit, open the PR, merge and deploy;
+   - T741: take the count that day and again after the first 00:00 UTC.
+
+   This still lands well before 2027-01-15.
+
+One deploy carrying both would follow §11.1, since PF-M1a has no migration. A `/health` problem is easier to place
+with two separate deploys.

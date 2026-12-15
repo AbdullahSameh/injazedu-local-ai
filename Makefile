@@ -74,6 +74,36 @@ health: ## Call GET /health and pretty-print the report (FR-006)
 	port=$${port:-8000}; \
 	curl -s "http://localhost:$$port/health" | python3 -m json.tool
 
+.PHONY: retention-role
+retention-role: ## Prepare the PF-M6b function owner in both development databases
+	$(refuse_in_production)
+	@set -e; user=$$(grep '^POSTGRES_USER=' .env | cut -d= -f2); \
+	for db in "$$(grep '^POSTGRES_DB=' .env | cut -d= -f2)" injaz_ai_test; do \
+		$(COMPOSE) exec -T postgres psql -v ON_ERROR_STOP=1 -U "$$user" -d "$$db" \
+			< infra/postgres/retention-role.sql; \
+	done
+
+.PHONY: retention-status retention-dry-run retention-approve retention-confirm retention-enable retention-pause
+_RETENTION_CLI = $(COMPOSE) --profile tools run --rm -T migrate python -m app.scripts.retention
+
+retention-status: ## Show registered retention scopes and operator decisions
+	@$(_RETENTION_CLI) status
+
+retention-dry-run: ## Count verdicts without changing content (CLASS=...)
+	@$(_RETENTION_CLI) dry-run "$${CLASS:?set CLASS}"
+
+retention-approve: ## Approve the current scope (CLASS=... BY=...)
+	@$(_RETENTION_CLI) approve "$${CLASS:?set CLASS}" --by "$${BY:?set BY}"
+
+retention-confirm: ## Confirm a fresh dry-run count (CLASS=... BY=... EXPECT=...)
+	@$(_RETENTION_CLI) confirm "$${CLASS:?set CLASS}" --by "$${BY:?set BY}" --expect "$${EXPECT:?set EXPECT}"
+
+retention-enable: ## Enable the class without changing its approvals (CLASS=...)
+	@$(_RETENTION_CLI) enable "$${CLASS:?set CLASS}"
+
+retention-pause: ## Pause the class without changing its approvals (CLASS=...)
+	@$(_RETENTION_CLI) pause "$${CLASS:?set CLASS}"
+
 migrate: ## Run Alembic to head via the one-shot migrate container (FR-011)
 	$(COMPOSE) --profile tools run --rm migrate alembic upgrade head
 
