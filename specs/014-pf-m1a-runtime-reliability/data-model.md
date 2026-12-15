@@ -13,6 +13,10 @@ here can be lost and is rebuilt on the next cycle (R-1).
 | `ai:scheduler:last_dispatch` | hash, no TTL | the holder, after each successful send | `/health` `scheduler` | field = job name, value = epoch seconds |
 | `ai:gw:lane:{name}:since` | string, `PX` = the lane's lease TTL, extended on renew | `Lane.acquire` and `Lane._renew` | `/health` `gateway_state` | `"{token}\|{epoch_ms}"`; trusted only while `{token}` equals `ai:gw:lane:{name}:lease` |
 
+**Amended by PF-M6b (2026-12-13)**. [The job claim](../015-pf-m6b-retention-engine/contracts/scheduler-amendment.md)
+uses `ai:scheduler:job:{name}:claim:{k}` with `k = floor(now / interval_s)`. Its TTL is the time remaining in
+window k plus one interval, rounded up to milliseconds.
+
 **Read only** (owned by others, never written here):
 - `dramatiq:{q}`, `dramatiq:{q}.msgs`, `dramatiq:{q}.DQ` and `dramatiq:{q}.XQ` (Dramatiq 2.2.1);
 - `ai:gw:breaker:{profile_id}:open_until` (M1);

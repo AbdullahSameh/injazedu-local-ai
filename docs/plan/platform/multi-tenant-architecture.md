@@ -578,6 +578,10 @@ it any more.
   (G19, decided 2026-12-10). `MODERATION_TEXT_RETENTION_DAYS` keeps only TG-M6's U4 meaning, the alert
   excerpt's 90 days (row 4a; `specs/013-tg-m6-alerts/contracts/alerting.md` U4). Legacy tables keep their
   privileges until PF-M7; a purge still goes through `purge_content()`, so it is audited the same way.
+  **Amended by PF-M6b (2026-12-13)**. The only exception for legacy tables is UPDATE on
+  `telegram_updates.payload` and `telegram_updates.payload_purged_at` (FR-716). Revision `0014` removes
+  that permission from `ai_app` and `ai_control` and grants it to `ai_retention`. Both runtime roles
+  keep UPDATE on every other column and retain their SELECT, INSERT and DELETE privileges.
 
 **The pilot minimum (PF-M6a)**
 - **A person's erasure request has two steps.** At intake the contact is soft-deleted at once: hidden, sending

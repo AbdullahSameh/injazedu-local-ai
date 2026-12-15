@@ -17,6 +17,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
+from tests.support.schema import drop_retention_objects
+
 APP_DIR = Path(__file__).resolve().parents[2]
 BASELINE_REVISION = "0001"
 HEAD_REVISION = "0002"
@@ -56,6 +58,7 @@ def _empty_schema(test_url: str) -> Iterator[None]:
         engine = create_engine(test_url)
         try:
             with engine.begin() as conn:
+                drop_retention_objects(conn)  # PF-M6b (0014)
                 # TG-M3's attention_items FKs into telegram_chats/telegram_messages/moderators
                 # (revision 0005), and telegram_messages FKs back into it (attention_item_id) —
                 # a genuine cycle, so this one drop alone needs CASCADE (it only detaches that

@@ -15,6 +15,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 
+from tests.support.schema import drop_retention_objects
+
 APP_DIR = Path(__file__).resolve().parents[3]
 BASELINE_REVISION = "0002"
 HEAD_REVISION = "0003"
@@ -56,6 +58,7 @@ def _empty_schema(test_url: str) -> Iterator[None]:
         engine = create_engine(test_url)
         try:
             with engine.begin() as conn:
+                drop_retention_objects(conn)  # PF-M6b (0014)
                 # TG-M2's, TG-M3's and TG-M4's tables FK into telegram_chats/telegram_users/
                 # telegram_messages, so they must drop first (data-model.md §0). attention_items
                 # and telegram_messages FK into *each other* (attention_item_id / fk_attention_

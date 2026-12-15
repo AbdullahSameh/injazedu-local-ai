@@ -16,6 +16,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 
+from tests.support.schema import drop_retention_objects
+
 APP_DIR = Path(__file__).resolve().parents[3]
 BASELINE_REVISION = "0005"
 HEAD_REVISION = "0006"
@@ -94,6 +96,7 @@ def _empty_schema(test_url: str) -> Iterator[None]:
         engine = create_engine(test_url)
         try:
             with engine.begin() as conn:
+                drop_retention_objects(conn)  # PF-M6b (0014)
                 # TG-M6's alerts/alert_rules (revision 0013) hold FKs into telegram_chats, never
                 # the other way, so a CASCADE from telegram_chats would leave them behind.
                 conn.execute(text("DROP TABLE IF EXISTS alerts CASCADE"))

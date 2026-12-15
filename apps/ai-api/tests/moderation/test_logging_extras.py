@@ -117,3 +117,11 @@ def test_keys_beside_tenant_id_are_still_dropped(logger: logging.Logger, key: st
     payload = _emitted(logger)
     assert key not in payload
     assert payload["tenant_id"] == 1
+
+
+def test_retention_counts_are_emitted_without_values(logger: logging.Logger) -> None:
+    counts = {"retention_class": "telegram_update_payloads", "verdict": "due", "row_count": 0}
+    logger.info("retention", extra={**counts, "payload": "excluded"})
+    payload = _emitted(logger)
+    assert counts.items() <= payload.items()
+    assert "payload" not in payload

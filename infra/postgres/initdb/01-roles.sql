@@ -9,7 +9,12 @@ CREATE ROLE ai_migrator LOGIN PASSWORD :'migrator_password';
 CREATE ROLE ai_app      LOGIN PASSWORD :'app_password';
 CREATE ROLE ai_control  LOGIN PASSWORD :'control_password';
 
--- Nobody but the migrator may create objects. PostgreSQL 15+ already revokes this from PUBLIC;
+-- PF-M6b (MTD-16/17): the migrator can transfer purge_content to its NOLOGIN owner.
+CREATE ROLE ai_retention NOLOGIN;
+GRANT ai_retention TO ai_migrator;
+GRANT USAGE, CREATE ON SCHEMA public TO ai_retention;
+
+-- Runtime roles cannot create objects. PostgreSQL 15+ already revokes this from PUBLIC;
 -- stating it explicitly means the guarantee does not depend on a version default.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT  USAGE  ON SCHEMA public TO ai_app, ai_control;

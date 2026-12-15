@@ -97,6 +97,18 @@ def test_reverse_rule_rejects_assessment_importing_moderation(plant: Plant) -> N
     assert "Architecture violation" in output
 
 
+def test_reverse_rule_rejects_retention_importing_moderation(plant: Plant) -> None:
+    probe = plant(
+        "apps/ai-api/app/application/retention/_boundary_probe.py",
+        "import app.workers.tasks.moderation\n\n_ = app.workers.tasks.moderation\n",
+    )
+    result = _run_check()
+    assert result.returncode != 0
+    output = result.stdout + result.stderr
+    assert probe.name in output
+    assert "Architecture violation" in output
+
+
 def test_telegram_sdk_rejected_outside_provider(plant: Plant) -> None:
     probe = plant(
         "apps/ai-api/app/domain/moderation/_boundary_probe_sdk.py",

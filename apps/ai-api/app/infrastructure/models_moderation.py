@@ -23,7 +23,12 @@ telegram_updates = sa.Table(
     sa.Column("update_id", sa.BigInteger(), nullable=False),
     sa.Column("update_type", sa.String(length=40), nullable=False),
     sa.Column("chat_id", sa.BigInteger(), nullable=True),
-    sa.Column("payload", JSONB(), nullable=False),
+    # PF-M6b (2026-12-14, FR-715): only a recorded purge may leave the payload NULL.
+    sa.Column("payload", JSONB(), nullable=True),
+    sa.CheckConstraint(
+        "payload IS NOT NULL OR payload_purged_at IS NOT NULL",
+        name="ck_telegram_updates_payload_purged",
+    ),
     sa.Column(
         "received_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     ),
@@ -244,6 +249,7 @@ telegram_messages = sa.Table(
     ),
 )
 
+sa.Index("ix_telegram_messages_source_update", telegram_messages.c.source_update_id)
 sa.Index(
     "ix_messages_chat_sent",
     telegram_messages.c.telegram_chat_id,
