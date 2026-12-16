@@ -2,10 +2,15 @@
 Active feature: **PF-M6b — Automated retention (the retention engine)** (`specs/015-pf-m6b-retention-engine/`),
 branch `pf-m6b/retention-engine` (created by the operator). Step 2 of the platform order.
 
-> **Status (2026-12-14): implemented; awaiting the operator (T739–T741).**
-> - T701–T738 are done. `make check` is green, and `injaz_ai` (development) is at `0014`, with the smoke recorded
->   in `research.md` §3.
-> - T739 (production role), T740 (commit, PR, deploy) and T741 (the first night's checks) are the operator's.
+> **Status (2026-12-16): live in production; closed.** T701–T741 are all done.
+> - Deployed 2026-12-15 as `ab9df3b` (PR #25). `0013 → 0014` ran after the dump, once T739 had created
+>   `ai_retention`.
+> - The first midnight run (T741), evidence in `research.md` §3:
+>   - `retention_daily` ran at 00:00 UTC and counted only;
+>   - 0 purges, 0 purge markers, 0 stale alert excerpts.
+> - Quickstart §3.3 was amended 2026-12-16 to compare row by row, because production keeps changing overnight.
+> - Nothing is approved, so nothing purges. The payload class waits for PF-M6-E10 and the operator's approval
+>   (quickstart §4).
 > - Migration tests' drop-to-empty helpers must call `tests/support/schema.py::drop_retention_objects`. A later
 >   revision's objects that no CASCADE reaches go there too.
 > - Clarified 2026-12-13 (FR-716): `0014` narrows `telegram_updates` UPDATE for both runtime roles to every column
@@ -41,9 +46,9 @@ Previous active feature: **PF-M1a — Runtime reliability, part a** (`specs/014-
 The plans are in `docs/plan/{platform,communication,knowledge,intelligence}/`, and how to run them is in
 `docs/runbooks/intelligence-platform-runbook.md`.
 
-> **Status (2026-12-13): merged to `main` (PR #24, `d6667b4`); not yet deployed.**
-> - T601–T643 and T647 are done. `make check` was green, and the development smoke is recorded in `research.md` §3.
-> - T644 is done (the operator confirmed the `GATEWAY_*` keys). T645's deploy is deferred by the operator.
+> **Status (2026-12-15): live in production** (PR #24, `d6667b4`, deployed 2026-12-15; `/health` `ok`, the
+> scheduler alive).
+> - T601–T645 and T647 are done. `make check` was green, and the development smoke is recorded in `research.md` §3.
 > - T646 (A5's alerting) waits for PF-M0-E2.
 
 Read first for PF-M1a:

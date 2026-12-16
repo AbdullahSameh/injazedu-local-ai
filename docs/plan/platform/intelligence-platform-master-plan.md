@@ -3,8 +3,9 @@
 **Date**: 2026-12-07 · **Revised**: 2026-12-10, with your decisions of 2026-12-08 after the planning review (§4.2), your
 clarifications of 2026-12-10 (§4.3), your retention approval (§4.4), your final decisions of the same day (§4.5)
 and CI deferred on 2026-12-11 (§4.6)
-· **Status**: planning complete (2026-12-10, §4.5); implementation has not started. Nothing in the code, schema,
-settings, specs, servers or Git history was changed.
+· **Status**: planning complete (2026-12-10, §4.5). *Implementation, 2026-12-16:* steps 1 and 2 (PF-M1a, PF-M6b) are
+live in production, and the next step is PF-M3. *Planning-time note:* nothing in the code, schema, settings, specs,
+servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
 
@@ -669,7 +670,7 @@ query ─► normalise ─► full-text top-30 (KB-M1: the whole answer, served 
 | `classify_v2` latency | median 4,995 ms, p95 8,496 ms (about 12 calls a minute) |
 | `attention_v1` latency | median 2,579 ms |
 | `gemma4-e4b` | does not fit |
-| Load today | ⚠ **Not measured.** "50–150 messages a day" is a pre-launch estimate (`docs/plan/side/contabo-production-deployment-plan.md:157`), and about 120 rule-opened items a day (2,873 in about 24 days) already contradicts it. It stays unmeasured while the workload inputs are deferred (§8.5). |
+| Load today | ⚠ **Not measured.** "50–150 messages a day" is a pre-launch estimate (`docs/plan/side/contabo-production-deployment-plan.md:157`), and about 120 rule-opened items a day (2,873 in about 24 days) already contradicts it. It stays unmeasured while the workload inputs are deferred (§8.5). *Amended 2026-12-16:* the first production overload is recorded in §14.3, "Production evidence". On 2026-12-15 one group sent 6,359 messages, against 44–123 a day the week before, and classification fell up to about 6.5 hours behind. |
 
 ### 8.2 The embedding and LLM performance issue, in plain terms
 
@@ -1223,7 +1224,8 @@ After the pilot
 
 Split on 2026-12-08 (PD-20). Task and acceptance IDs are kept, each labelled with its part.
 
-> **Status (2026-12-13): PF-M1a is built and verified in development, awaiting the operator's deploy.**
+> **Status (2026-12-15): PF-M1a is live in production.** It was deployed 2026-12-15 (`d6667b4`, T645), and
+> `/health` gave `ok` with the scheduler alive. Only T646 is open. *The 2026-12-13 status follows.*
 > Spec: `specs/014-pf-m1a-runtime-reliability/`.
 > - **Engineering done:** E1 and E4–E8 (tasks T601–T643).
 >   - `make check` is green: 1976 Python tests passed, 9 skipped, 2 deselected; 296 PHP Feature tests passed.
@@ -1319,6 +1321,62 @@ There is no schema change, except possibly one additive column for the update at
 **Goal.** Answer §8.2 with numbers on the production VPS, then fix the runtime configuration and the budgets.
 Questions and configurations carry the `PF-M2-` prefix (renamed 2026-12-08, so that they never read as TG-M6's
 B1–B8 or the classification figures C1–C8).
+
+**Production evidence (recorded 2026-12-16).** This is the first measured overload of the model path. It comes from
+read-only production queries; `specs/015-pf-m6b-retention-engine/research.md` §3 holds the deploy context.
+
+*The spike.* On 2026-12-15 the monitored group ("الرخصة المهنية عام") received 6,359 messages. The seven days before
+saw 44–123 a day. Messages per hour (UTC):
+
+| Hour | 12:00 | 13:00 | 14:00 | 15:00 | 16:00 | 17:00 | 18:00 | 19:00 |
+|---|---|---|---|---|---|---|---|---|
+| Messages | 381 | 513 | 2,181 | 1,606 | 649 | 253 | 201 | 197 |
+
+*The queue.*
+- `ai-classifier` (one thread, one `llm` lane) stayed saturated from about 14:00 to 23:08 UTC.
+- Classification throughput topped out at 437–637 an hour. That is 4,835 calls on `ollama-gemma4-e2b-moderation`,
+  0 failed, at p50 5,479 ms and p95 12,992 ms.
+- **The p95 is over §8.3's 9.4 s classification budget.** §8.1's 2026-10-16 figures were p50 4,995 ms and p95
+  8,496 ms.
+- At 14:20 UTC, `/health` showed `moderation_classify` with 358 waiting (oldest 518 s) and `moderation_attention`
+  with 270 waiting.
+- No attention judgement was recorded, because the judgement is off. Every model call was a classification.
+- The last live classification more than 60 s late came at 23:08 UTC. The queues were empty by 2026-12-16.
+
+*The latency.* Median detection delay per hour of classification:
+
+| Hour (UTC) | 13:00 | 14:00 | 15:00 | 16:00 | 17:00 | 18:00 | 19:00 | 20:00 | 21:00 | 22:00 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Median delay | 21 s | 18 min | 60 min | 1.8 h | 2.6 h | 3.2 h | 4.0 h | 4.6 h | 5.1 h | 4.3 h |
+
+The worst single delay was 23,475 s (6.5 h).
+
+*The effect on incidents.*
+- The model opened 12 incidents during the backlog. Seven were detected 1.5–5 hours after the message: 588, 589
+  and 592–596.
+- Five of those were already resolved by a moderator's restriction, within about a minute of the message, before
+  the model saw them: 588, 589 and 593–595. They opened as resolved and, correctly, sent no alert. TG-M6's
+  `incident_flagged` fires only for an open or acknowledged incident, and that behaviour is unchanged.
+- The other two (592, 596) alerted about 4 hours late.
+- The moderators' own actions were unaffected. The cost was the model's value as a detector during the spike.
+
+*What it means for PF-M2.* One busy day is enough to push e2b on 5 CPU threads past its classification ceiling. B6's
+stepped replay should include a step at about 2,200 messages an hour, the peak observed here. A4's "drains within
+15 minutes" is the right bar: this backlog took about 9 hours.
+
+*Options to evaluate later (not decided; none changes alert behaviour).* PF-M2's report weighs these:
+- **A fast detection path for adverts.** A deterministic, model-free check would open SPAM_OR_AD incidents ahead
+  of the queue, and the model would keep classifying everything else.
+  - The link rule (revision `0010`, `docs/plan/telegram/tg-day-one-investigation-and-link-rule-plan.md`) already
+    does this for a regular member's link: its incidents 590, 591 and 597 opened within about a second throughout.
+  - The spike's adverts carried a phone number, not a link. The candidate is a new rule version over the contact
+    signals the advert guard already detects (R4b: phone, mention, forward, redacted contact).
+  - Like the link rule, it would be deterministic and never part of a prompt (TG-M5's Finding 7).
+  - It must pass its own false-positive gate on real messages before it opens anything.
+- **Classifying newest first, or dropping to catch-up past a lateness bound,** so that a spike does not delay live
+  detection for hours. A late classification would be recorded as measurement only, like `catch_up`.
+- **More classification capacity:** a second classifier thread only if B4 shows the lane allows it, or the GPU path
+  (§8.4).
 
 **Questions**
 - **PF-M2-B1 — co-residency.**

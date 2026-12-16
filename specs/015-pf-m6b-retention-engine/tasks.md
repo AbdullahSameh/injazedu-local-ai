@@ -404,9 +404,9 @@ FR-718).
   *Done 2026-12-15:* the SQL file was sent over SSH (the script was not yet on the server). It printed
   `ai_retention ready`, and the check gave `rolcanlogin=f`, MEMBER and SET for `ai_migrator`, CREATE on `public`,
   with `ai_migrator` the only member. PF-M1a (`d6667b4`) was deployed the same day, and `/health` gave `ok`.
-- [ ] T740 *(operator)* Commit, open the PR, merge and deploy with `scripts/prod/deploy.sh`. Then run
+- [x] T740 *(operator)* Commit, open the PR, merge and deploy with `scripts/prod/deploy.sh`. Then run
   `retention status` (quickstart §3.2).
-- [ ] T741 *(operator)* Run quickstart §3.3's SC-701 queries before the first 00:00 UTC and again the next morning,
+- [x] T741 *(operator)* Run quickstart §3.3's SC-701 queries before the first 00:00 UTC and again the next morning,
   then §3.4's SC-710 query. Confirm the `ai-worker` log lines (§3.5). This closes A6 before 2027-01-15.
 
 ---

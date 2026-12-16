@@ -352,7 +352,7 @@ None of these changes a decision above. Each makes the documents agree with one,
 | A change to the verdict view keeps an old approval valid | The view's definition is pinned to its precondition version (R7, T742); a change needs a new version, so a new hash and approval |
 | The daily dry run of row 6 is slow on a large table | One pass at 03:00 Riyadh. `moderation_actions.source_update_id` is indexed by its unique constraint, and `0014` adds `ix_telegram_messages_source_update` (D-PF-36). The time is measured in the development smoke (quickstart §1) |
 
-## §3. Development smoke (to be recorded after implementation)
+## §3. Development smoke and production evidence
 
 **T703 — 2026-12-14, done.** `make retention-role` was run twice against development. Both runs succeeded in
 `injaz_ai` and `injaz_ai_test`. The second run only printed Postgres's "already been granted" notice for the
@@ -394,16 +394,16 @@ Step numbers refer to [quickstart.md](quickstart.md). Pending checks have no rec
 
 | Criterion | PF-M6 | Evidence and expected result | Remaining verification |
 |---|---|---|---|
-| SC-701 | A6 | `tests/retention/test_migration_0014.py::test_three_classes_arrive_without_approval_or_confirmation` verifies the initial policy. `tests/retention/test_run.py::test_default_run_only_reports_counts` checks unchanged text, names and payloads, no new events and a skipped purge. | T737 done (2026-12-14, below). **T741** §3.3 and §3.5, compare production checksums and zero counts across the first midnight UTC and confirm the job ran. Deployment must precede 2027-01-15. |
+| SC-701 | A6 | `tests/retention/test_migration_0014.py::test_three_classes_arrive_without_approval_or_confirmation` verifies the initial policy. `tests/retention/test_run.py::test_default_run_only_reports_counts` checks unchanged text, names and payloads, no new events and a skipped purge. | T737 done (2026-12-14, below). T741 done (2026-12-16, below): the job ran at 00:00 UTC, 0 purges, 0 markers and 0 purge events; the text checksum unchanged, and the names checksum explained by ingestion. |
 | SC-702 | A10 | `tests/retention/test_refusals.py::test_first_failed_check_records_one_refusal` checks zero changes without approval, confirmation or enablement. `tests/retention/test_refusals.py::test_changed_scope_invalidates_approval` varies each scope field. `tests/retention/test_operator.py::test_cli_writes_report_committed_state_without_logging_names` checks that pausing disables a runnable class. | Covered by the phase tests. |
 | SC-703 | A5 | `tests/retention/test_privileges.py::test_runtime_update_columns` and `tests/retention/test_privileges.py::test_runtime_retention_reads_only` check both logins. `tests/retention/test_privileges.py::test_only_app_can_call_the_only_definer` checks the owner, search path and EXECUTE. `tests/retention/test_purge_content.py::test_only_due_in_id_order_then_zero` checks the changed columns and one value-free event per batch, including zero. `tests/retention/test_refusals.py::test_first_failed_check_records_one_refusal` covers refused calls. | Done: T736, no skip under `tests/retention/` or `test_db_privileges.py`. |
 | SC-704 | A12 | `tests/retention/test_verdicts.py::test_verdict_and_dry_run` checks all five keep reasons, precedence and count changes. `tests/retention/test_purge_content.py::test_only_due_in_id_order_then_zero` verifies kept rows, including both cited membership types at 200 days. | Done: T737, 119 of 119 rows. |
 | SC-705 | A1 | The sequential case of `tests/retention/test_run.py::test_duplicate_runs_count_each_row_once` checks that the first run clears the eligible rows. `tests/retention/test_run.py::test_batch_cap_leaves_work_for_the_next_run` checks the smaller budget leaves 3, 1 and then 0 due. | Covered in the test database. The deployed payload class stays off. |
 | SC-706 | A2 | `tests/retention/test_figure_snapshot.py::test_figures_survive_a_committed_purge` verifies the two cited reaction payloads were removed and all 19 public moderation figures compare equal before and after. | Covered by the phase tests. |
 | SC-707 | — | `tests/retention/test_run.py::test_duplicate_runs_count_each_row_once` covers sequential and concurrent runs. `tests/retention/test_run.py::test_interrupted_batch_rolls_back_its_rows_and_event` verifies rollback and recovery. Event counts sum to the rows purged. | Covered by the phase tests. |
-| SC-708 | — | `tests/scheduling/test_cycle.py::test_two_instances_dispatch_each_job_once_in_each_of_30_windows` checks each job in every window. `tests/scheduling/test_scheduler_main.py::test_registry_enqueues_daily_retention` verifies the daily interval and worker queue. | T737: the restart dispatched on its first cycle in window 20801, as A2 requires. The first 00:00 UTC dispatch is read the next morning (§1.4). |
+| SC-708 | — | `tests/scheduling/test_cycle.py::test_two_instances_dispatch_each_job_once_in_each_of_30_windows` checks each job in every window. `tests/scheduling/test_scheduler_main.py::test_registry_enqueues_daily_retention` verifies the daily interval and worker queue. | T737: the restart dispatched on its first cycle in window 20801, as A2 requires. The first 00:00 UTC dispatch is read the next morning (§1.4). Production: dispatched at 00:00:01 UTC on 2026-12-16 (T741). |
 | SC-709 | — | `tests/retention/test_purged_payload_readers.py::test_classifier_excludes_removed_input`, `tests/retention/test_purged_payload_readers.py::test_alert_reports_removal_before_the_age_limit` and `tests/retention/test_purged_payload_readers.py::test_rederive_skips_and_counts_removed_captures` cover the Python readers. The panel check is `apps/ai-control/tests/Feature/ModeratorObservedAdministratorsPurgedPayloadTest.php::test_a_removed_membership_payload_contributes_no_administrator`. | Done: T736, `make check` green. |
-| SC-710 | A6 | `tests/moderation/alerts/test_refresh.py::test_crossing_the_retention_age_edits_the_excerpt_out` covers the age edit. `tests/retention/test_purged_payload_readers.py::test_alert_reports_removal_before_the_age_limit` covers removal before expiry. §3.4 must return zero stale excerpts. | T735 done: 0 in development. **T741** run §3.4 in production after the first night. |
+| SC-710 | A6 | `tests/moderation/alerts/test_refresh.py::test_crossing_the_retention_age_edits_the_excerpt_out` covers the age edit. `tests/retention/test_purged_payload_readers.py::test_alert_reports_removal_before_the_age_limit` covers removal before expiry. §3.4 must return zero stale excerpts. | T735 done: 0 in development. T741 done: 0 in production (2026-12-16). |
 | SC-711 | — | `tests/retention/test_migration_0014.py::test_forward_and_rollback` checks upgrade, downgrade, removal of revision objects, restoration of the 0013 privileges and NOT NULL, and re-upgrade. `tests/retention/test_migration_0014.py::test_downgrade_refusal_is_atomic` covers the guard after a purge. | Covered by the phase tests. |
 
 **T736 — 2026-12-14, `make check` green.** Python: 2,097 passed and 9 skipped. PHP Feature: 304 tests passed.
@@ -441,3 +441,42 @@ migrated from `0013` to `0014` before the services were recreated.
 **T735 — 2026-12-14.** Quickstart §3.4's SC-710 query, run read-only (`default_transaction_read_only=on`) against
 `injaz_ai`, returns **0**. Development has 5 alerts, 4 of them sent and rendered with an excerpt, all recent, so
 the joins run over real rows.
+
+**T739–T740 — 2026-12-15, production.** PF-M1a (`d6667b4`) was deployed first, and `/health` gave `ok` with the
+scheduler alive. T739: `infra/postgres/retention-role.sql` was sent over SSH, because the script was not yet on the
+server. It printed `ai_retention ready`, and the check gave `rolcanlogin=f`, MEMBER and SET for `ai_migrator`,
+CREATE on `public`, with `ai_migrator` the only member. T740: `ab9df3bf56de` was deployed. The dump
+`injaz_ai-20261215T160915Z-before-d6667b40e3eb.dump` (5.6 MB) was taken, and `0013 → 0014` was applied.
+- `retention status`: the two archive classes `not_purge_class`; the payload class `not_enabled`; nothing
+  approved or confirmed.
+- The scheduler dispatched on its first cycle. At 16:09:53 UTC the worker logged 13 count lines with no values:
+  - names: archived 0, moderator 2, within_period 4,675;
+  - text: archived 0, within_period 18,561;
+  - payloads: within_period 28,642, every other verdict 0, then `retention skipped (not_enabled)`.
+
+**T741, the "before" half — 2026-12-15 16:20:47 UTC.** These are the bounds for the morning comparison, because
+production keeps receiving rows: messages ≤ 18,750, users ≤ 19,417, updates ≤ 28,835.
+- text md5 `e4336a453556025e353ed3fa341620f0`;
+- names md5 `0724046c79ac4e34396ae1c52a1853ce`;
+- NULL payloads, the three purge markers, and `purge_events` are all 0.
+
+**T741, the "after" half — 2026-12-16, production. A6, SC-701 and SC-710 hold.**
+- The scheduler dispatched `retention_daily` at 00:00 UTC. The worker logged the same 13 count lines from 00:00:01
+  to 00:00:02 UTC, and the payload class ended `retention skipped (not_enabled)`.
+- **Text:** the md5 over messages ≤ 18,750 is unchanged, `e4336a45…`.
+- **Names:** the md5 over users ≤ 19,417 changed (`0724046c…` → `de25f7c1…`). The cause is ingestion, not
+  retention: 307 of those users were active after the snapshot, and ingestion refreshes `username` and
+  `display_name` from each update.
+  - The names class is an archive class that `purge_content()` refuses.
+  - `identity_purged_at` is set on 0 rows, and `purge_events` holds 0 rows.
+- **Purges:** 0 NULL payloads, 0 purge markers, 0 purge events.
+- **SC-710 (quickstart §3.4):** 0 stale alert excerpts.
+- **Quickstart §3.3, amended 2026-12-16:** its whole-table checksums assumed no new rows. It now compares row by
+  row, over the rows present at the first check, and explains each change. Its three lines:
+  - a member's edit (`edited_at` after the first check) is legitimate;
+  - an identity refresh (`last_seen_at` after the first check) is legitimate;
+  - a removal through `purge_content()` is authorized only for a confirmed purge class.
+
+  Anything else stops the check. The pipeline was tried read-only against production on 2026-12-16.
+- **Not caused by the deploys:** the 2026-12-15 model-queue backlog, which delayed detection by 4–5 hours. It was a
+  6,359-message day, recorded as PF-M2 evidence in master §14.3.
