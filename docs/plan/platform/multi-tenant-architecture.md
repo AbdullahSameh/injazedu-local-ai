@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-07 · **Revised**: 2026-12-10, with your decisions of 2026-12-08, and your clarifications, retention approval and
 final decisions of 2026-12-10 (master plan §4.2–§4.5) · **Status**:
-planning only. Nothing is implemented. · **Part of**: the planning package led by
+planning only, except PF-M6b, which has been live since 2026-12-15 (its section below). · **Part of**: the planning package led by
 [`intelligence-platform-master-plan.md`](intelligence-platform-master-plan.md). Labels, IDs, the cross-cutting rules
 R-1…R-11, the compatibility guarantees C-1…C-12 and the issue register ISS-NN are defined there. · **Owns**: PF-M3,
 PF-M5, PF-M6a, PF-M6b, PF-M7, PF-M8, PF-M9 and decisions MTD-01…MTD-20.
@@ -803,6 +803,16 @@ and `create_tenant()` refuses a real second tenant until it has (MTD-18).
 **Rollback.** A downgrade disables the policies; the data is untouched.
 
 ### PF-M6b and PF-M6a — Retention and privacy services
+
+> **Status (2026-12-16): PF-M6b is live in production and closed.** Spec: `specs/015-pf-m6b-retention-engine/`,
+> T701–T741 all done.
+> - Deployed 2026-12-15 (`ab9df3b`, revision `0014`), after `ai_retention` was created in production (T739).
+> - The first midnight run counted only: 0 purges, 0 purge markers and 0 stale alert excerpts (A6, SC-701, SC-710;
+>   `research.md` §3). That is well before the 2027-01-15 target.
+> - **Nothing is approved.** Text and names are archive classes that count only (option C). The payload class
+>   (row 6) stays off until PF-M6-E10 is verified and you approve its scope and confirm its dry run (MTD-20,
+>   PF-M6-O4).
+> - Payload preservation (PF-M6-E10) and PF-M6a have not started.
 
 Split on 2026-12-08. Task and acceptance IDs are kept, each labelled with its part. **The letters follow the
 review's naming, not the order: PF-M6b lands first.**

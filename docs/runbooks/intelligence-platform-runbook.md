@@ -25,11 +25,14 @@ and a rollback note. Those are the starting material for its spec.
 
 ## 2. Where things stand
 
-*Updated 2026-12-14.*
-- **Live in production:** the Telegram moderation track, TG-M0…TG-M6 (revision `0013`). TG-M6 was closed on
-  2026-12-12 (T553).
-- **Step 1, PF-M1a:** merged to `main` (PR #24, `d6667b4`), not yet deployed.
-- **Step 2, PF-M6b:** built and verified in development (T701–T738). T739–T741 are yours.
+*Updated 2026-12-16.*
+- **Live in production:** the Telegram moderation track, TG-M0…TG-M6. TG-M6 was closed on 2026-12-12 (T553).
+- **Step 1, PF-M1a:** live since 2026-12-15 (`d6667b4`). Only T646 (alerting, with PF-M0) is open.
+- **Step 2, PF-M6b:** live since 2026-12-15 (`ab9df3b`, revision `0014`), and closed 2026-12-16 after the first
+  midnight run (T741). Nothing is approved, so nothing purges.
+- **Next: step 3, PF-M3**, once you say *"Start PF-M3."*
+- **Capacity:** on 2026-12-15 a 6,359-message day put model detection 4–5 hours behind. It is recorded as PF-M2
+  evidence (master §14.3).
 - **The Git tidying in §3 is done** (committed 2026-12-12).
 
 ---
@@ -312,15 +315,19 @@ holiday.
 - the milestone's quickstart is open at its production section;
 - you know the rollback command, which the previous deploy printed.
 
-### 11.4 Right now
+### 11.4 Steps 1 and 2, as they went (2026-12-15/16)
 
-1. **Deploy PF-M1a** from `main` (`d6667b4`), PF-M1a's T645, then watch it for a day or two.
-2. **Then PF-M6b:**
-   - T739: run `scripts/prod/retention-role.sh`;
-   - T740: commit, open the PR, merge and deploy;
-   - T741: take the count that day and again after the first 00:00 UTC.
+1. **PF-M1a** was deployed alone on 2026-12-15 (`d6667b4`, no migration). `/health` gave `ok`, with the scheduler
+   alive.
+2. **T739:** `ai_retention` was created by sending `infra/postgres/retention-role.sql` over SSH, because the
+   script was not on the server until PF-M6b merged.
+3. **PF-M6b** was deployed alone the same day (`ab9df3b`). `deploy.sh` dumped the database, then applied `0014`.
+4. **T741:** the counts were taken that afternoon, then again after 00:00 UTC (quickstart §3.3, since amended).
 
-   This still lands well before 2027-01-15.
-
-One deploy carrying both would follow §11.1, since PF-M1a has no migration. A `/health` problem is easier to place
-with two separate deploys.
+Lessons for the next deploys:
+- **A role or other cluster-level object that a migration needs** can be created before its code reaches the server,
+  by sending its SQL over SSH.
+- **Before/after checks in production must allow for live traffic.** Compare only the rows that existed at the
+  first check, and explain each change; never expect a whole table to stay identical.
+- **Read `/health`'s `queues` after a deploy.** A backlog there is load, not necessarily the deploy. On 2026-12-15
+  a traffic spike made the queues look like a deploy problem.
