@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Auth\Login;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Models\User;
-use Filament\Auth\Pages\Login;
+use Filament\Actions\Testing\TestAction;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\MultiFactor\Pages\SetUpRequiredMultiFactorAuthentication;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -73,7 +77,34 @@ class UserResourceTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertAuthenticatedAs($created);
-        $this->get('/admin')->assertOk();
+        // Amended by PF-M3 (2026-12-16): FR-820 requires enrolment before the first admin page.
+        $this->get('/admin')->assertRedirect(Filament::getSetUpRequiredMultiFactorAuthenticationUrl());
+    }
+
+    public function test_a_created_account_reaches_admin_after_enrolling(): void
+    {
+        $this->actingAsPanelOperator();
+        $email = $this->uniqueEmail();
+        Livewire::test(CreateUser::class)
+            ->fillForm([
+                'name' => 'New Operator',
+                'email' => $email,
+                'password' => self::PASSWORD,
+                'passwordConfirmation' => self::PASSWORD,
+            ])
+            ->call('create')->assertHasNoFormErrors();
+
+        $created = User::where('email', $email)->sole();
+        $this->actingAs($created)->get('/admin')->assertRedirect(Filament::getSetUpRequiredMultiFactorAuthenticationUrl());
+        $setup = Livewire::test(SetUpRequiredMultiFactorAuthentication::class)
+            ->mountAction(TestAction::make('setUpAppAuthentication')->schemaComponent('app', 'content'));
+        $secret = decrypt($setup->get('mountedActions.0.arguments.encrypted'))['secret'];
+        $setup->fillForm([
+            'password' => self::PASSWORD,
+            'code' => AppAuthentication::make()->getCurrentCode($created, $secret),
+        ])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertTrue(AppAuthentication::make()->isEnabled($created->fresh()));
+        $this->actingAs($created->fresh())->get('/admin')->assertOk();
     }
 
     public function test_a_password_is_required_and_must_match_its_confirmation_on_create(): void

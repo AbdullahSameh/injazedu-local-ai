@@ -29,8 +29,23 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            'is_panel_operator' => true,
+            'app_authentication_secret' => str_repeat('A', 32), // Fixed Base32 test fixture.
             'remember_token' => Str::random(10),
         ];
+    }
+
+    public function withoutMultiFactor(): static
+    {
+        return $this->state([
+            'app_authentication_secret' => null,
+            'app_authentication_recovery_codes' => null,
+        ]);
+    }
+
+    public function nonOperator(): static
+    {
+        return $this->state(['is_panel_operator' => false]);
     }
 
     /**

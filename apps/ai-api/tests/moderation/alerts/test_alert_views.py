@@ -353,6 +353,7 @@ def _fingerprint(url: str) -> dict[str, frozenset[tuple[str, ...]]]:
     return {k: frozenset(tuple(str(v) for v in row) for row in rows) for k, rows in parts.items()}
 
 
+@pytest.mark.usefixtures("without_php_tenant")
 async def test_the_downgrade_refuses_while_an_alert_act_exists(
     db_now, source_chat, moderator, make_rule, insert_incident, insert_alert, insert_act,
 ) -> None:
@@ -383,6 +384,7 @@ async def test_the_downgrade_refuses_while_an_alert_act_exists(
         engine.dispose()
 
 
+@pytest.mark.usefixtures("without_php_tenant")
 async def test_the_downgrade_round_trips_without_alert_acts(
     alert_session_factory, alert_test_database_url: str,
 ) -> None:

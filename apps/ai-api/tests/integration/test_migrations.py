@@ -16,7 +16,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 
-from tests.support.schema import drop_retention_objects
+from tests.support.schema import drop_retention_objects, drop_tenancy_objects
 
 APP_DIR = Path(__file__).resolve().parents[2]
 
@@ -61,6 +61,7 @@ def _empty_schema(test_url: str) -> Iterator[None]:
         engine = create_engine(test_url)
         try:
             with engine.begin() as conn:
+                drop_tenancy_objects(conn)  # PF-M3 (0015)
                 drop_retention_objects(conn)  # PF-M6b (0014)
                 # TG-M3's attention_items FKs into telegram_chats/telegram_messages/moderators
                 # (revision 0005), and telegram_messages FKs back into it (attention_item_id) —

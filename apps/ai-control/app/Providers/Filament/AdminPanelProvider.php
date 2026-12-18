@@ -2,10 +2,14 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
 use App\Http\Controllers\SwitchPanelLocale;
+use App\Http\Middleware\AssertNoTenantDatabaseContext;
+use App\Http\Middleware\RequireMultiFactorForPrivileged;
 use App\Http\Middleware\SetPanelLocale;
 use App\Support\PanelLocale;
 use Filament\Actions\Action;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -33,7 +37,11 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            ->login(Login::class)
+            ->multiFactorAuthentication([AppAuthentication::make()->recoverable()], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(RequireMultiFactorForPrivileged::class)
+            // Replay only where Filament requires MFA. Setup, logout and login stay reachable.
+            ->persistentMiddleware([RequireMultiFactorForPrivileged::class])
             ->colors([
                 'primary' => Color::Amber,
             ])
@@ -47,6 +55,7 @@ class AdminPanelProvider extends PanelProvider
                 AccountWidget::class,
                 FilamentInfoWidget::class,
             ])
+            ->middleware([AssertNoTenantDatabaseContext::class], isPersistent: true)
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -75,9 +84,9 @@ class AdminPanelProvider extends PanelProvider
             // own logout item.
             ->userMenuItems([
                 Action::make('locale')
-                    ->label(fn(): string => PanelLocale::SUPPORTED[PanelLocale::other(app()->getLocale())])
+                    ->label(fn (): string => PanelLocale::SUPPORTED[PanelLocale::other(app()->getLocale())])
                     ->icon(Heroicon::OutlinedLanguage)
-                    ->url(fn(): string => route('filament.admin.locale', [
+                    ->url(fn (): string => route('filament.admin.locale', [
                         'locale' => PanelLocale::other(app()->getLocale()),
                     ]))
                     ->postToUrl(),

@@ -63,7 +63,7 @@ class UserForm
                     ->default(true)
                     ->disabled(fn (?User $record): bool => $record !== null && $record->is(Auth::user()))
                     ->helperText(
-                        __('Off: this account can no longer sign in. Your own access cannot be switched off.')
+                        __('Off: this account cannot open the admin panel. Your own access cannot be switched off.')
                     ),
             ]);
     }
