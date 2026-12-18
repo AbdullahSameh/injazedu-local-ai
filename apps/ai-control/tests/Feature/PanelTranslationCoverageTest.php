@@ -183,7 +183,11 @@ class PanelTranslationCoverageTest extends TestCase
     public function test_no_arabic_entry_outlives_its_english(): void
     {
         $source = $this->source();
-        $held = [...$this->labelConstantValues(), ...self::DISPLAYED_CODES];
+        $held = [
+            ...$this->labelConstantValues(), ...self::DISPLAYED_CODES,
+            // D-PF-57: these come from revision 0015. CapabilityLabelsTest checks the live catalogue.
+            'Manage members and roles', 'Manage role permissions',
+        ];
         $stale = [];
 
         foreach (array_keys($this->arabic()) as $english) {

@@ -4,8 +4,9 @@
 clarifications of 2026-12-10 (§4.3), your retention approval (§4.4), your final decisions of the same day (§4.5)
 and CI deferred on 2026-12-11 (§4.6)
 · **Status**: planning complete (2026-12-10, §4.5). *Implementation, 2026-12-16:* steps 1 and 2 (PF-M1a, PF-M6b) are
-live in production, and the next step is PF-M3. *Planning-time note:* nothing in the code, schema, settings, specs,
-servers or Git history was changed by planning.
+live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is implemented in development
+(`specs/016-pf-m3-tenancy-identity/`), awaiting the operator's approval and the deploy. *Planning-time note:*
+nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
 
@@ -889,7 +890,7 @@ You run it, or approve my running it. It returns counts only: no text, no names,
 | C-7 | Legacy tables get `tenant_id` only in PF-M7, defaulting to 1 first, so code that is not yet tenant-aware keeps working | PF-M7 steps |
 | C-8 | Redis key names of existing features stay until PF-M7, which renames them in one coordinated deploy with a drain | PF-M7 runbook |
 | C-9 | The moderation bot's token, groups and alert group are never touched by communication work; the support bot has its own token | Runtime guard test (CM-M6) |
-| C-10 | `/admin` stays; the inbox is a new panel; admin navigation only gains entries | PHP tests |
+| C-10 | `/admin` stays; the inbox is a new panel; admin navigation only gains entries<br>**Amended by PF-M3 (2026-12-16)**. `/admin` keeps every screen, address and navigation entry, and gains the MFA step at sign-in (`AdminPanelUnchangedTest`). Its access rule stays `is_panel_operator` alone (MTD-06). | PHP tests |
 | C-11 | Existing model profiles and roles are unchanged; new roles are added, never repurposed | Seed and constraint tests |
 | C-12 | Every milestone documents a rollback, rehearsed in development before production | Spec acceptance |
 
@@ -1657,6 +1658,9 @@ wrote it. A send needs both.
 - **G5** The backup and monitoring vendors.
 - **G6** The role matrix, and MFA for agents. *Decided 2026-12-08 for the pilot:* owner, admin and agent. Open: MFA
   for agents; supervisor and viewer with CM-M7.
+  **Amended by PF-M3 (2026-12-16)**. MFA for agents decided 2026-12-16: optional. The matrix is confirmed as each capability's
+  default, which owners and admins adjust per tenant (multi-tenant MTD-07, MTD-11). Open: supervisor and viewer with
+  CM-M7.
 - **G7** Whether moderation becomes a SaaS product.
 - **G8** KB approvers, and whether four eyes are required.
 - **G9** Who labels DE-M0, and how much. *Decided 2026-12-08:* you and the moderation team; a first round of 100
@@ -1693,7 +1697,7 @@ before.
 | G3 Instagram login path | CM-M5 | CM-M5 |
 | G4 Telegram Business connection | CM-M6 | — (the bot path works without it) |
 | G5 backup and monitoring vendors | PF-M0, operator track | PF-M1-A5 acceptance; the pilot (PD-15) |
-| G6 MFA for agents | PF-M3 | — |
+| G6 MFA for agents | PF-M3<br>**Amended by PF-M3 (2026-12-16)**. Decided: optional for agents. | — |
 | G7 moderation as a product | When a second tenant needs moderation | PF-M7 |
 | G8 KB approvers, four eyes | KB-M1 | KB-M1 |
 | G9 later label rounds | After DE-M1a's first round | — |

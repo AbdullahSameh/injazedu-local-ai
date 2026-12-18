@@ -29,7 +29,7 @@ def _role_url(role: str, password_env: str) -> str:
 
 
 @pytest.fixture(autouse=True)
-def _migrated_schema() -> Iterator[None]:
+def _migrated_schema(without_php_tenant: None) -> Iterator[None]:
     test_url = os.environ["TEST_DATABASE_URL"]
     cfg = Config(str(APP_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(APP_DIR / "alembic"))

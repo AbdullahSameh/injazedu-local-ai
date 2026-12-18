@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\SetTenantDatabaseContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -11,7 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Wrap the Livewire update endpoint so the tenant survives the middleware replay.
+        $middleware->web(append: [SetTenantDatabaseContext::class.':cleanup']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

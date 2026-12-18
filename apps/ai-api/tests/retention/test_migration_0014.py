@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
@@ -234,6 +235,7 @@ def test_missing_role_names_setup_step(migrator_engine: Engine) -> None:
         revision._check_role(conn, "pf_m6b_nonexistent_role")
 
 
+@pytest.mark.usefixtures("without_php_tenant")
 async def test_downgrade_refusal_is_atomic(
     migrator_engine: Engine, migration_config: Config, seed_update: SeedUpdate
 ) -> None:
@@ -251,7 +253,9 @@ async def test_downgrade_refusal_is_atomic(
         command.downgrade(migration_config, "0013")
     assert _acls(migrator_engine) == before
     with migrator_engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0014"
+        # PF-M3: a refusal rolls back the entire downgrade, including later revisions.
+        head = ScriptDirectory.from_config(migration_config).get_current_head()
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == head
         assert conn.scalar(text("SELECT count(*) FROM retention_classes")) == 3
         assert (
             conn.scalar(
@@ -293,6 +297,7 @@ def _acls(engine: Engine) -> set[tuple[Any, ...]]:
         return {tuple(row) for row in rows}
 
 
+@pytest.mark.usefixtures("without_php_tenant")
 def test_forward_and_rollback(migrator_engine: Engine, migration_config: Config) -> None:
     engine = migrator_engine
     try:

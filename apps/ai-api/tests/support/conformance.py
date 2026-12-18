@@ -1,0 +1,253 @@
+"""The schema conformance checker (PF-M3 D-PF-53, multi-tenant §5 rule 7, contracts/tenancy.md G).
+
+`conformance_violations(conn)` reads the catalogue and returns one line per broken rule, naming the
+table and the rule. Every table in `public` is checked unless it is on the platform list or the
+legacy allowlist, so a new table is checked by default.
+
+- Rule 1: `tenant_id bigint NOT NULL` referencing `tenants`, `UNIQUE (tenant_id, id)`, and every
+  foreign key to a table off the platform list composite with `tenant_id` first on both sides.
+- Rule 2: every index but the primary key leads with `tenant_id`.
+- Rule 3: a declared append-only table refuses UPDATE, DELETE and TRUNCATE to both runtime roles.
+- Rule 8: every text-like or JSON column is registered in `retention_classes` or on the kept list.
+
+After PF-M5 the checker also requires row-level security and its policy (multi-tenant §5 rule 7).
+"""
+
+from collections.abc import Mapping, Set
+
+from sqlalchemy import Connection, text
+
+# MTD-04: platform-level tables, never tenant-owned.
+PLATFORM_TABLES = frozenset(
+    {
+        "alembic_version",
+        "capabilities",
+        "capability_roles",
+        "model_profiles",
+        "model_runs",
+        "purge_events",
+        "retention_classes",
+        "tenants",
+        "users",
+    }
+)
+
+# G2: every table of revisions 0001–0014 not on the platform list. Frozen; it only shrinks, as
+# PF-M7 makes each one tenant-owned. Never add a table here.
+LEGACY_TABLES = frozenset(
+    {
+        "alert_rules",
+        "alerts",
+        "attention_items",
+        "ingestion_gaps",
+        "ingestion_state",
+        "message_attention_attempts",
+        "message_attention_judgements",
+        "message_classification_attempts",
+        "message_classifications",
+        "moderation_actions",
+        "moderation_incidents",
+        "moderator_group_assignments",
+        "moderators",
+        "telegram_chats",
+        "telegram_messages",
+        "telegram_updates",
+        "telegram_users",
+    }
+)
+
+# Rule 3 (R-7): tables whose revision revokes UPDATE, DELETE and TRUNCATE from the runtime roles.
+APPEND_ONLY_TABLES = frozenset({"audit_events"})
+
+# `tenant_id` may be NULL (a platform act) but must still reference `tenants`.
+TENANT_OR_PLATFORM_TABLES = frozenset({"audit_events"})
+
+# Rule 8: text-like or JSON columns kept without a retention class, each with its reason. A new
+# exception is a reviewed entry here, as a purge is a reviewed row in `retention_classes`.
+KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
+    ("tenant_memberships", "role"): "Closed vocabulary (CHECK owner, admin, agent).",
+    ("tenant_memberships", "status"): "Closed vocabulary (CHECK active, ended).",
+    ("tenant_role_permissions", "capability_key"): "A catalogue key, by foreign key; no free text.",
+    ("tenant_role_permissions", "role"): "Closed vocabulary (admin, agent), by foreign key.",
+    ("audit_events", "action"): "An action name chosen by code (CHECK a.b), never user input.",
+    ("audit_events", "actor_kind"): "Closed vocabulary (CHECK user, system, ai).",
+    ("audit_events", "subject_type"): "A subject type named by code (contracts/tenancy.md U3).",
+    ("audit_events", "metadata"): (
+        "Ids, role names and capability keys only, allowlisted by each writer (U2, U3). "
+        "The audit record is kept; no purge is defined for it in PF-M3."
+    ),
+}
+
+RUNTIME_ROLES = ("ai_app", "ai_control")
+
+_TABLES = text("""
+    SELECT c.oid, c.relname
+    FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+      AND NOT c.relispartition
+    ORDER BY c.relname
+""")
+
+_TENANT_COLUMN = text("""
+    SELECT a.attnum, a.attnotnull, format_type(a.atttypid, a.atttypmod) AS type
+    FROM pg_attribute a
+    WHERE a.attrelid = CAST(:oid AS oid) AND a.attname = 'tenant_id' AND NOT a.attisdropped
+""")
+
+_REFERENCES_TENANTS = text("""
+    SELECT EXISTS (
+        SELECT FROM pg_constraint
+        WHERE contype = 'f' AND conrelid = CAST(:oid AS oid) AND confrelid = 'tenants'::regclass
+          AND conkey = ARRAY[:attnum]::int2[]
+    )
+""")
+
+_UNIQUE_TENANT_ID = text("""
+    SELECT EXISTS (
+        SELECT FROM pg_index i
+        WHERE i.indrelid = CAST(:oid AS oid) AND i.indisunique
+          AND i.indpred IS NULL AND i.indexprs IS NULL
+          AND i.indnkeyatts = 2
+          AND (SELECT array_agg(a.attname::text ORDER BY k.ord)
+               FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+               JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+               WHERE k.ord <= 2) = ARRAY['tenant_id', 'id']
+    )
+""")
+
+_FOREIGN_KEYS = text("""
+    SELECT con.conname, p.relname AS parent,
+           (SELECT a.attname FROM pg_attribute a
+            WHERE a.attrelid = con.conrelid AND a.attnum = con.conkey[1]) AS child_first,
+           (SELECT a.attname FROM pg_attribute a
+            WHERE a.attrelid = con.confrelid AND a.attnum = con.confkey[1]) AS parent_first
+    FROM pg_constraint con
+    JOIN pg_class p ON p.oid = con.confrelid
+    WHERE con.contype = 'f' AND con.conrelid = CAST(:oid AS oid)
+    ORDER BY con.conname
+""")
+
+_INDEXES = text("""
+    SELECT ic.relname AS name, i.indkey[0] AS first_attnum
+    FROM pg_index i
+    JOIN pg_class ic ON ic.oid = i.indexrelid
+    WHERE i.indrelid = CAST(:oid AS oid) AND NOT i.indisprimary
+    ORDER BY ic.relname
+""")
+
+_APPEND_ONLY_PRIVILEGES = text("""
+    SELECT has_any_column_privilege(:role, CAST(:oid AS oid), 'UPDATE') AS "UPDATE",
+           has_table_privilege(:role, CAST(:oid AS oid), 'DELETE') AS "DELETE",
+           has_table_privilege(:role, CAST(:oid AS oid), 'TRUNCATE') AS "TRUNCATE"
+""")
+
+_TEXT_LIKE_COLUMNS = text("""
+    SELECT a.attname
+    FROM pg_attribute a
+    JOIN pg_type t ON t.oid = a.atttypid
+    LEFT JOIN pg_type e ON e.oid = t.typelem AND t.typcategory = 'A'
+    WHERE a.attrelid = CAST(:oid AS oid) AND a.attnum > 0 AND NOT a.attisdropped
+      AND (t.typcategory = 'S' OR t.typname IN ('json', 'jsonb', 'bytea')
+           OR e.typcategory = 'S' OR e.typname IN ('json', 'jsonb', 'bytea'))
+    ORDER BY a.attnum
+""")
+
+_COLUMN_EXISTS = text("""
+    SELECT EXISTS (
+        SELECT FROM pg_attribute
+        WHERE attrelid = CAST(:oid AS oid) AND attname = :column AND attnum > 0 AND NOT attisdropped
+    )
+""")
+
+_REGISTERED_COLUMNS = text("""
+    SELECT table_name, unnest(columns) AS column_name FROM retention_classes
+""")
+
+
+def conformance_violations(
+    conn: Connection,
+    *,
+    append_only: Set[str] = APPEND_ONLY_TABLES,
+    kept: Mapping[tuple[str, str], str] = KEPT_COLUMNS,
+) -> list[str]:
+    tables = {name: oid for oid, name in conn.execute(_TABLES)}
+    violations = [
+        f"{name}: legacy allowlist names a missing table"
+        for name in sorted(LEGACY_TABLES - tables.keys())
+    ]
+    violations += [
+        f"{name}: append-only list names a missing table"
+        for name in sorted(append_only - tables.keys())
+    ]
+    registered = {(row.table_name, row.column_name) for row in conn.execute(_REGISTERED_COLUMNS)}
+    tenant_attnums = {
+        name: conn.execute(_TENANT_COLUMN, {"oid": oid}).one_or_none()
+        for name, oid in tables.items()
+    }
+
+    checked = sorted(tables.keys() - PLATFORM_TABLES - LEGACY_TABLES)
+    for name in checked:
+        oid = tables[name]
+        violations += _rule_1(conn, name, oid, tenant_attnums)
+        violations += _rule_2(conn, name, oid, tenant_attnums[name])
+        if name in append_only:
+            violations += _rule_3(conn, name, oid)
+        for column in conn.scalars(_TEXT_LIKE_COLUMNS, {"oid": oid}):
+            if (name, column) not in registered and (name, column) not in kept:
+                violations.append(
+                    f"{name}: rule 8: column {column} is neither registered in "
+                    "retention_classes nor on the kept list"
+                )
+
+    for table, column in sorted(kept):
+        if table not in checked or not conn.scalar(
+            _COLUMN_EXISTS, {"oid": tables[table], "column": column}
+        ):
+            violations.append(f"{table}: kept list names {column}, not a checked column")
+    return violations
+
+
+def _rule_1(conn: Connection, name: str, oid: int, tenant_attnums: Mapping) -> list[str]:
+    tenant = tenant_attnums[name]
+    if tenant is None:
+        return [f"{name}: rule 1: no tenant_id column"]
+
+    found = []
+    if tenant.type != "bigint":
+        found.append(f"{name}: rule 1: tenant_id is {tenant.type}, not bigint")
+    if not tenant.attnotnull and name not in TENANT_OR_PLATFORM_TABLES:
+        found.append(f"{name}: rule 1: tenant_id is nullable")
+    if not conn.scalar(_REFERENCES_TENANTS, {"oid": oid, "attnum": tenant.attnum}):
+        found.append(f"{name}: rule 1: tenant_id does not reference tenants")
+    if not conn.scalar(_UNIQUE_TENANT_ID, {"oid": oid}):
+        found.append(f"{name}: rule 1: no UNIQUE (tenant_id, id)")
+    for fk in conn.execute(_FOREIGN_KEYS, {"oid": oid}):
+        if fk.parent in PLATFORM_TABLES:
+            continue
+        if (fk.child_first, fk.parent_first) != ("tenant_id", "tenant_id"):
+            found.append(
+                f"{name}: rule 1: foreign key {fk.conname} to {fk.parent} is not composite "
+                "with tenant_id first"
+            )
+    return found
+
+
+def _rule_2(conn: Connection, name: str, oid: int, tenant) -> list[str]:
+    attnum = tenant.attnum if tenant is not None else None
+    return [
+        f"{name}: rule 2: index {index.name} does not lead with tenant_id"
+        for index in conn.execute(_INDEXES, {"oid": oid})
+        if index.first_attnum != attnum
+    ]
+
+
+def _rule_3(conn: Connection, name: str, oid: int) -> list[str]:
+    found = []
+    for role in RUNTIME_ROLES:
+        allowed = conn.execute(_APPEND_ONLY_PRIVILEGES, {"role": role, "oid": oid}).mappings().one()
+        found += [
+            f"{name}: rule 3: {role} may {privilege} an append-only table"
+            for privilege, granted in allowed.items()
+            if granted
+        ]
+    return found

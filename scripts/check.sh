@@ -122,6 +122,10 @@ fi
 echo "  OK: no message text referenced on a logging call line in moderation modules"
 
 echo
+echo "== tenant context (check 5, PF-M3 contracts/tenancy.md C6) =="
+./scripts/check_tenant_context.sh
+
+echo
 echo "== mypy =="
 (cd apps/ai-api && uv run mypy app/)
 
@@ -134,6 +138,19 @@ echo "== pytest (aborts here if TEST_DATABASE_URL is unsafe — Principle II) ==
 echo
 echo "== restoring the test schema for the PHP feature test =="
 (cd apps/ai-api && MIGRATOR_DATABASE_URL="$TEST_DATABASE_URL" uv run alembic upgrade head)
+
+# ai_control cannot insert or suspend tenants. Reuse both fixtures without new audit events.
+echo
+echo "== seeding the synthetic tenants for PHP =="
+(
+  cd apps/ai-api
+  export MIGRATOR_DATABASE_URL="$TEST_DATABASE_URL"
+  uv run python -m app.scripts.tenancy create-tenant --slug leakage-two --name "Leakage two" --synthetic
+  uv run python -m app.scripts.tenancy create-tenant --slug leakage-suspended --name "Leakage suspended" --synthetic
+  uv run python -m app.scripts.tenancy set-status --slug leakage-suspended --status suspended
+  # D-PF-60: only the migrator can seed a non-governance pair for PHP's agent switches.
+  uv run python -m tests.support.php_seed
+)
 
 echo
 echo "== PHP feature test =="

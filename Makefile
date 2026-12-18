@@ -104,6 +104,28 @@ retention-enable: ## Enable the class without changing its approvals (CLASS=...)
 retention-pause: ## Pause the class without changing its approvals (CLASS=...)
 	@$(_RETENTION_CLI) pause "$${CLASS:?set CLASS}"
 
+.PHONY: tenant-create tenant-status tenant-owner tenant-member mfa-reset sign-in-unlock
+_TENANCY_CLI = $(COMPOSE) --profile tools run --rm -T migrate python -m app.scripts.tenancy
+
+tenant-create: ## Create a tenant (SLUG=... NAME=... [LOCALE=ar] [TIMEZONE=Asia/Riyadh] [SYNTHETIC=1])
+	@$(_TENANCY_CLI) create-tenant --slug "$${SLUG:?set SLUG}" --name "$${NAME:?set NAME}" \
+		--locale "$${LOCALE:-ar}" --timezone "$${TIMEZONE:-Asia/Riyadh}" $(if $(filter 1,$(SYNTHETIC)),--synthetic)
+
+tenant-status: ## Suspend or reactivate a tenant (SLUG=... STATUS=active|suspended)
+	@$(_TENANCY_CLI) set-status --slug "$${SLUG:?set SLUG}" --status "$${STATUS:?set STATUS}"
+
+tenant-owner: ## Name the tenant owner (TENANT=... EMAIL=... [TRANSFER=1])
+	@$(COMPOSE) exec ai-control php artisan app:tenant-owner "$${TENANT:?set TENANT}" "$${EMAIL:?set EMAIL}" $(if $(filter 1,$(TRANSFER)),--transfer)
+
+tenant-member: ## Add an existing account (TENANT=... EMAIL=... ROLE=admin|agent)
+	@$(COMPOSE) exec ai-control php artisan app:tenant-member "$${TENANT:?set TENANT}" "$${EMAIL:?set EMAIL}" "$${ROLE:?set ROLE}"
+
+mfa-reset: ## Clear the authenticator and recovery codes (EMAIL=...)
+	@$(COMPOSE) exec ai-control php artisan app:mfa-reset "$${EMAIL:?set EMAIL}"
+
+sign-in-unlock: ## Lift an account sign-in lock (EMAIL=...)
+	@$(COMPOSE) exec ai-control php artisan app:sign-in-unlock "$${EMAIL:?set EMAIL}"
+
 migrate: ## Run Alembic to head via the one-shot migrate container (FR-011)
 	$(COMPOSE) --profile tools run --rm migrate alembic upgrade head
 

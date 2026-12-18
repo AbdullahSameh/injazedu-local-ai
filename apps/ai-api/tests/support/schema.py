@@ -1,4 +1,7 @@
-"""Shared by the migration tests' drop-to-empty helpers (PF-M6b, 2026-12-14).
+"""Shared by the migration tests' drop-to-empty helpers (PF-M6b, PF-M3).
+
+Drop 0015 before users. The membership and audit foreign keys reference users, and
+the catalogue, tenant seed and function survive a legacy table reset.
 
 Revision 0014's registry and audit table reference no Telegram table, so no CASCADE in those
 helpers reaches them, and its functions are not tables at all. Left behind, they make the next
@@ -22,4 +25,18 @@ _RETENTION_DROPS = (
 
 def drop_retention_objects(conn: Connection) -> None:
     for statement in _RETENTION_DROPS:
+        conn.execute(text(statement))
+
+
+def drop_tenancy_objects(conn: Connection) -> None:
+    for statement in (
+        "DROP FUNCTION IF EXISTS create_tenant(text, text, text, text, boolean)",
+        "DROP VIEW IF EXISTS tenant_member_capabilities",
+        "DROP TABLE IF EXISTS audit_events",
+        "DROP TABLE IF EXISTS tenant_role_permissions",
+        "DROP TABLE IF EXISTS capability_roles",
+        "DROP TABLE IF EXISTS capabilities",
+        "DROP TABLE IF EXISTS tenant_memberships",
+        "DROP TABLE IF EXISTS tenants",
+    ):
         conn.execute(text(statement))
