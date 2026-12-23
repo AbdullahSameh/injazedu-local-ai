@@ -1,7 +1,7 @@
 # PF-M3.1 — One panel, custom roles and security settings
 
-> **Status (2026-12-21): implemented in development, not committed and not deployed.** Phases 1–10 are done except the
-> hand-run smoke steps (T966) and the operator's steps T967–T970; `make check` is green. It deploys together with PF-M3.
+> **Status (2026-12-23): live in production** with PF-M3 (PR #28, `93f0f5f`, revision `0016`). Only T970, email codes in
+> production, is open.
 > *The 2026-12-20 status follows.* The operator approved this plan, including
 > D7–D10 and the change to contract C5. The spec is `specs/017-pf-m3-1-one-panel-roles/spec.md`, on branch
 > `pf-m3.1/one-panel-roles`. It fills seven gaps this plan left open (EC-1…EC-7 there), which the operator approved. §10's

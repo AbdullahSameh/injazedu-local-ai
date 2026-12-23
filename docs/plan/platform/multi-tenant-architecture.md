@@ -741,8 +741,8 @@ comes with RLS in PF-M5.
 
 ### PF-M3 — Tenancy and identity foundation
 
-> **Status (2026-12-21): PF-M3 is merged (PR #27) and not deployed.** PF-M3.1 (`specs/017-pf-m3-1-one-panel-roles/`)
-> is implemented on top of it in development, and the two deploy together. Where this section differs, a dated
+> **Status (2026-12-23): live in production.** PF-M3 and PF-M3.1 (`specs/017-pf-m3-1-one-panel-roles/`) were deployed
+> together (`93f0f5f`, revision `0016`). Where this section differs, a dated
 > "Amended by PF-M3.1" note says how.
 
 *2026-12-16: specified and planned (`specs/016-pf-m3-tenancy-identity/`). 2026-12-17: implemented in development (revision `0015`), awaiting the operator's approval (PF-M3-O4) and the deploy (PF-M3-O5).*

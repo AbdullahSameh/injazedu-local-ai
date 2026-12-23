@@ -662,3 +662,19 @@ all 17 checks passed. This replaces "Not done by hand" above. Read from the deve
 - **Left in development:** the test organisation `labbik`, the custom role `test role` with one member, InjazEdu's
   ownership moved to the super admin's account, and InjazEdu's Admin role without `moderators.view` and
   `moderators.manage` (audit 60).
+
+**T967–T969, the joint deploy, 2026-12-23.** The operator reports the team notice, the deploy, both commands and the
+checks done. PF-M3.1 was committed as `38a79e9` and merged as `93f0f5f` (PR #28); PF-M3 and PF-M3.1 went out together.
+Read from production afterwards (read-only, 2026-12-23 16:15 UTC):
+
+- The server is at `93f0f5f`, revision `0016`. `/health` is `ok`, the bot had an update within two minutes, and the
+  panel log has no error.
+- One organisation, `injazedu`, active and real. One super admin. No former panel operator lost access.
+- Active memberships: 1 Owner and 2 Telegram moderators. Both role changes are audited (16:10 UTC), after the
+  migration had made them Admin.
+- Authenticator on, email codes off, super admin minimum 1, InjazEdu minimum 1, Telegram moderation on.
+- The audit log has two sign-ins, the super admin mark, the owner's naming and the two role changes. No row matches an
+  address, password, code, secret or token.
+- A1–A12 on production (SC-916) and the unchanged moderation figures rest on the operator's report.
+
+**Open: T970.** Email codes in production, and the super admin minimum. ISS-25 stays open until the minimum is raised.

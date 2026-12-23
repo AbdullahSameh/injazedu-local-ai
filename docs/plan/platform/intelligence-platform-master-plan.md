@@ -6,7 +6,8 @@ and CI deferred on 2026-12-11 (§4.6)
 · **Status**: planning complete (2026-12-10, §4.5). *Implementation, 2026-12-16:* steps 1 and 2 (PF-M1a, PF-M6b) are
 live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is implemented in development
 (`specs/016-pf-m3-tenancy-identity/`), awaiting the operator's approval and the deploy. *2026-12-21:* PF-M3 is merged (PR #27) and not deployed; PF-M3.1 (step 3a,
-`specs/017-pf-m3-1-one-panel-roles/`) is implemented in development and not committed. The two deploy together. *Planning-time note:*
+`specs/017-pf-m3-1-one-panel-roles/`) is implemented in development and not committed. The two deploy together. *2026-12-23:* PF-M3 and PF-M3.1 are live in
+production (`93f0f5f`, revision `0016`); email codes are not yet on there (T970). *Planning-time note:*
 nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.

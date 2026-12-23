@@ -390,11 +390,11 @@ refused change.
   `tests/platform/` was skipped. List each amended test in `research.md` §4 with the clause that changed it.
 - [X] T966 *(agent, development; done 2026-12-23: the operator ran the browser steps and reports all passed: see research.md §4)* Run the development smoke (quickstart §0–§1, all 17 steps) and write the evidence table in
   `research.md` §4: SC-901…SC-916 and A1–A18, each with the test or step that proves it. SC-910 and SC-916 also need T969.
-- [ ] T967 *(operator)* Tell the moderation team (O3, quickstart §2): one panel, old links work, sign-in does not change, refresh open
+- [X] T967 *(operator; done 2026-12-23: see research.md §4)* Tell the moderation team (O3, quickstart §2): one panel, old links work, sign-in does not change, refresh open
   pages, and Users and Model profiles are now the super admin's.
-- [ ] T968 *(operator)* Commit, open the PR, merge, and deploy PF-M3 and PF-M3.1 together with `scripts/prod/deploy.sh` (O4,
+- [X] T968 *(operator; done 2026-12-23: see research.md §4)* Commit, open the PR, merge, and deploy PF-M3 and PF-M3.1 together with `scripts/prod/deploy.sh` (O4,
   quickstart §3).
-- [ ] T969 *(operator)* Right after the deploy (O5): run `app:super-admin` and `app:tenant-owner` for your account, then quickstart §3's
+- [X] T969 *(operator; done 2026-12-23: see research.md §4)* Right after the deploy (O5): run `app:super-admin` and `app:tenant-owner` for your account, then quickstart §3's
   checks and A1–A12. Record the results in `research.md` §4.
 - [ ] T970 *(operator, any later day)* Switch on email codes in production (O2, quickstart §3), and consider raising the super admin
   minimum, which closes ISS-25.
