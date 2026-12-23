@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T049 (US4): `acknowledge`/`resolve`/`closeAsFalsePositive`, each the guarded insert of
@@ -24,15 +25,10 @@ use Tests\TestCase;
  */
 class IncidentActionsTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(): TelegramChat
     {
@@ -106,7 +102,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_acknowledge_succeeds_only_from_open(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -119,7 +115,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_resolve_and_close_as_false_positive_succeed_only_from_open_or_acknowledged(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $resolvable = $this->makeIncident($chat, $this->makeMessage($chat, 1));
@@ -137,7 +133,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_resolve_requires_a_note_and_false_positive_requires_a_reason(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -152,7 +148,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_each_act_records_the_panel_account_and_its_incident(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -172,7 +168,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_a_second_identical_call_inserts_nothing_and_returns_false(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -186,7 +182,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_a_ban_recorded_between_page_load_and_submit_makes_close_as_false_positive_insert_nothing(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $incident = $this->makeIncident($chat, $message);
@@ -202,7 +198,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_no_act_is_offered_on_a_resolved_or_closed_incidents_row(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $resolved = $this->makeIncident($chat, $this->makeMessage($chat, 1));
@@ -221,7 +217,7 @@ class IncidentActionsTest extends TestCase
 
     public function test_each_act_issues_the_advisory_lock_statement_with_the_shared_literal(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 

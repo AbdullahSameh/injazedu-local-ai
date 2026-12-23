@@ -14,6 +14,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T058 (US5): rows are exactly `classification-metrics.md` C4 — live `possible_violation`
@@ -26,15 +27,10 @@ use Tests\TestCase;
  */
 class PossibleViolationsPageTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -113,7 +109,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_rows_are_exactly_unanchored_live_possible_violation_predictions(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $listed = $this->makeClassification($chat, $this->makeMessage($chat, 1));
@@ -170,7 +166,7 @@ class PossibleViolationsPageTest extends TestCase
     /** V1: newest posting first by default; the "Posted" header flips it. */
     public function test_rows_are_ordered_newest_posted_first_and_the_header_flips_them(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $older = $this->makeClassification($chat, $this->makeMessage($chat, 1, ['sent_at' => now()->subHours(3)]));
@@ -188,7 +184,7 @@ class PossibleViolationsPageTest extends TestCase
      */
     public function test_rows_are_paged_newest_first_across_pages(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $rows = collect(range(1, 12))->map(fn (int $i): MessageClassification => $this->makeClassification(
@@ -215,7 +211,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_why_listed_reads_uncertain_or_inconsistent_from_route_reason(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $this->makeClassification($chat, $this->makeMessage($chat, 1), ['route_reason' => 'uncertain']);
@@ -228,7 +224,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_flag_message_requires_category_and_severity_opens_a_list_prompted_incident_and_removes_the_row(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $classification = $this->makeClassification($chat, $message);
@@ -262,7 +258,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_no_dismiss_relabel_or_bulk_action_exists(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $classification = $this->makeClassification($chat, $this->makeMessage($chat, 1));
 
@@ -277,7 +273,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_the_empty_state_renders_v4s_words(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $this->makeModerationProfile();
 
         Livewire::test(PossibleViolations::class)
@@ -290,7 +286,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_the_no_active_model_state_renders_its_own_words(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $this->makeModerationProfile(active: false);
 
         Livewire::test(PossibleViolations::class)
@@ -299,7 +295,7 @@ class PossibleViolationsPageTest extends TestCase
 
     public function test_arabic_message_text_carries_dir_auto(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $this->makeClassification($chat, $this->makeMessage($chat, 1, [
             'original_text' => 'نص اعلان مشكوك فيه',

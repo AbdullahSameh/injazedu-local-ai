@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use UnitEnum;
+use App\Support\Permission;
+use Filament\Facades\Filament;
 
 /**
  * One screen showing every question still waiting, newest first (sortable: one click on "Waiting"
@@ -72,11 +74,19 @@ class LiveAttentionQueue extends Page implements HasTable
      */
     private ?array $modelsViewLabels = null;
 
+    protected static ?int $navigationSort = 10;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
+
+    // PF-M3.1 T932 (X2): Filament runs this on mount and on every Livewire update, and hides the menu item.
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->can(Permission::AttentionView->value);
+    }
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
     }
 
     public static function getNavigationLabel(): string
@@ -219,6 +229,7 @@ class LiveAttentionQueue extends Page implements HasTable
                     // All four go through the same guarded write (contract §4 C8) — a
                     // double-submitted dismissal updates zero rows and leaves the first intact.
                     Action::make('dismiss_not_a_question')
+                        ->authorize(Permission::AttentionManage)
                         ->label(__('Not a real question'))
                         ->icon(Heroicon::OutlinedXCircle)
                         ->color('gray')
@@ -228,6 +239,7 @@ class LiveAttentionQueue extends Page implements HasTable
                     // TG-M5.3 K1, K4: a real question or discussion between members that needed
                     // no moderator — offered whatever opened the item.
                     Action::make('dismiss_member_discussion')
+                        ->authorize(Permission::AttentionManage)
                         ->label(__('Member discussion'))
                         ->icon(Heroicon::OutlinedChatBubbleLeftRight)
                         ->color('gray')
@@ -237,6 +249,7 @@ class LiveAttentionQueue extends Page implements HasTable
                     // Step 2: a real question another member answered well enough — the moderator's
                     // judgement, never inferred from a reply.
                     Action::make('dismiss_member_answered')
+                        ->authorize(Permission::AttentionManage)
                         ->label(__('Answered by a member'))
                         ->icon(Heroicon::OutlinedChatBubbleBottomCenterText)
                         ->color('gray')
@@ -247,6 +260,7 @@ class LiveAttentionQueue extends Page implements HasTable
                     // platform fact — Telegram reports no deletion in groups. The standing
                     // footnote saying so lives on the page view, not on this action.
                     Action::make('dismiss_message_removed')
+                        ->authorize(Permission::AttentionManage)
                         ->label(__('Message removed'))
                         ->icon(Heroicon::OutlinedTrash)
                         ->color('gray')
@@ -267,6 +281,7 @@ class LiveAttentionQueue extends Page implements HasTable
                 // anchors an item, and the rule below rejects one anyway if the page went stale.
                 // `uq_attention_anchor` remains the backstop the database would enforce either way.
                 Action::make('open_item_by_hand')
+                    ->authorize(Permission::AttentionManage)
                     ->label(__('Open item by hand'))
                     ->icon(Heroicon::OutlinedPlusCircle)
                     ->schema([

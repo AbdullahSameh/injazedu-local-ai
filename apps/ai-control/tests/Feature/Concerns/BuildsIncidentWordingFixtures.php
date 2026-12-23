@@ -18,13 +18,6 @@ use Illuminate\Support\Facades\DB;
  */
 trait BuildsIncidentWordingFixtures
 {
-    protected function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     protected function makeChat(): TelegramChat
     {

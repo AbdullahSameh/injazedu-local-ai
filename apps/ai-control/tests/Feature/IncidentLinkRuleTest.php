@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * The no-links rule and the advert guard on the panel
@@ -26,15 +27,10 @@ use Tests\TestCase;
  */
 class IncidentLinkRuleTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(): TelegramChat
     {
@@ -92,7 +88,7 @@ class IncidentLinkRuleTest extends TestCase
 
     public function test_the_list_labels_a_rule_incident_and_filters_by_it(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $rule = $this->makeIncident($chat, $this->makeMessage($chat, 1, 'rule link text'), 'rule');
         $operator = $this->makeIncident($chat, $this->makeMessage($chat, 2, 'operator text'), 'operator');
@@ -106,7 +102,7 @@ class IncidentLinkRuleTest extends TestCase
 
     public function test_the_view_page_says_the_link_rule_opened_it(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1, 'rule link text'), 'rule');
 
@@ -117,7 +113,7 @@ class IncidentLinkRuleTest extends TestCase
 
     public function test_a_prediction_without_a_contact_signal_says_why_it_is_listed(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1, 'request for collections');
         $profile = ModelProfile::forceCreate([

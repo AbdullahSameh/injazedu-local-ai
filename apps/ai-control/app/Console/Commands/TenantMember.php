@@ -11,7 +11,7 @@ class TenantMember extends Command
 {
     protected $signature = 'app:tenant-member {tenant} {email} {role}';
 
-    protected $description = 'Add an existing account to a tenant as admin or agent';
+    protected $description = 'Add an existing account to a tenant as admin, agent or telegram_moderator';
 
     public function handle(MembershipService $service): int
     {

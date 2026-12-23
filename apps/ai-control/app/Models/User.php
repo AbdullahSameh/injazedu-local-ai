@@ -3,11 +3,13 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\SignInSecurity;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
 use Filament\Facades\Filament;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasTenants;
@@ -24,7 +26,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use WeakMap;
 
-class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasTenants
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication, HasTenants
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory;
@@ -36,6 +38,9 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     /** @var WeakMap<Request, array<int, list<string>>>|null */
     private ?WeakMap $capabilities = null;
 
+    /** @var WeakMap<Request, Collection<int, Tenant>>|null */
+    private ?WeakMap $tenantList = null;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -45,7 +50,6 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         'name',
         'email',
         'password',
-        'is_panel_operator',
     ];
 
     /**
@@ -69,8 +73,30 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_panel_operator' => 'boolean',
+            'is_super_admin' => 'boolean',
         ];
     }
+
+    /**
+     * The super admin mark (FR-910). It is not in `$fillable`: only `SuperAdminService` and the break-glass
+     * command write it, so a form or a mass assignment can never give it.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return (bool) $this->is_super_admin;
+    }
+
+    /**
+     * Filament's email code needs this contract to send and check a code. Whether the code is asked for is decided by
+     * `SignInSecurity` alone (N3), so this reads its answer and nothing is stored on the account.
+     */
+    public function hasEmailAuthentication(): bool
+    {
+        return in_array('email_code', app(SignInSecurity::class)->offered($this), true);
+    }
+
+    /** There is no per-account switch: the system switches and the sign-in level decide (FR-936). */
+    public function toggleEmailAuthentication(bool $condition): void {}
 
     public function memberships(): HasMany
     {
@@ -79,11 +105,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return match ($panel->getId()) {
-            'admin' => (bool) $this->is_panel_operator,
-            'inbox' => $this->activeTenants()->exists(),
-            default => false,
-        };
+        return $panel->getId() === 'admin' && ($this->isSuperAdmin() || $this->activeTenants()->exists());
     }
 
     /** @return Builder<Tenant> */
@@ -92,7 +114,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         // The Members resource scopes TenantMembership globally. The switcher and entry
         // check need all of this user's active memberships, even inside an open tenant.
         $memberships = $this->memberships()
-            ->withoutGlobalScope(Filament::getPanel('inbox')->getTenancyScopeName())
+            ->withoutGlobalScope(Filament::getPanel('admin')->getTenancyScopeName())
             ->where('status', 'active');
 
         return Tenant::query()->where('status', 'active')
@@ -102,12 +124,17 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     /** @return Collection<int, Tenant> */
     public function getTenants(Panel $panel): Collection
     {
-        return $this->activeTenants()->orderBy('id')->get();
+        // The panel asks several times in one request (menu, default organisation, access): one read.
+        $this->tenantList ??= new WeakMap;
+        $request = request();
+
+        return $this->tenantList[$request] ??= ($this->isSuperAdmin() ? Tenant::query() : $this->activeTenants())
+            ->orderBy('id')->get();
     }
 
     public function canAccessTenant(Model $tenant): bool
     {
-        return $tenant instanceof Tenant && $this->activeTenants()->whereKey($tenant)->exists();
+        return $tenant instanceof Tenant && ($this->isSuperAdmin() || $this->activeTenants()->whereKey($tenant)->exists());
     }
 
     /** @return list<string> */
@@ -124,8 +151,22 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     }
 
     /**
+     * What the account holds in the organisation right now, read again on every call. The services use this inside
+     * their transaction (D-PF-73); a request's screens use `capabilitiesIn()`, which is read once.
+     *
+     * @return list<string>
+     */
+    public function capabilitiesNow(Tenant $tenant): array
+    {
+        return DB::table('tenant_member_capabilities')
+            ->where('tenant_id', $tenant->getKey())
+            ->where('user_id', $this->getKey())
+            ->pluck('capability_key')->all();
+    }
+
+    /**
      * The moderator this account is linked to, if any (`moderators.user_id`, revision 0009). The
-     * link grants nothing — admin access is `is_panel_operator` alone.
+     * link grants no panel access.
      */
     public function moderator(): HasOne
     {

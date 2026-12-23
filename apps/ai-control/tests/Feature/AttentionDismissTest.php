@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T053 (US4): dismissing an open item records the reason, the panel account and the moment; a
@@ -23,18 +24,15 @@ use Tests\TestCase;
  * TG-M5.3 (`specs/011-tg-m5-3-attention-judgement/contracts/dismissal-reasons.md` K1-K4): a third
  * reason, "Member discussion", through the same guarded write, on an item of any source, and one
  * confirmation that states all three meanings (K2).
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953, N6. Test accounts no longer need the operator flag.
  */
 class AttentionDismissTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -102,7 +100,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_dismissing_not_a_question_records_the_reason_account_and_moment(): void
     {
-        $user = $this->actingAsPanelOperator();
+        $user = $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -118,7 +116,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_dismissing_message_removed_records_that_reason(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -132,7 +130,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_dismissing_member_discussion_records_that_reason(): void
     {
-        $user = $this->actingAsPanelOperator();
+        $user = $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -149,7 +147,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_a_second_dismissal_after_member_discussion_changes_nothing(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -158,7 +156,7 @@ class AttentionDismissTest extends TestCase
         $first = $item->fresh();
 
         // A second operator's dismissal of the same item, through the same guarded write (C8).
-        $secondOperator = User::factory()->create(['is_panel_operator' => true]);
+        $secondOperator = User::factory()->create();
         $rows = $item->closeIfOpen('dismissed', [
             'close_reason' => 'not_a_question',
             'closed_at' => now()->addMinute(),
@@ -175,7 +173,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_member_discussion_is_offered_on_an_item_of_any_source(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem(
             $chat,
@@ -192,7 +190,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_every_dismissal_confirmation_states_the_three_meanings(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -211,7 +209,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_a_dismissed_item_stops_ageing_and_leaves_the_unanswered_count(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -228,7 +226,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_a_double_submitted_dismissal_updates_zero_rows_the_second_time(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 
@@ -254,7 +252,7 @@ class AttentionDismissTest extends TestCase
 
     public function test_a_later_moderator_message_does_not_reopen_or_close_a_dismissed_item(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makeStudent(), 1, now()->subMinutes(10)));
 

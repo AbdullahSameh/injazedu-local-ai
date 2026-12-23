@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * TG-M5.1, C9 (`classification-metrics.md` §8a): the Classification Accuracy page shows, per model,
@@ -31,6 +32,8 @@ use Tests\TestCase;
  */
 class ModelOpenedQuestionsTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
     private function makeChat(): TelegramChat
@@ -148,7 +151,7 @@ class ModelOpenedQuestionsTest extends TestCase
 
     public function test_the_page_shows_each_models_opened_questions_with_their_denominators(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $profile = ModelProfile::forceCreate([
             'name' => 'test-model-questions-'.random_int(1, 1_000_000),
@@ -189,7 +192,7 @@ class ModelOpenedQuestionsTest extends TestCase
 
     public function test_an_attention_era_item_is_counted_in_its_attention_block_never_a_classification_one(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $moderation = ModelProfile::forceCreate([
             'name' => 'test-model-questions-'.random_int(1, 1_000_000),

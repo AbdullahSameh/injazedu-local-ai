@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\BuildsIncidentWordingFixtures;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T053 (US5, P17, D-TG-126): the standing sentence is present on both the list and a view page
@@ -21,6 +22,8 @@ use Tests\TestCase;
  */
 class IncidentWordingTest extends TestCase
 {
+    use SignsIn;
+
     use BuildsIncidentWordingFixtures;
     use DatabaseTransactions;
 
@@ -41,7 +44,7 @@ class IncidentWordingTest extends TestCase
 
     public function test_the_standing_sentence_is_present_on_the_list_and_a_full_view_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $incident = $this->makeIncidentWithEveryEvidenceKind();
 
         Livewire::test(ListIncidents::class)
@@ -53,7 +56,7 @@ class IncidentWordingTest extends TestCase
 
     public function test_no_delet_or_remov_substring_remains_on_the_list_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $this->makeIncidentWithEveryEvidenceKind();
 
         $html = Livewire::test(ListIncidents::class)->html();
@@ -65,7 +68,7 @@ class IncidentWordingTest extends TestCase
 
     public function test_no_delet_or_remov_substring_remains_on_a_view_page_with_every_evidence_kind(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $incident = $this->makeIncidentWithEveryEvidenceKind();
 
         $html = Livewire::test(ViewIncident::class, ['record' => $incident->getKey()])->html();
@@ -77,7 +80,7 @@ class IncidentWordingTest extends TestCase
 
     public function test_no_delet_or_remov_substring_remains_on_a_view_page_with_a_purged_anchor(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $message->forceFill(['original_text' => null, 'text_purged_at' => now()])->save();
@@ -107,7 +110,7 @@ class IncidentWordingTest extends TestCase
      */
     public function test_no_delet_or_remov_substring_remains_on_the_possible_violations_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $profile = $this->makeModerationProfile();
         $message = $this->makeMessage($chat, 1);
@@ -124,7 +127,7 @@ class IncidentWordingTest extends TestCase
 
     public function test_no_delet_or_remov_substring_remains_on_the_classification_accuracy_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $profile = $this->makeModerationProfile();
         $this->makeClassification($chat, $this->makeMessage($chat, 1), $profile, [

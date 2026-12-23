@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Inbox\Pages\Home;
+use App\Filament\Pages\Home;
 use App\Http\Middleware\AssertNoTenantDatabaseContext;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -14,6 +14,7 @@ use Tests\TestCase;
 
 use function Livewire\on;
 
+/** Amended by PF-M3.1 (2026-12-20), FR-908, A3, C5, N6. Tenant context now belongs to admin. */
 class TenantContextMiddlewareTest extends TestCase
 {
     use DatabaseTransactions;
@@ -26,7 +27,7 @@ class TenantContextMiddlewareTest extends TestCase
 
     public function test_home_and_livewire_render_inside_the_context_and_leave_it_empty(): void
     {
-        $user = User::factory()->nonOperator()->create();
+        $user = User::factory()->create();
         $tenant = $this->tenant();
         $this->addMember($tenant, $user);
         $this->actingAs($user);
@@ -47,14 +48,14 @@ class TenantContextMiddlewareTest extends TestCase
 
         $other = $this->tenant('leakage-two');
         $this->addMember($other, $user);
-        $this->get('/inbox/leakage-two')->assertOk();
+        $this->get('/admin/leakage-two')->assertOk();
         $this->assertSame((string) $other->id, end($observed));
         $this->assertContains($this->context(), [null, '']);
     }
 
     public function test_an_aborted_livewire_update_still_resets_the_context(): void
     {
-        $user = User::factory()->nonOperator()->create();
+        $user = User::factory()->create();
         $this->addMember($this->tenant(), $user);
         $this->actingAs($user);
         $snapshot = $this->homeSnapshot();
@@ -70,7 +71,11 @@ class TenantContextMiddlewareTest extends TestCase
 
     public static function panelRequests(): array
     {
-        return [['/inbox'], ['/inbox/login'], ['/inbox/injazedu'], ['/admin'], ['/admin/login'], ['livewire']];
+        // The reserved profile address exercises the entry guard now and the profile route from T957.
+        return [
+            ['/inbox'], ['/inbox/login'], ['/inbox/injazedu'], ['/admin/incidents/42'],
+            ['/admin/injazedu'], ['/admin'], ['/admin/login'], ['/admin/my-sign-in-security'], ['livewire'],
+        ];
     }
 
     #[DataProvider('panelRequests')]

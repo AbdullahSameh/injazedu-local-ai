@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T065 (US6): the Classification Accuracy page renders research probe 10's fourteen-message,
@@ -26,15 +27,10 @@ use Tests\TestCase;
  */
 class ClassificationAccuracyPageTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(): TelegramChat
     {
@@ -265,7 +261,7 @@ class ClassificationAccuracyPageTest extends TestCase
 
     public function test_every_figure_matches_the_hand_computed_values(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $scenario = $this->seedScenario();
         $chat = $scenario['chat'];
         $modelA = $scenario['modelA'];
@@ -324,7 +320,7 @@ class ClassificationAccuracyPageTest extends TestCase
 
     public function test_never_pooled_rows_stay_apart_in_the_rendered_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $scenario = $this->seedScenario();
 
         Livewire::test(ClassificationAccuracy::class)
@@ -338,7 +334,7 @@ class ClassificationAccuracyPageTest extends TestCase
 
     public function test_a_zero_denominator_reads_no_labelled_examples(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         Livewire::test(ClassificationAccuracy::class)
@@ -348,7 +344,7 @@ class ClassificationAccuracyPageTest extends TestCase
 
     public function test_no_percentage_no_average_and_no_combined_score(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $scenario = $this->seedScenario();
 
         $html = Livewire::test(ClassificationAccuracy::class)

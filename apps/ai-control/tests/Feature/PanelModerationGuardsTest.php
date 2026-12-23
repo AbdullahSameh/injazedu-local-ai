@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T056 (US5): standing prohibitions, restated because this milestone triples the panel's
@@ -24,12 +25,10 @@ use Tests\TestCase;
  */
 class PanelModerationGuardsTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -64,7 +63,7 @@ class PanelModerationGuardsTest extends TestCase
 
     public function test_no_bulk_derivation_action_exists_on_the_groups_screens(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $list = Livewire::test(ListTelegramChats::class);
@@ -78,7 +77,7 @@ class PanelModerationGuardsTest extends TestCase
 
     public function test_no_bulk_derivation_action_exists_on_the_moderators_screens(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $moderator = $this->makeModerator();
 
         $list = Livewire::test(ListModerators::class);
@@ -97,7 +96,7 @@ class PanelModerationGuardsTest extends TestCase
 
     public function test_switching_measurement_makes_no_platform_call_and_starts_no_job(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         Http::preventStrayRequests();
         Queue::fake();
 
@@ -114,7 +113,7 @@ class PanelModerationGuardsTest extends TestCase
 
     public function test_mapping_a_moderator_makes_no_platform_call_and_starts_no_job(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         Http::preventStrayRequests();
         Queue::fake();
 
@@ -126,7 +125,7 @@ class PanelModerationGuardsTest extends TestCase
 
     public function test_adding_a_team_member_makes_no_platform_call_and_starts_no_job(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         Http::preventStrayRequests();
         Queue::fake();
 

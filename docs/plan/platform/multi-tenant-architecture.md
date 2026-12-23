@@ -5,7 +5,7 @@ final decisions of 2026-12-10 (master plan §4.2–§4.5) · **Status**:
 planning only, except PF-M6b, which has been live since 2026-12-15, and PF-M3, implemented in development on
 2026-12-17 and awaiting the deploy (their sections below). · **Part of**: the planning package led by
 [`intelligence-platform-master-plan.md`](intelligence-platform-master-plan.md). Labels, IDs, the cross-cutting rules
-R-1…R-11, the compatibility guarantees C-1…C-12 and the issue register ISS-NN are defined there. · **Owns**: PF-M3,
+R-1…R-12, the compatibility guarantees C-1…C-12 and the issue register ISS-NN are defined there. · **Owns**: PF-M3,
 PF-M5, PF-M6a, PF-M6b, PF-M7, PF-M8, PF-M9 and decisions MTD-01…MTD-20.
 
 **What changed on 2026-12-08**
@@ -160,14 +160,14 @@ PF-M5, PF-M6a, PF-M6b, PF-M7, PF-M8, PF-M9 and decisions MTD-01…MTD-20.
 | MTD-01 | Shared schema. Every tenant-owned table carries `tenant_id bigint NOT NULL REFERENCES tenants(id)`. Tenant 1, InjazEdu, is seeded by the PF-M3 revision. | Per-database, per-schema | §3 |
 | MTD-02 | `UNIQUE (tenant_id, id)` on every tenant-owned table. Every FK to a tenant-owned parent is composite: `(tenant_id, parent_id) REFERENCES parent (tenant_id, id)`. | Single-column FKs | The database itself refuses a child pointing at another tenant's parent |
 | MTD-03 | Natural keys and indexes lead with `tenant_id`. The exception is a routing key unique by nature: `channel_accounts (provider, external_id)` is global, because one number or Page belongs to one tenant. | Global natural keys | Per-tenant uniqueness and tenant-first plans |
-| MTD-04 | Platform-global tables: `tenants`, `users`, `model_profiles`, `model_runs` (gains a nullable attribution `tenant_id` in PF-M8), `inbound_events` (captured before routing), and the retention registry `retention_classes` and `purge_events` (PF-M6b, built before `tenants` exists; a nullable attribution `tenant_id` arrives with PF-M6a). Everything else is tenant-owned. | Everything tenant-owned | These tables describe the platform or exist before a tenant is known |
+| MTD-04 | Platform-global tables: `tenants`, `users`, `model_profiles`, `model_runs` (gains a nullable attribution `tenant_id` in PF-M8), `inbound_events` (captured before routing), and the retention registry `retention_classes` and `purge_events` (PF-M6b, built before `tenants` exists; a nullable attribution `tenant_id` arrives with PF-M6a). Everything else is tenant-owned.<br>**Amended by PF-M3.1 (2026-12-20)**. Two more: `features` and `platform_security_settings` (017, `data-model.md` §2 and §9). | Everything tenant-owned | These tables describe the platform or exist before a tenant is known |
 | MTD-05 | **RLS.** `ENABLE ROW LEVEL SECURITY` with one policy per table (§6). An unset context gives no rows and refuses inserts. **No `FORCE`:** tables are owned by `ai_migrator`, whose migrations backfill across tenants. Runtime roles are never owners and never `BYPASSRLS` (tested). **No RLS-bypassing role exists**; platform reports loop over tenants. | App-only filtering; FORCE plus BYPASSRLS on the migrator (changing a role attribute needs a superuser step on the server) | Defence in depth with the fewest moving parts |
-| MTD-06 | Users are global. `tenant_memberships` gives a role per tenant. `is_panel_operator` keeps its meaning: access to `/admin`, the platform operator. | Users per tenant | One person can belong to several tenants; C-6 |
-| MTD-07 | Roles, with the matrix in §7.2. **The pilot has three: `owner`, `admin`, `agent`** (decided 2026-12-08). `supervisor` and `viewer` arrive with CM-M7's teams, which they depend on. Laravel policies and Filament `can*` methods enforce the matrix; SQL functions re-check membership for the writes they perform.<br>**Amended by PF-M3 (2026-12-16)**. §7.2 is each capability's **default**. Owners and admins adjust the admin and agent roles per tenant on `/inbox`'s Role permissions page; only the owner changes the admin role; the owner role always holds every capability; the agent role can never hold a governance capability (`members.manage`, `role_permissions.manage`). `tenant_member_capabilities` is the one definition of "may do" (operator decision 4; `specs/016-pf-m3-tenancy-identity/`). | Five roles from the start; ad-hoc flags; a permissions package | Small, auditable, testable; the two later roles mean little without teams |
+| MTD-06 | Users are global. `tenant_memberships` gives a role per tenant. `is_panel_operator` keeps its meaning: access to `/admin`, the platform operator.<br>**Amended by PF-M3.1 (2026-12-20)**. `is_panel_operator` is no longer read. `/admin` access is an active membership, or the super admin mark (`specs/017-pf-m3-1-one-panel-roles/`, D7). | Users per tenant | One person can belong to several tenants; C-6 |
+| MTD-07 | Roles, with the matrix in §7.2. **The pilot has three: `owner`, `admin`, `agent`** (decided 2026-12-08). `supervisor` and `viewer` arrive with CM-M7's teams, which they depend on. Laravel policies and Filament `can*` methods enforce the matrix; SQL functions re-check membership for the writes they perform.<br>**Amended by PF-M3 (2026-12-16)**. §7.2 is each capability's **default**. Owners and admins adjust the admin and agent roles per tenant on `/inbox`'s Role permissions page; only the owner changes the admin role; the owner role always holds every capability; the agent role can never hold a governance capability (`members.manage`, `role_permissions.manage`). `tenant_member_capabilities` is the one definition of "may do" (operator decision 4; `specs/016-pf-m3-tenancy-identity/`).<br>**Amended by PF-M3.1 (2026-12-20)**. Each organisation creates its own roles, starting from Owner, Admin, Agent and Telegram moderator. Only the owner or a super admin grants a management permission, to any role (017, FR-923…FR-929). | Five roles from the start; ad-hoc flags; a permissions package | Small, auditable, testable; the two later roles mean little without teams |
 | MTD-08 | The tenant is explicit everywhere (§8): actors take `tenant_id` first; Redis `t:{tenant_id}:…`; files `tenants/{tenant_id}/…`; `tenant_id` in logs; prefixed caches; mandatory in retrieval scopes. Machine-wide lanes and breakers stay global. | An ambient "current tenant" global | Explicit is testable, and a missing tenant is a visible failure |
 | MTD-09 | **Credentials vault:** libsodium sealed boxes. The panel encrypts with a public key; only the Python sender containers hold the private key; a `key_id` allows rotation (§9). | Plaintext env per tenant; a symmetric key in the panel; an external KMS or Vault | A panel compromise reveals no secret; no extra service on a full VPS |
-| MTD-10 | Filament tenancy on a new `inbox` panel. `admin` stays platform-level and serves tenant 1's moderation until PF-M7. | Tenancy retrofitted into `admin` | C-10: the existing screens stay as they are |
-| MTD-11 | MFA (TOTP plus recovery codes) is required for owners, admins and `/admin` operators. For agents it is ❓ (G6). ⚠ Verify Filament 5's built-in MFA API at PF-M3.<br>**Amended by PF-M3 (2026-12-16)**. G6 decided: MFA is **optional for agents**. It is required of a person who is an `/admin` operator or an owner or admin in any active membership, at both panels. Filament 5's built-in app MFA with recovery codes is used (research F19). | Optional MFA | The panel is public and was probed (ISS-25) |
+| MTD-10 | Filament tenancy on a new `inbox` panel. `admin` stays platform-level and serves tenant 1's moderation until PF-M7.<br>**Amended by PF-M3.1 (2026-12-20)**. One panel: tenancy moves to `admin` (`/admin/{organisation}`), and `inbox` goes away. Moderation screens stay InjazEdu-only until PF-M7, by a guard in code (017, D1, FR-909). | Tenancy retrofitted into `admin` | C-10: the existing screens stay as they are |
+| MTD-11 | MFA (TOTP plus recovery codes) is required for owners, admins and `/admin` operators. For agents it is ❓ (G6). ⚠ Verify Filament 5's built-in MFA API at PF-M3.<br>**Amended by PF-M3 (2026-12-16)**. G6 decided: MFA is **optional for agents**. It is required of a person who is an `/admin` operator or an owner or admin in any active membership, at both panels. Filament 5's built-in app MFA with recovery codes is used (research F19).<br>**Amended by PF-M3.1 (2026-12-20)**. A minimum per organisation replaces this rule and applies to every role: password only, password and email code, or password and authenticator. InjazEdu starts at password only, and others at email code. A super admin can switch either method off (017, FR-933…FR-941). | Optional MFA | The panel is public and was probed (ISS-25) |
 | MTD-12 | Legacy tables migrate expand-only in PF-M7 (§11). | A big-bang rewrite | C-3, C-7 |
 | MTD-13 | Usage is recorded from facts only: WhatsApp pricing objects, `model_runs`, storage bytes and message counts. No prices or invoices. | Billing now | SaaS-ready, not SaaS-complete |
 | MTD-14 | A tenant needing hard isolation or residency gets a **dedicated deployment** of the same code. | A per-tenant database in one deployment | §3 |
@@ -203,6 +203,8 @@ CREATE INDEX ix_conversations_tenant_status ON conversations (tenant_id, status,
    that creates it (R-7). This amends the "no GRANT in a migration" convention. The only GRANTs a migration may
    contain are the ones rule 5 names: EXECUTE on the definer functions, and `ai_retention`'s column-level UPDATE on
    registered purgeable columns.
+   **Amended by PF-M3.1 (2026-12-20)**. One more: `ai_control` may insert into `tenants`, and update its name, status, language
+   and time zone. A trigger refuses a real organisation until row-level security exists.
 4. Every view over tenant tables is created `WITH (security_invoker = true)` (finding S12).
 5. Shared transitions are SQL functions (R-8), `SECURITY INVOKER` so RLS applies. Each takes `p_tenant_id` and
    asserts it equals the context. *Amended 2026-12-08:* the only `SECURITY DEFINER` functions are routing (§6.3)
@@ -292,6 +294,9 @@ It returns two ids and nothing else.
 - Panels:
   - `/admin` keeps `canAccessPanel` = `is_panel_operator`, unchanged (C-10).
   - `/inbox/{tenant}` requires an active membership in that tenant.
+
+  **Amended by PF-M3.1 (2026-12-20)**. One panel, `/admin/{organisation}`, for members of that organisation and super admins
+  (MTD-06, MTD-10).
 
 ### 7.2 Permission matrix (you confirm it in PF-M3; G6 decided the pilot roles on 2026-12-08)
 
@@ -736,6 +741,10 @@ comes with RLS in PF-M5.
 
 ### PF-M3 — Tenancy and identity foundation
 
+> **Status (2026-12-21): PF-M3 is merged (PR #27) and not deployed.** PF-M3.1 (`specs/017-pf-m3-1-one-panel-roles/`)
+> is implemented on top of it in development, and the two deploy together. Where this section differs, a dated
+> "Amended by PF-M3.1" note says how.
+
 *2026-12-16: specified and planned (`specs/016-pf-m3-tenancy-identity/`). 2026-12-17: implemented in development (revision `0015`), awaiting the operator's approval (PF-M3-O4) and the deploy (PF-M3-O5).*
 
 **Needs:** none. In the default sequence it follows PF-M1a and PF-M6b (master §13.2, step 3). **Unlocks:** DE-M1a,
@@ -997,7 +1006,7 @@ chosen.
 **Open decisions**
 - G2: the legal review of §10.1, and residency. The scope was approved class by class on 2026-12-10, except rows 4,
   7a and 13; rows 2, 10 and 11 depend on this review.
-- G6: MFA for agents (the three pilot roles decided 2026-12-08). **Amended by PF-M3 (2026-12-16)**. Decided 2026-12-16: optional for agents (MTD-11).
+- G6: MFA for agents (the three pilot roles decided 2026-12-08). **Amended by PF-M3 (2026-12-16)**. Decided 2026-12-16: optional for agents (MTD-11). **Amended by PF-M3.1 (2026-12-20)**. Set per organisation, for every role (MTD-11).
 - G7: whether moderation becomes a product, and therefore when PF-M7 happens.
 - G12: the Tech Provider path.
 - G19 and G20: decided 2026-12-10 (option C; E10 approved, after the pilot).

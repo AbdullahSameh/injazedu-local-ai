@@ -14,6 +14,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
+use App\Support\Permission;
 
 /**
  * TG-M2.1 S4's three team writes, offered on both Moderators › Assignments and Groups › Team
@@ -34,6 +35,7 @@ final class TeamMembershipActions
     public static function add(string $name, string $label, Closure $fixed): Action
     {
         return Action::make($name)
+            ->authorize(Permission::GroupTeamsManage)
             ->label($label)
             ->icon(Heroicon::OutlinedUserPlus)
             ->schema(fn (): array => array_values(array_filter([
@@ -82,6 +84,7 @@ final class TeamMembershipActions
     public static function end(): Action
     {
         return Action::make('end_membership')
+            ->authorize(Permission::GroupTeamsManage)
             ->label(__('End'))
             ->icon(Heroicon::OutlinedUserMinus)
             ->color('gray')
@@ -98,6 +101,7 @@ final class TeamMembershipActions
     public static function replace(): Action
     {
         return Action::make('replace_membership')
+            ->authorize(Permission::GroupTeamsManage)
             ->label(__('Replace with…'))
             ->icon(Heroicon::OutlinedArrowsRightLeft)
             ->visible(fn (ModeratorGroupAssignment $record): bool => $record->valid_to === null

@@ -47,13 +47,23 @@ def mirror(migrator: Connection) -> Mirror:
         user = add_user(migrator, f"leak-app-{tenant}")
         membership[tenant] = migrator.scalar(
             text("""
-                INSERT INTO tenant_memberships (tenant_id, user_id, role)
-                VALUES (:t, :u, 'agent') RETURNING id
+                -- Amended by PF-M3.1 (2026-12-20), FR-953 and B1: a membership carries role_id.
+                INSERT INTO tenant_memberships (tenant_id, user_id, role_id)
+                SELECT :t, :u, id FROM tenant_roles WHERE tenant_id = :t AND template = 'agent'
+                RETURNING id
             """),
             {"t": tenant, "u": user},
         )
+        # Amended by PF-M3.1 (2026-12-20), FR-953: create_tenant() no longer writes the legacy
+        # table, so this fixture gives the new tenant its own row.
         role_permission[tenant] = migrator.scalar(
-            text("SELECT min(id) FROM tenant_role_permissions WHERE tenant_id = :t"), {"t": tenant}
+            text("""
+                INSERT INTO tenant_role_permissions (tenant_id, capability_key, role, granted)
+                VALUES (:t, 'members.manage', 'admin', true)
+                ON CONFLICT (tenant_id, capability_key, role) DO UPDATE SET granted = true
+                RETURNING id
+            """),
+            {"t": tenant},
         )
         audit_event[tenant] = migrator.scalar(
             text("""

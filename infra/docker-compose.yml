@@ -226,6 +226,16 @@ services:
       MODERATION_INCIDENT_MAX_AGE_S: ${MODERATION_INCIDENT_MAX_AGE_S:-86400}
       # TG-M5.3 (attention-metrics C10): the settle gap the attention figures' timeliness reads.
       MODERATION_BURST_GAP_S: ${MODERATION_BURST_GAP_S:-90}
+      # PF-M3.1 (D-PF-79): the one mail the panel sends, the sign-in code. Unset, the mailer is `log`
+      # and sending is refused. The production file inherits these.
+      MAIL_MAILER: ${MAIL_MAILER:-log}
+      MAIL_SCHEME: ${MAIL_SCHEME:-}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-}
     ports:
       - "${CONTROL_PORT}:8080"
     mem_limit: 640m
@@ -280,6 +290,15 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
       - "127.0.0.1:${DOZZLE_HOST_PORT:-9999}:8080"
+    mem_limit: 64m
+
+  # PF-M3.1 (D-PF-79): a local mailbox, so a sign-in code can be read in development. Nothing leaves
+  # the machine. Point MAIL_HOST at `mailpit` and MAIL_PORT at 1025 in `.env`. Bound to localhost only.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: ["devtools"]
+    ports:
+      - "127.0.0.1:${MAILPIT_HOST_PORT:-8025}:8025"
     mem_limit: 64m
 
 volumes:

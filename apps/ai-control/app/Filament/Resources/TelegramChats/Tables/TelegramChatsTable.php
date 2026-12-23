@@ -11,6 +11,8 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Validation\ValidationException;
+use App\Support\Permission;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Platform identifier · kind · title (`dir="auto"`, D-TG-56) · bot standing and when observed ·
@@ -87,10 +89,15 @@ class TelegramChatsTable
                         : null),
             ])
             ->recordActions([
-                EditAction::make(),
+                // D-PF-72: the row opens for everyone who may see it, and reads "View" without the right to change it.
+                EditAction::make()
+                    ->label(fn ($record): string => Gate::allows('update', $record) ? __('Edit') : __('View'))
+                    ->authorize(fn ($record): bool => Gate::allows('view', $record)),
                 self::useAsDestination(),
                 self::stopUsingAsDestination(),
             ])
+            // T963: the Team column reads each row's team once for the page, never once per row.
+            ->modifyQueryUsing(fn ($query) => $query->with('currentMemberships.moderator'))
             ->defaultSort('chat_id')
             ->emptyStateHeading(__('No groups captured yet'))
             ->emptyStateDescription(__('Groups appear here once the bot observes an event in them.'));
@@ -99,6 +106,7 @@ class TelegramChatsTable
     private static function useAsDestination(): Action
     {
         return Action::make('use_as_alert_destination')
+            ->authorize(Permission::AlertDestinationManage)
             ->label(__('Use as alert destination'))
             ->icon(Heroicon::OutlinedBellAlert)
             ->visible(fn (TelegramChat $record): bool => $record->canBeAlertDestination())
@@ -124,6 +132,7 @@ class TelegramChatsTable
     private static function stopUsingAsDestination(): Action
     {
         return Action::make('stop_using_as_alert_destination')
+            ->authorize(Permission::AlertDestinationManage)
             ->label(__('Stop using'))
             ->icon(Heroicon::OutlinedBellSlash)
             ->color('gray')
@@ -147,9 +156,7 @@ class TelegramChatsTable
      */
     private static function teamNames($record): string
     {
-        return $record->currentMemberships()
-            ->with('moderator')
-            ->get()
+        return $record->currentMemberships
             ->map(fn ($membership): string => $membership->moderator?->display_name ?? '')
             ->filter()
             ->sort()

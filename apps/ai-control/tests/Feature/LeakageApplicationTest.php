@@ -2,10 +2,19 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Inbox\Pages\Home;
-use App\Filament\Inbox\Pages\RolePermissions;
-use App\Filament\Inbox\Resources\Members\Pages\ListMembers;
+use App\Filament\Pages\Alerts;
+use App\Filament\Pages\ClassificationAccuracy;
+use App\Filament\Pages\Home;
+use App\Filament\Pages\LiveAttentionQueue;
+use App\Filament\Pages\PossibleViolations;
+use App\Filament\Resources\AlertRules\Pages\ListAlertRules;
+use App\Filament\Resources\Incidents\Pages\ListIncidents;
+use App\Filament\Resources\Moderators\Pages\ListModerators;
+use App\Filament\Resources\TelegramChats\Pages\ListTelegramChats;
+use App\Filament\Resources\Members\Pages\ListMembers;
+use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Models\AuditEvent;
+use App\Models\TenantRole;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -22,23 +31,42 @@ use Tests\TestCase;
  * update, a forged record id or the tenant menu. Every request here is a real HTTP request, so the
  * panel's middleware runs. Items 2, 4, 6, 7 and 8 are in apps/ai-api/tests/platform/test_leakage_application.py.
  *
- * G3: each later /inbox screen adds its address to PAGES and its forged-id case here.
+ * G3: each later /admin screen adds its address to PAGES and its forged-id case here.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953: the role permission screen is gone (T912). Its forged-key case returns
+ * with the Roles screen (T944, T945).
+ *
+ * Amended by PF-M3.1 (2026-12-20), A1, A5, N6. Home and Members moved to the admin panel.
+ *
+ * Extended by PF-M3.1 (2026-12-20), T949, FR-954, R10: the Roles screen is in PAGES, and a reset or an archive that names
+ * the other organisation's role mounts nothing and changes nothing. This is the forged-key case of the removed role
+ * permission screen, for roles.
  */
 class LeakageApplicationTest extends TestCase
 {
     use DatabaseTransactions;
     use UsesTenancyFixtures;
 
-    /** Every /inbox screen: the address after the tenant, and its Livewire component. */
+    /** Every /admin screen: the address after the tenant, and its Livewire component. */
     private const PAGES = [
         'home' => ['', Home::class],
         'members' => ['/members', ListMembers::class],
-        'role permissions' => ['/role-permissions', RolePermissions::class],
+        'roles' => ['/roles', ListRoles::class],
+        // PF-M3.1 T934 (X2, FR-909): the eight moderation screens move under the organisation's address, so the second
+        // organisation's address and updates are refused for each of them as well.
+        'live attention queue' => ['/live-attention-queue', LiveAttentionQueue::class],
+        'incidents' => ['/incidents', ListIncidents::class],
+        'possible violations' => ['/possible-violations', PossibleViolations::class],
+        'classification accuracy' => ['/classification-accuracy', ClassificationAccuracy::class],
+        'alerts' => ['/alerts', Alerts::class],
+        'alert rules' => ['/alert-rules', ListAlertRules::class],
+        'groups' => ['/telegram-chats', ListTelegramChats::class],
+        'moderators' => ['/moderators', ListModerators::class],
     ];
 
     private function ownerOfTenantOne(): User
     {
-        $owner = User::factory()->nonOperator()->create();
+        $owner = User::factory()->create();
         $this->addMember($this->tenant(), $owner, 'owner');
         $this->actingAs($owner);
 
@@ -48,12 +76,12 @@ class LeakageApplicationTest extends TestCase
     /** Mount through Filament so Livewire records the real tenant route in the signed memo. */
     private function snapshotOf(string $suffix, string $component): array
     {
-        $html = $this->get("/inbox/injazedu{$suffix}")->assertOk()->getContent();
+        $html = $this->get("/admin/injazedu{$suffix}")->assertOk()->getContent();
         preg_match_all('/wire:snapshot="([^"]+)"/', $html, $matches);
         foreach ($matches[1] as $encoded) {
             $snapshot = json_decode(htmlspecialchars_decode($encoded, ENT_QUOTES), true, flags: JSON_THROW_ON_ERROR);
             if (app('livewire.factory')->resolveComponentClass($snapshot['memo']['name']) === $component) {
-                $this->assertSame("inbox/injazedu{$suffix}", $snapshot['memo']['path']);
+                $this->assertSame("admin/injazedu{$suffix}", $snapshot['memo']['path']);
 
                 return $snapshot;
             }
@@ -75,13 +103,14 @@ class LeakageApplicationTest extends TestCase
         ], ['X-Livewire' => 'true']);
     }
 
-    /** @return array{0: list<object>, 1: list<object>, 2: int} */
+    /** @return array{0: list<object>, 1: list<object>, 2: int, 3: list<object>} */
     private function tenancyRows(): array
     {
         return [
             DB::table('tenant_memberships')->orderBy('id')->get()->all(),
-            DB::table('tenant_role_permissions')->orderBy('id')->get()->all(),
+            DB::table('tenant_role_capabilities')->orderBy('id')->get()->all(),
             AuditEvent::count(),
+            DB::table('tenant_roles')->orderBy('id')->get()->all(),
         ];
     }
 
@@ -91,8 +120,9 @@ class LeakageApplicationTest extends TestCase
         $this->tenant('leakage-two');
 
         foreach (self::PAGES as [$suffix]) {
-            $this->get("/inbox/injazedu{$suffix}")->assertOk();
-            $this->get("/inbox/leakage-two{$suffix}")->assertNotFound();
+            $this->get("/admin/injazedu{$suffix}")->assertOk();
+            $this->get("/admin/leakage-two{$suffix}")->assertNotFound();
+            $this->get("/admin/no-such-tenant{$suffix}")->assertNotFound();
         }
     }
 
@@ -106,10 +136,12 @@ class LeakageApplicationTest extends TestCase
             $this->livewireCall($snapshot, '', [])->assertOk();
 
             // Reach IdentifyTenant even though a real client cannot re-sign a changed memo.
-            $snapshot['memo']['path'] = "inbox/leakage-two{$suffix}";
-            unset($snapshot['checksum']);
-            $snapshot['checksum'] = Checksum::generate($snapshot);
-            $this->assertSame(404, $this->livewireCall($snapshot, '', [])->status(), $name);
+            foreach (['leakage-two', 'no-such-tenant'] as $slug) {
+                $snapshot['memo']['path'] = "admin/{$slug}{$suffix}";
+                unset($snapshot['checksum']);
+                $snapshot['checksum'] = Checksum::generate($snapshot);
+                $this->assertSame(404, $this->livewireCall($snapshot, '', [])->status(), $name);
+            }
         }
     }
 
@@ -143,41 +175,53 @@ class LeakageApplicationTest extends TestCase
         $this->assertEquals($before, $this->tenancyRows());
     }
 
-    public function test_a_role_permission_action_reaches_only_the_own_tenant(): void
+    public function test_a_roles_action_on_the_other_tenants_role_mounts_nothing(): void
     {
         $this->ownerOfTenantOne();
-        $other = $this->tenant('leakage-two');
-        $probe = $this->probeKey();
-        $foreign = $other->rolePermissions()->where('role', 'agent')->where('capability_key', $probe)->sole();
+        $local = TenantRole::forceCreate(['tenant_id' => $this->tenant()->id, 'name' => 'Local custom']);
+        $other = TenantRole::forceCreate(['tenant_id' => $this->tenant('leakage-two')->id, 'name' => 'Leak Probe']);
+        $theirs = $this->startingRole($this->tenant('leakage-two'), 'agent');
         $before = $this->tenancyRows();
-        $snapshot = $this->snapshotOf('/role-permissions', RolePermissions::class);
+        $snapshot = $this->snapshotOf('/roles', ListRoles::class);
 
-        // The action takes a catalogue key, so the other tenant's row id is refused.
-        $this->livewireCall($snapshot, 'setPermission', ['agent', (string) $foreign->id, true])->assertForbidden();
+        // The same update mounts each action on the tenant's own role, so the call is well formed.
+        $own = [
+            'reset_role' => $this->startingRole($this->tenant(), 'agent'),
+            'archive_role' => $local,
+        ];
+        foreach ($own as $action => $role) {
+            $mounted = $this->livewireCall($snapshot, 'mountAction', [$action, [], ['table' => true, 'recordKey' => $role->id]]);
+            $this->assertSame([$action], $this->mountedActions($mounted));
+        }
+        foreach (['reset_role', 'archive_role'] as $action) {
+            foreach ([$other, $theirs] as $role) {
+                $forged = $this->livewireCall($snapshot, 'mountAction', [$action, [], ['table' => true, 'recordKey' => $role->id]]);
+                $this->assertSame([], $this->mountedActions($forged));
+                $forged->assertDontSee('Leak Probe');
+            }
+        }
+
         $this->assertEquals($before, $this->tenancyRows());
-
-        $this->livewireCall($snapshot, 'setPermission', ['agent', $probe, ! $foreign->granted])->assertOk();
-        $this->assertNotSame($foreign->granted, $this->tenant()->rolePermissions()
-            ->where('role', 'agent')->where('capability_key', $probe)->sole()->granted);
-        $this->assertEquals($foreign->fresh()->toArray(), $foreign->toArray());
     }
 
     public function test_the_tenant_menu_lists_only_the_members_active_tenants(): void
     {
-        $user = User::factory()->nonOperator()->create();
+        $user = User::factory()->create();
         $this->addMember($this->tenant(), $user);
         $this->addMember($this->tenant('leakage-suspended'), $user);
-        $panel = Filament::getPanel('inbox');
+        $panel = Filament::getPanel('admin');
         $two = $this->tenant('leakage-two');
 
         $this->assertSame(['injazedu'], $user->getTenants($panel)->pluck('slug')->all());
-        $this->actingAs($user)->get('/inbox/injazedu')->assertOk()
+        $this->actingAs($user)->get('/admin/injazedu')->assertOk()
             ->assertDontSee($two->name)
             ->assertDontSee($this->tenant('leakage-suspended')->name);
 
         // The menu does list a tenant once the user is its member, so the absence above means something.
         $this->addMember($two, $user);
+        // Amended by PF-M3.1 (2026-12-21), T963: the organisation list is read once per request, so the next request starts here.
+        $this->app->instance('request', \Illuminate\Http\Request::create('/'));
         $this->assertSame(['injazedu', 'leakage-two'], $user->getTenants($panel)->pluck('slug')->all());
-        $this->get('/inbox/injazedu')->assertOk()->assertSee($two->name);
+        $this->get('/admin/injazedu')->assertOk()->assertSee($two->name);
     }
 }

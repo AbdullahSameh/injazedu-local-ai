@@ -8,20 +8,22 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * The activation invariant (data-model.md §1, FR-011, FR-017, FR-043): the database's partial
  * unique index makes "two active profiles for one role" impossible, and the panel must honour
  * it — not merely rely on the index rejecting a bad write with an ugly database error.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953 and X2: this is a Platform screen, so the test signs in as the
+ * super admin. The Admin role no longer opens it. No assertion changes.
  */
 class ModelProfileResourceTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     private function makeProfile(array $overrides = []): ModelProfile
     {
@@ -40,7 +42,7 @@ class ModelProfileResourceTest extends TestCase
 
     public function test_activating_a_profile_deactivates_the_incumbent_in_one_transaction(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         $incumbent = $this->makeProfile(['role' => 'llm', 'is_active' => true]);
         $challenger = $this->makeProfile(['role' => 'llm', 'is_active' => false]);
@@ -56,7 +58,7 @@ class ModelProfileResourceTest extends TestCase
 
     public function test_deactivating_the_only_active_profile_for_a_role_is_refused(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         $onlyActive = $this->makeProfile([
             'role' => 'embedding',
@@ -74,7 +76,7 @@ class ModelProfileResourceTest extends TestCase
 
     public function test_editing_dim_on_an_existing_row_is_refused(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         $profile = $this->makeProfile([
             'role' => 'embedding',

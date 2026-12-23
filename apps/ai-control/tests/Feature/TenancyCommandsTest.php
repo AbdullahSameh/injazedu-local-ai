@@ -10,6 +10,14 @@ use Illuminate\Support\Facades\Artisan;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
 
+/**
+ * Amended by PF-M3.1 (2026-12-20), FR-953 and data-model §15: audit metadata names roles by id.
+ *
+ * Amended by PF-M3.1 (2026-12-20), N6. The factory now defaults to an ordinary account.
+ *
+ * Amended by PF-M3.1 (2026-12-20), T949, contract K: the command's role is any starting role but the owner, so the
+ * refusal of 'owner' names the three allowed roles instead of two. It is still refused, with nothing written.
+ */
 class TenancyCommandsTest extends TestCase
 {
     use DatabaseTransactions;
@@ -51,7 +59,7 @@ class TenancyCommandsTest extends TestCase
     public function test_name_owner_and_transfer_only_when_explicit(): void
     {
         $first = User::factory()->create();
-        $second = User::factory()->nonOperator()->create();
+        $second = User::factory()->create();
         $admin = $this->addMember($this->tenant(), $first, 'admin');
         $agent = $this->addMember($this->tenant(), $second);
 
@@ -75,11 +83,11 @@ class TenancyCommandsTest extends TestCase
     public function test_commands_can_add_existing_accounts_without_a_prior_membership(): void
     {
         $owner = User::factory()->create();
-        $admin = User::factory()->nonOperator()->create();
+        $admin = User::factory()->create();
         $this->assertSame('owner', $this->runCommand('app:tenant-owner', ['email' => $owner->email],
             'ownership.named', ['user_id' => $owner->id])->role);
         $row = $this->runCommand('app:tenant-member', ['email' => $admin->email, 'role' => 'admin'],
-            'membership.created', ['user_id' => $admin->id, 'role' => 'admin']);
+            'membership.created', ['user_id' => $admin->id, 'role_id' => $this->startingRole($this->tenant(), 'admin')->id]);
         $this->assertSame($admin->id, $row->user_id);
         $this->assertSame('admin', $row->role);
         $this->assertFalse($admin->fresh()->is_panel_operator);
@@ -94,6 +102,6 @@ class TenancyCommandsTest extends TestCase
         }
         $this->assertRefused('app:tenant-member', [
             'tenant' => 'injazedu', 'email' => $user->email, 'role' => 'owner',
-        ], 'admin or agent');
+        ], 'admin, agent or telegram_moderator');
     }
 }

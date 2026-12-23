@@ -2,23 +2,21 @@
 
 namespace App\Policies;
 
-use App\Models\Tenant;
 use App\Models\TenantMembership;
+use App\Models\TenantRoleCapability;
 use App\Models\User;
 use Filament\Facades\Filament;
 
-class TenantMembershipPolicy
+class TenantMembershipPolicy extends ScreenPolicy
 {
-    public function viewAny(User $user): bool
+    protected function see(): string
     {
-        $tenant = Filament::getTenant();
-
-        return $tenant instanceof Tenant && in_array('members.manage', $user->capabilitiesIn($tenant), true);
+        return 'members.manage';
     }
 
-    public function create(User $user): bool
+    protected function change(): ?string
     {
-        return $this->viewAny($user);
+        return 'members.manage';
     }
 
     public function changeRole(User $user, TenantMembership $member): bool
@@ -31,12 +29,18 @@ class TenantMembershipPolicy
         return $this->canManageMember($user, $member);
     }
 
+    /** The owner, or a super admin, may make another member the owner (FR-930, B4). */
     public function makeOwner(User $user, TenantMembership $member): bool
     {
-        return $this->canManageMember($user, $member)
-            && $member->user_id !== $user->id
-            && $user->memberships()->where('tenant_id', $member->tenant_id)
-                ->where('status', 'active')->where('role', 'owner')->exists();
+        if (! $this->canManageMember($user, $member)) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || ($member->user_id !== $user->id
+                && $user->memberships()->where('tenant_id', $member->tenant_id)
+                    ->where('status', 'active')
+                    ->whereHas('tenantRole', fn ($role) => $role->where('template', 'owner'))->exists());
     }
 
     private function canManageMember(User $user, TenantMembership $member): bool
@@ -44,6 +48,16 @@ class TenantMembershipPolicy
         return $this->viewAny($user)
             && $member->tenant_id === Filament::getTenant()->getKey()
             && $member->status === 'active'
-            && $member->role !== 'owner';
+            && $member->tenantRole?->template !== 'owner'
+            && $this->holdsEverythingIn($user, $member);
+    }
+
+    /** B3: changing or ending a membership needs every permission of that member's role. The service asks again. */
+    private function holdsEverythingIn(User $user, TenantMembership $member): bool
+    {
+        $needed = TenantRoleCapability::where('tenant_id', $member->tenant_id)->where('role_id', $member->role_id)
+            ->pluck('capability_key')->all();
+
+        return ! array_diff($needed, $user->capabilitiesIn(Filament::getTenant()));
     }
 }

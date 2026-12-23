@@ -12,14 +12,19 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * Every panel screen in Arabic (`tg-panel-bilingual-plan.md` §3-§5): rendered right to left under
  * the `panel_locale` cookie with its own Arabic title, the same screen still English without it,
  * and the wording promises the English carries — "self-reported", never a probability.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953, A4. Follow the redirect from the old address.
  */
 class PanelArabicScreensTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
     /** @return array<string, array{0: string, 1: string, 2: string}> path, Arabic title, English title */
@@ -37,18 +42,15 @@ class PanelArabicScreensTest extends TestCase
         ];
     }
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     #[DataProvider('screens')]
     public function test_each_screen_renders_in_arabic_right_to_left(string $path, string $arabic, string $english): void
     {
-        $this->actingAsPanelOperator();
+        // Amended by PF-M3.1 (2026-12-20), FR-953: two of the screens are Platform screens (X2).
+        $this->signInAsSuperAdmin();
 
         $this->withCookie('panel_locale', 'ar')
-            ->get($path)
+            ->followingRedirects()->get($path)
             ->assertOk()
             ->assertSee('dir="rtl"', false)
             ->assertSee($arabic)
@@ -59,9 +61,9 @@ class PanelArabicScreensTest extends TestCase
     #[DataProvider('screens')]
     public function test_each_screen_stays_english_without_a_choice(string $path, string $arabic, string $english): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
-        $this->get($path)
+        $this->followingRedirects()->get($path)
             ->assertOk()
             ->assertSee('dir="ltr"', false)
             ->assertSee($english)
@@ -113,7 +115,7 @@ class PanelArabicScreensTest extends TestCase
 
     public function test_validation_messages_are_arabic(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         app()->setLocale('ar');
 
         $component = Livewire::test(CreateModerator::class)

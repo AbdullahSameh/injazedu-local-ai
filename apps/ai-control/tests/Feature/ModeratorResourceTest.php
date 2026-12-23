@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T054 (US5): a moderator can be added with an observed sender identity **or** a not-yet-observed
@@ -23,12 +24,10 @@ use Tests\TestCase;
  */
 class ModeratorResourceTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -53,7 +52,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_a_moderator_can_be_added_with_a_not_yet_observed_numeric_identifier(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $tgUserId = random_int(10_000_000, 2_000_000_000);
 
         Livewire::test(CreateModerator::class)
@@ -76,7 +75,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_a_moderator_can_be_added_with_an_already_observed_identity(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $identity = $this->makeObservedIdentity();
 
         Livewire::test(CreateModerator::class)
@@ -98,7 +97,7 @@ class ModeratorResourceTest extends TestCase
      */
     public function test_the_identity_choice_switches_which_field_is_shown(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         $test = Livewire::test(CreateModerator::class);
         $this->assertTrue(
@@ -115,7 +114,7 @@ class ModeratorResourceTest extends TestCase
     /** Revision 0009: the panel account link is optional on create. */
     public function test_a_moderator_can_be_added_with_or_without_a_panel_account(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $account = User::factory()->create();
         $linked = $this->makeObservedIdentity();
         $unlinked = $this->makeObservedIdentity();
@@ -146,7 +145,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_a_panel_account_can_be_linked_and_unlinked_on_edit(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $account = User::factory()->create();
         $moderator = Moderator::create([
             'telegram_user_id' => $this->makeObservedIdentity()->id,
@@ -168,7 +167,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_one_panel_account_links_to_at_most_one_moderator(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $account = User::factory()->create();
         Moderator::create([
             'telegram_user_id' => $this->makeObservedIdentity()->id,
@@ -190,7 +189,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_deactivation_changes_only_availability(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $identity = $this->makeObservedIdentity();
         $moderator = Moderator::create([
             'telegram_user_id' => $identity->id,
@@ -211,7 +210,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_add_to_group_delegates_to_the_model_method(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $identity = $this->makeObservedIdentity();
         $moderator = Moderator::create([
             'telegram_user_id' => $identity->id,
@@ -240,7 +239,7 @@ class ModeratorResourceTest extends TestCase
 
     public function test_the_assignments_view_lists_the_newest_ten_first_with_nothing_deletable(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $identity = $this->makeObservedIdentity();
         $moderator = Moderator::create([
             'telegram_user_id' => $identity->id,

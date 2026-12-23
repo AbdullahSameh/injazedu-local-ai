@@ -7,6 +7,7 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Illuminate\Support\Facades\Auth;
+use App\Support\Permission;
 
 /**
  * `contracts/incident-lifecycle.md` §5 H1: allowed from `open` or `acknowledged`, a required
@@ -18,6 +19,7 @@ class CloseFalsePositiveAction
     public static function make(): Action
     {
         return Action::make('close_false_positive')
+            ->authorize(Permission::IncidentsCloseFalsePositive)
             ->label(__('Not a violation'))
             ->color('gray')
             ->schema([

@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T071 (US6): the Live Attention Queue's figures table (`contracts/attention-metrics.md` §2-§4,
@@ -23,12 +24,10 @@ use Tests\TestCase;
  */
 class AttentionMetricsTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -126,7 +125,7 @@ class AttentionMetricsTest extends TestCase
 
     public function test_the_figures_table_shows_the_answered_count_beside_every_percentile(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
         $moderator = $this->makeModerator();
@@ -146,7 +145,7 @@ class AttentionMetricsTest extends TestCase
 
     public function test_p90_renders_the_suppression_reason_below_the_sample_floor(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         config(['moderation.percentile_min_samples' => 10]);
         $chat = $this->makeChat();
         $student = $this->makeStudent();
@@ -166,7 +165,7 @@ class AttentionMetricsTest extends TestCase
 
     public function test_a_null_figure_renders_no_data_not_zero_seconds(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
 
@@ -190,7 +189,7 @@ class AttentionMetricsTest extends TestCase
 
     public function test_the_page_contains_no_average_and_no_composite_score(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
         $moderator = $this->makeModerator();
@@ -214,7 +213,7 @@ class AttentionMetricsTest extends TestCase
 
     public function test_the_figures_table_reflects_the_period_filter(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
         $moderator = $this->makeModerator();

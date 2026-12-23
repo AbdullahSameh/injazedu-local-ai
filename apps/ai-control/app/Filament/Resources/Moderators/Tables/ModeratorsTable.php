@@ -6,6 +6,7 @@ use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Display name (`dir="auto"`, D-TG-56) · platform id and handle · active · organisation
@@ -40,7 +41,10 @@ class ModeratorsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
-                EditAction::make(),
+                // D-PF-72: the row opens for everyone who may see it, and reads "View" without the right to change it.
+                EditAction::make()
+                    ->label(fn ($record): string => Gate::allows('update', $record) ? __('Edit') : __('View'))
+                    ->authorize(fn ($record): bool => Gate::allows('view', $record)),
             ])
             ->defaultSort('display_name')
             ->emptyStateHeading(__('No moderators yet'))

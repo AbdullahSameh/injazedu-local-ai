@@ -21,13 +21,17 @@ use UnitEnum;
  */
 class IncidentResource extends Resource
 {
+    protected static ?int $navigationSort = 20;
+
+    protected static bool $isScopedToTenant = false;
+
     protected static ?string $model = ModerationIncident::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldExclamation;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
     }
 
     public static function getNavigationLabel(): string

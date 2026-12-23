@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T030 (US2): the measured toggle writes one boolean and starts no job (FR-018,
@@ -28,12 +29,10 @@ use Tests\TestCase;
  */
 class TelegramChatResourceTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     /**
      * `chat_id`/`chat_type`/`title` are deliberately not in the model's `$fillable` — groups
@@ -52,7 +51,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_toggling_measured_writes_only_that_boolean_and_starts_no_job(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         Queue::fake();
 
         $chat = $this->makeChat(['is_monitored' => false]);
@@ -83,7 +82,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_switching_measurement_off_leaves_the_row_otherwise_untouched(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         $chat = $this->makeChat(['is_monitored' => true, 'injaz_course_id' => 42]);
 
@@ -104,7 +103,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_resource_has_no_delete_action(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         $chat = $this->makeChat();
 
@@ -117,7 +116,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_the_course_reference_stores_a_plain_value_with_no_validation(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         $chat = $this->makeChat(['injaz_course_id' => null]);
 
@@ -131,7 +130,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_a_measured_group_with_nobody_on_its_team_is_flagged(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['is_monitored' => true]);
 
         Livewire::test(ListTelegramChats::class)
@@ -140,7 +139,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_a_measured_group_shows_its_whole_current_team_by_name(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['is_monitored' => true]);
         $identity = TelegramUser::forceCreate([
             'tg_user_id' => random_int(10_000_000, 2_000_000_000),
@@ -167,7 +166,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_the_team_history_lists_the_newest_ten_first(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['is_monitored' => true]);
         $moderator = Moderator::create([
             'telegram_user_id' => TelegramUser::forceCreate([
@@ -195,7 +194,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_a_measured_group_where_the_bot_is_not_an_administrator_is_flagged(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['is_monitored' => true, 'bot_status' => 'member']);
 
         Livewire::test(ListTelegramChats::class)
@@ -204,7 +203,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_a_measured_group_where_the_bot_is_an_administrator_is_not_flagged(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['is_monitored' => true, 'bot_status' => 'administrator']);
 
         Livewire::test(ListTelegramChats::class)
@@ -213,7 +212,7 @@ class TelegramChatResourceTest extends TestCase
 
     public function test_an_unmeasured_group_is_never_flagged_for_coverage(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['is_monitored' => false, 'bot_status' => 'member']);
 
         Livewire::test(ListTelegramChats::class)

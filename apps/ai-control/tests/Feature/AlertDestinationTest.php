@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\SeedsAlerts;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T543 (TG-M6, US4; `alerting.md` D1-D2, S2, FR-571): the alert destination on Telegram Groups.
@@ -23,13 +24,15 @@ use Tests\TestCase;
  */
 class AlertDestinationTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
     use SeedsAlerts;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         DB::table('telegram_chats')->where('is_alert_destination', true)->update(['is_alert_destination' => false]);
     }
 

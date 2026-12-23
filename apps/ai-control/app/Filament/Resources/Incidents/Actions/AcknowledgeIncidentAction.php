@@ -6,6 +6,7 @@ use App\Models\ModerationIncident;
 use App\Models\User;
 use Filament\Actions\Action;
 use Illuminate\Support\Facades\Auth;
+use App\Support\Permission;
 
 /**
  * `contracts/incident-lifecycle.md` §5 H1: allowed only from `open`. The guarded insert lives on
@@ -17,6 +18,7 @@ class AcknowledgeIncidentAction
     public static function make(): Action
     {
         return Action::make('acknowledge_incident')
+            ->authorize(Permission::IncidentsAcknowledge)
             ->label(__('Acknowledge'))
             ->requiresConfirmation()
             ->visible(

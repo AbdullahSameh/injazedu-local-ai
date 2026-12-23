@@ -4,7 +4,7 @@
 final decisions of 2026-12-10 (master plan §4.2–§4.5) · **Status**:
 planning only. Nothing is implemented. · **Part of**: the planning package led by
 [`../platform/intelligence-platform-master-plan.md`](../platform/intelligence-platform-master-plan.md). Labels, IDs,
-the rules R-1…R-11, the compatibility guarantees C-1…C-12 and the issue register ISS-NN are defined there. Tenancy
+the rules R-1…R-12, the compatibility guarantees C-1…C-12 and the issue register ISS-NN are defined there. Tenancy
 conventions come from [`../platform/multi-tenant-architecture.md`](../platform/multi-tenant-architecture.md). ·
 **Owns**: CM-M0…CM-M8 and decisions OCD-01…OCD-22.
 
@@ -211,7 +211,7 @@ without changing that behaviour would put the new number at the same risk (ISS-4
 | OCD-09 | **A pure policy engine** (§7) with a facts loader. Every verdict is recorded in `policy_decisions`, with rule codes. | Checks scattered across features | Meta's rules are mechanical; one place to audit and test |
 | OCD-10 | Templates are authored in WhatsApp Manager and **synced in read-only**. | Authoring templates in our panel | Meta's review happens there anyway; less surface |
 | OCD-11 | Media is downloaded by a worker **at once**, into the media store (PF-M4a): type and size allowlist, SHA-256. The panel serves it only after an authorisation check, as an attachment. Antivirus scanning is deferred (memory) ❓. | Hot-linking Meta URLs; storing media in Postgres | URLs expire in 5 minutes; backup size |
-| OCD-12 | The inbox is a second Filament panel at `/inbox`, refreshed by Livewire polling: 3 s on an open conversation, 10 s on lists, with a measured budget and its own nginx zone. Reverb only when measured necessary. | WebSockets from day one | 4 FrankenPHP threads; a small team; measure first (ISS-19, ISS-20) |
+| OCD-12 | The inbox is a second Filament panel at `/inbox`, refreshed by Livewire polling: 3 s on an open conversation, 10 s on lists, with a measured budget and its own nginx zone. Reverb only when measured necessary.<br>**Amended by PF-M3.1 (2026-12-20)**. The inbox is a group of screens inside `/admin/{organisation}`, not a second panel. `/inbox` in this plan means those screens. | WebSockets from day one | 4 FrankenPHP threads; a small team; measure first (ISS-19, ISS-20) |
 | OCD-13 | Each outbound message records its author (user, AI, workflow, broadcast). The `HUMAN_AGENT` tag is used only for human-written replies, once approved. | Tagging every out-of-window reply | Meta policy |
 | OCD-14 | Messenger and Instagram: our app is the Conversation Routing default; echoes are captured. Instagram goes through the Messenger Platform when the account is linked to a Page, otherwise through Instagram Login with token refresh (❓ G3). | Leaving Meta's inbox as the default | One timeline; no conflicting automations |
 | OCD-15 | Telegram direct support uses a **separate support bot** with the `/start` gate. A Business connection is ❓ (G4). | Reusing the moderation bot | PD-05; TG-M6's N rules; blast radius |

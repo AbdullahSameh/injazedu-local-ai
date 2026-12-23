@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
@@ -26,9 +27,14 @@ class Capability extends Model
         ];
     }
 
-    public function rolePermissions(): HasMany
+    public function roleCapabilities(): HasMany
     {
-        return $this->hasMany(TenantRolePermission::class, 'capability_key');
+        return $this->hasMany(TenantRoleCapability::class, 'capability_key');
+    }
+
+    public function feature(): BelongsTo
+    {
+        return $this->belongsTo(Feature::class, 'feature_key');
     }
 
     protected static function booted(): void

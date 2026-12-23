@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Moderators\Pages;
 
 use App\Filament\Resources\Moderators\ModeratorResource;
+use App\Filament\Support\OpensForViewers;
 use Filament\Resources\Pages\EditRecord;
 
 /**
@@ -12,6 +13,8 @@ use Filament\Resources\Pages\EditRecord;
  */
 class EditModerator extends EditRecord
 {
+    use OpensForViewers;
+
     protected static string $resource = ModeratorResource::class;
 
     protected function getHeaderActions(): array

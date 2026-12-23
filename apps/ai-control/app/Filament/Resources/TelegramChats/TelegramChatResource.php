@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use UnitEnum;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * List and edit only (`control-panel-moderation.md` §2). Groups are discovered by TG-M1's
@@ -23,13 +24,29 @@ use UnitEnum;
  */
 class TelegramChatResource extends Resource
 {
+    protected static ?int $navigationSort = 50;
+
+    protected static bool $isScopedToTenant = false;
+
     protected static ?string $model = TelegramChat::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('Groups');
+    }
+
+    // PF-M3.1 T933 (D-PF-72, X7): the edit page opens for everyone who may see the record. Saving is
+    // refused without the manage permission, by the page and by the policy.
+    public static function canEdit(Model $record): bool
+    {
+        return static::canView($record);
     }
 
     public static function getModelLabel(): string

@@ -1,4 +1,8 @@
-"""Membership history and audit invariants of 0015."""
+"""Membership history and audit invariants of 0015.
+
+Amended by PF-M3.1 (2026-12-20), FR-953 and B1: a membership carries role_id, and the stored role
+column follows it. The assertions are unchanged.
+"""
 
 import pytest
 from sqlalchemy import Connection, inspect, text
@@ -15,7 +19,8 @@ def test_unique_active_membership(migrator: Connection, role: str, constraint: s
     first = add_user(migrator, "first")
     second = add_user(migrator, "second") if role == "owner" else first
     insert = text("""
-        INSERT INTO tenant_memberships (tenant_id, user_id, role) VALUES (1, :user, :role)
+        INSERT INTO tenant_memberships (tenant_id, user_id, role_id)
+        SELECT 1, :user, id FROM tenant_roles WHERE tenant_id = 1 AND template = :role
     """)
     migrator.execute(insert, {"user": first, "role": "owner"})
     with pytest.raises(IntegrityError, match=constraint):
@@ -28,8 +33,9 @@ def test_end_time_required_iff_ended(migrator: Connection, status: str, ended_at
     with pytest.raises(IntegrityError, match="ck_membership_end"):
         migrator.execute(
             text(f"""
-            INSERT INTO tenant_memberships (tenant_id, user_id, role, status, ended_at)
-            VALUES (1, :user, 'agent', :status, {ended_at})
+            INSERT INTO tenant_memberships (tenant_id, user_id, role_id, status, ended_at)
+            SELECT 1, :user, id, :status, {ended_at}
+            FROM tenant_roles WHERE tenant_id = 1 AND template = 'agent'
         """),
             {"user": user, "status": status},
         )

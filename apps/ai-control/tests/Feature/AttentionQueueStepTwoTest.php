@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * Step 2 of `docs/plan/telegram/tg-day-one-investigation-and-link-rule-plan.md` (operator
@@ -28,15 +29,10 @@ use Tests\TestCase;
  */
 class AttentionQueueStepTwoTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(): TelegramChat
     {
@@ -101,7 +97,7 @@ class AttentionQueueStepTwoTest extends TestCase
 
     public function test_answered_by_a_member_records_its_reason_account_and_moment(): void
     {
-        $user = $this->actingAsPanelOperator();
+        $user = $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makePerson(), 1));
 
@@ -118,7 +114,7 @@ class AttentionQueueStepTwoTest extends TestCase
 
     public function test_every_dismissal_confirmation_states_the_four_meanings(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makePerson(), 1));
 
@@ -138,7 +134,7 @@ class AttentionQueueStepTwoTest extends TestCase
 
     public function test_the_row_actions_are_one_dropdown_and_there_is_no_bulk_action(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         $table = Livewire::test(LiveAttentionQueue::class)->instance()->getTable();
         $recordActions = array_values($table->getRecordActions());
@@ -154,7 +150,7 @@ class AttentionQueueStepTwoTest extends TestCase
 
     public function test_the_replies_column_counts_other_members_and_says_when_the_asker_replied_back(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $asker = $this->makePerson();
         $member = $this->makePerson();
@@ -179,7 +175,7 @@ class AttentionQueueStepTwoTest extends TestCase
 
     public function test_classification_accuracy_counts_answered_by_a_member_in_its_own_part(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $item = $this->makeItem($chat, $this->makeMessage($chat, $this->makePerson(), 1));
         $item->closeIfOpen('dismissed', [

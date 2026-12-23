@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Support\PanelLocale;
-use Filament\Facades\Filament;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -19,6 +18,6 @@ class SwitchPanelLocale extends Controller
     {
         cookie()->queue(cookie()->forever(PanelLocale::COOKIE, $locale));
 
-        return redirect()->to($request->session()->previousUrl() ?? Filament::getUrl());
+        return redirect()->to($request->session()->previousUrl() ?? route('filament.admin.tenant'));
     }
 }
