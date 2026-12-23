@@ -3,11 +3,10 @@ Active feature: **PF-M3.1 — One panel, custom roles and security settings** (`
 branch `pf-m3.1/one-panel-roles` (created 2026-12-20 at the operator's request). Step 3a of the platform order, before
 DE-M1a and CM-M1.
 
-> **Status (2026-12-21): implemented in development; not committed, not deployed.** T901–T966 are done and `make check` is
-> green (2,243 Python tests, 703 PHP tests). The smoke and its evidence table are in `research.md` §4.
-> T967–T970 are the operator's: the team notice, the commit and PR (ask first), the joint deploy, and `app:super-admin` and
-> `app:tenant-owner` right after it.
-> - **Deploy PF-M3 and PF-M3.1 together.** Never deploy PF-M3 alone.
+> **Status (2026-12-23): live in production; only T970 is open.** Merged as `93f0f5f` (PR #28) and deployed together with
+> PF-M3 (`0014 → 0016`). T901–T969 are done; evidence in `research.md` §4.
+> - **T970 (operator):** switch on email codes in production, then consider raising the super admin minimum (ISS-25).
+> - **Rollback:** never just redeploy the old revision; downgrade to `0014` with the current image first (`quickstart.md` §5).
 > - The "Amended by PF-M3.1" notes in the platform plans and in 016's `contracts/tenancy.md` describe what the PF-M3 notes
 >   below became. The dev `ai-control` container was rebuilt on 2026-12-21; development is at `0016` with a super admin and
 >   mail through Mailpit.
@@ -40,8 +39,7 @@ admin controls organisations, roles, features and sign-in security from the scre
 Previous active feature: **PF-M3 — Tenancy and identity foundation** (`specs/016-pf-m3-tenancy-identity/`), branch
 `pf-m3/tenancy-identity` (created 2026-12-16 at the operator's request). Step 3 of the platform order.
 
-> **Status (2026-12-21): merged (PR #27), not deployed; PF-M3.1 replaces parts of it.** T801–T858 are done. **Do not deploy
-> PF-M3 alone:** the operator deploys it with PF-M3.1, whose steps O3 and O5 replace T859 and T861.
+> **Status (2026-12-23): live in production with PF-M3.1, which replaces parts of it.** T801–T861 are done.
 > - `tests/platform/test_figure_snapshot_0015.py` (C-2) and `AdminPanelUnchangedTest` (C-10) guard "moderation and
 >   `/admin` unchanged". A new `/admin` screen or route updates that test's lists.
 > - Guards:

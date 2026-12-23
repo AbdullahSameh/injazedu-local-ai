@@ -459,10 +459,10 @@ A2, A7, A8; G1–G3).
 - [x] T858 *(operator)* Approve the context rules (MTD-19, contract C) and the decision that `0015` adds no definer
   function (MTD-17) (PF-M3-O4). *Approved by the operator, 2026-12-20. PF-M3.1's change to contract C5
   (`docs/plan/platform/side/pf-m3-1-one-panel-roles-security.md` §10) was approved the same day.*
-- [ ] T859 *(operator)* Tell the moderation team that `/admin` will ask them to set up MFA at their next visit
+- [X] T859 *(operator; replaced by PF-M3.1's O3, done 2026-12-23)* Tell the moderation team that `/admin` will ask them to set up MFA at their next visit
   (quickstart §2).
-- [ ] T860 *(operator)* Commit, open the PR, merge, and deploy with `scripts/prod/deploy.sh` (PF-M3-O5).
-- [ ] T861 *(operator)* After the deploy:
+- [X] T860 *(operator; merged as PR #27, deployed with PF-M3.1 2026-12-23)* Commit, open the PR, merge, and deploy with `scripts/prod/deploy.sh` (PF-M3-O5).
+- [X] T861 *(operator; replaced by PF-M3.1's O5, done 2026-12-23)* After the deploy:
   - enrol MFA (PF-M3-O3);
   - run `app:tenant-owner injazedu <your email>` (decision 3);
   - run quickstart §3's SC-812 checks, and record the results in `research.md` §4.
