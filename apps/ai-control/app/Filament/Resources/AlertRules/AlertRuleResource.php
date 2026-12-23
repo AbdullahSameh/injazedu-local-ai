@@ -22,13 +22,17 @@ use UnitEnum;
  */
 class AlertRuleResource extends Resource
 {
+    protected static ?int $navigationSort = 80;
+
+    protected static bool $isScopedToTenant = false;
+
     protected static ?string $model = AlertRule::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBellAlert;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
     }
 
     public static function getNavigationLabel(): string

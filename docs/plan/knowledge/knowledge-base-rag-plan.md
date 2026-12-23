@@ -4,7 +4,7 @@
 final decisions of 2026-12-10 (master plan §4.2–§4.5) · **Status**:
 planning only. Nothing is implemented. · **Part of**: the planning package led by
 [`../platform/intelligence-platform-master-plan.md`](../platform/intelligence-platform-master-plan.md), where the
-labels, IDs, rules R-1…R-11, guarantees C-1…C-12 and issues ISS-NN are defined. Tenancy conventions come from
+labels, IDs, rules R-1…R-12, guarantees C-1…C-12 and issues ISS-NN are defined. Tenancy conventions come from
 [`../platform/multi-tenant-architecture.md`](../platform/multi-tenant-architecture.md). · **Owns**: KB-M0…KB-M4 and
 decisions KBD-01…KBD-14.
 

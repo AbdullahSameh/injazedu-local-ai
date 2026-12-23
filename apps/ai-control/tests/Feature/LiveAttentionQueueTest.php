@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T048-T049 (US3): the Live Attention Queue — the page loads, open items are ordered
@@ -28,12 +29,10 @@ use Tests\TestCase;
  */
 class LiveAttentionQueueTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -151,7 +150,7 @@ class LiveAttentionQueueTest extends TestCase
 
     public function test_the_page_loads(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         Livewire::test(LiveAttentionQueue::class)->assertSuccessful();
     }
@@ -159,7 +158,7 @@ class LiveAttentionQueueTest extends TestCase
     /** P1 as amended 2026-10-17: newest first by default. */
     public function test_open_items_are_ordered_newest_first(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
 
@@ -178,7 +177,7 @@ class LiveAttentionQueueTest extends TestCase
 
     public function test_sorting_waiting_ascending_shows_the_longest_waiting_first(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
 
@@ -198,7 +197,7 @@ class LiveAttentionQueueTest extends TestCase
 
     public function test_an_answered_item_is_absent_from_the_waiting_list(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
 
@@ -224,7 +223,7 @@ class LiveAttentionQueueTest extends TestCase
 
     public function test_an_unassigned_item_shows_its_groups_team_or_no_team(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $teamChat = $this->makeChat();
         $emptyChat = $this->makeChat();
         $student = $this->makeStudent();
@@ -248,7 +247,7 @@ class LiveAttentionQueueTest extends TestCase
 
     public function test_an_item_whose_question_text_was_purged_renders_as_removed_and_keeps_its_timings(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
 
@@ -267,7 +266,7 @@ class LiveAttentionQueueTest extends TestCase
      */
     public function test_each_waiting_item_shows_who_opened_it(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $student = $this->makeStudent();
 
@@ -305,7 +304,7 @@ class LiveAttentionQueueTest extends TestCase
 
     public function test_the_page_exposes_no_control_that_posts_calls_a_model_or_triggers_a_backfill(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         Http::preventStrayRequests();
         Queue::fake();
         $chat = $this->makeChat();

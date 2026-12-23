@@ -1,4 +1,9 @@
-"""D-PF-45. Exercise the effective rights of each runtime login, including denied writes."""
+"""D-PF-45. Exercise the effective rights of each runtime login, including denied writes.
+
+Amended by PF-M3.1 (2026-12-20), FR-953: `ai_control` may now insert and update some `tenants`
+columns (D-PF-68). Those rows are tested in `test_privileges_0016.py`; here `ai_control` is still
+refused `slug`, `DELETE` and `TRUNCATE`.
+"""
 
 import pytest
 from psycopg.errors import InsufficientPrivilege
@@ -34,7 +39,7 @@ def test_runtime_rights(runtime: Connection) -> None:
         runtime.execute(text(f"SELECT * FROM {table} LIMIT 1"))
         _denied(runtime, f"DELETE FROM {table} WHERE false")
         _denied(runtime, f"TRUNCATE {table}")
-        if table != "audit_events" and not (control and table == "tenant_memberships"):
+        if table != "audit_events" and not (control and table in {"tenant_memberships", "tenants"}):
             _denied(runtime, f"INSERT INTO {table} DEFAULT VALUES")
         if not (control and table in {"tenant_memberships", "tenant_role_permissions"}):
             _denied(runtime, f"UPDATE {table} SET {column} = {column} WHERE false")
@@ -50,8 +55,9 @@ def test_runtime_rights(runtime: Connection) -> None:
         user = add_user(runtime, "panel")
         membership = runtime.scalar(
             text("""
-            INSERT INTO tenant_memberships (tenant_id, user_id, role)
-            VALUES (1, :user, 'admin') RETURNING id
+            INSERT INTO tenant_memberships (tenant_id, user_id, role_id)
+            SELECT 1, :user, id FROM tenant_roles WHERE tenant_id = 1 AND template = 'admin'
+            RETURNING id
         """),
             {"user": user},
         )

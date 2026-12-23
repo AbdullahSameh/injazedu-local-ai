@@ -28,7 +28,11 @@ def without_php_tenant(_test_database_guard: None) -> None:
         with engine.begin() as conn:
             if not conn.scalar(text("SELECT to_regclass('public.tenants')")):
                 return
-            for table in ("tenant_role_permissions", "capability_roles"):
+            for table in (
+                "tenant_role_capabilities",
+                "tenant_role_permissions",
+                "capability_roles",
+            ):
                 conn.execute(text(f"DELETE FROM {table} WHERE capability_key = 'test_probe.use'"))
             conn.execute(text("DELETE FROM capabilities WHERE key = 'test_probe.use'"))
             tenants = conn.scalars(
@@ -38,7 +42,15 @@ def without_php_tenant(_test_database_guard: None) -> None:
                 """)
             )
             for tenant in tenants:
-                for table in ("audit_events", "tenant_role_permissions", "tenant_memberships"):
+                for table in (
+                    "audit_events",
+                    "tenant_role_permissions",
+                    "tenant_memberships",
+                    "tenant_role_capabilities",
+                    "tenant_roles",
+                    "tenant_features",
+                    "tenant_security_settings",
+                ):
                     conn.execute(text(f"DELETE FROM {table} WHERE tenant_id = :id"), {"id": tenant})
                 conn.execute(text("DELETE FROM tenants WHERE id = :id"), {"id": tenant})
     finally:

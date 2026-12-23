@@ -15,6 +15,7 @@ use Tests\Feature\Concerns\SubmitsPanelLogin;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
 
+/** Amended by PF-M3.1 (2026-12-20), FR-901, FR-902. Both attempts now use admin with a member account. */
 class SignInThrottleTest extends TestCase
 {
     use DatabaseTransactions;
@@ -48,8 +49,8 @@ class SignInThrottleTest extends TestCase
         $this->assertSame(5, (clone $events)->where('action', 'sign_in.failed')->count());
         $this->assertFalse((clone $events)->where('action', 'sign_in.locked')->exists());
 
-        foreach (['inbox', 'admin'] as $panel) {
-            $errors = $this->submitLogin($panel, $email, 'password', self::SECOND);
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $errors = $this->submitLogin('admin', $email, 'password', self::SECOND);
             $this->assertArrayHasKey('data.email', $errors);
             $this->assertGuest();
         }
@@ -61,10 +62,10 @@ class SignInThrottleTest extends TestCase
         $this->assertSame('user', $event->actor_kind);
         $this->assertSame($user ? 'user' : null, $event->subject_type);
         $this->assertSame($user?->id, $event->subject_id);
-        $this->assertSame(['panel' => 'inbox'], $event->metadata);
+        $this->assertSame(['panel' => 'admin'], $event->metadata);
     }
 
-    public function test_the_lock_follows_the_account_across_addresses_and_panels_until_unlocked(): void
+    public function test_the_lock_follows_the_account_across_addresses_until_unlocked(): void
     {
         $user = User::factory()->withoutMultiFactor()->create();
         $this->addMember($this->tenant(), $user);
@@ -72,10 +73,10 @@ class SignInThrottleTest extends TestCase
         $this->assertLocked($user->email, $user);
 
         $this->unlock($user->email, $user);
-        $this->assertSame([], $this->submitLogin('inbox', $user->email, 'password', self::SECOND));
+        $this->assertSame([], $this->submitLogin('admin', $user->email, 'password', self::SECOND));
         $this->assertAuthenticatedAs($user);
         $success = AuditEvent::where('id', '>', $this->lastEvent)->where('action', 'sign_in.succeeded')->sole();
-        $this->assertSame(['panel' => 'inbox'], $success->metadata);
+        $this->assertSame(['panel' => 'admin'], $success->metadata);
     }
 
     public function test_unknown_emails_have_the_same_lock_and_can_be_unlocked(): void
@@ -93,6 +94,7 @@ class SignInThrottleTest extends TestCase
     public function test_the_ip_limit_still_applies_to_a_different_account(): void
     {
         $user = User::factory()->withoutMultiFactor()->create();
+        $this->addMember($this->tenant(), $user);
         $this->failPasswords(fake()->unique()->safeEmail());
         $this->submitLogin('admin', $user->email, 'password', self::FIRST);
         $this->assertGuest();
@@ -117,6 +119,7 @@ class SignInThrottleTest extends TestCase
     public function test_a_success_before_the_fifth_failure_clears_the_count(): void
     {
         $user = User::factory()->withoutMultiFactor()->create();
+        $this->addMember($this->tenant(), $user);
         $this->failPasswords($user->email, 4);
         $this->submitLogin('admin', $user->email, 'password', self::FIRST);
         $this->assertAuthenticatedAs($user);
@@ -129,7 +132,9 @@ class SignInThrottleTest extends TestCase
 
     public function test_a_bad_totp_counts_but_the_challenge_prompt_does_not(): void
     {
-        $user = User::factory()->create();
+        // Amended by PF-M3.1 (2026-12-20), T958: an account starts with no authenticator, so this one sets one up.
+        $user = User::factory()->withAuthenticator()->create();
+        $this->addMember($this->tenant(), $user);
         $this->failPasswords($user->email, 4);
         $this->travel(61)->seconds();
         Filament::setCurrentPanel('admin');
@@ -150,6 +155,7 @@ class SignInThrottleTest extends TestCase
     public function test_the_lock_lasts_900_seconds_from_the_fifth_failure(): void
     {
         $user = User::factory()->withoutMultiFactor()->create();
+        $this->addMember($this->tenant(), $user);
         $this->freezeTime();
         $this->failPasswords($user->email, 4);
         $this->travel(120)->seconds();
@@ -165,6 +171,7 @@ class SignInThrottleTest extends TestCase
     public function test_failures_older_than_the_window_do_not_lock_an_account(): void
     {
         $user = User::factory()->withoutMultiFactor()->create();
+        $this->addMember($this->tenant(), $user);
         $this->failPasswords($user->email, 4);
         $this->travel(901)->seconds();
         $this->failPasswords($user->email, 1);

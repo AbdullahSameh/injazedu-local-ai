@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T057 (US5): `ModerationIncident::openOn(..., promptedByClassificationId:)` writes
@@ -28,15 +29,10 @@ use Tests\TestCase;
  */
 class IncidentOpenPromptedByTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -112,7 +108,7 @@ class IncidentOpenPromptedByTest extends TestCase
 
     public function test_open_on_with_prompted_by_writes_it_and_leaves_message_classification_id_null(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $classification = $this->makeClassification($chat, $message);
@@ -134,7 +130,7 @@ class IncidentOpenPromptedByTest extends TestCase
 
     public function test_the_incidents_lists_own_action_writes_no_prompted_by(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
 
@@ -155,7 +151,7 @@ class IncidentOpenPromptedByTest extends TestCase
 
     public function test_the_live_attention_queues_own_action_writes_no_prompted_by(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $item = AttentionItem::forceCreate([
@@ -183,7 +179,7 @@ class IncidentOpenPromptedByTest extends TestCase
 
     public function test_a_prompted_by_naming_another_messages_prediction_is_refused(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $otherMessage = $this->makeMessage($chat, 2);

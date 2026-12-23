@@ -21,6 +21,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use UnitEnum;
+use App\Support\Permission;
+use Filament\Facades\Filament;
 
 /**
  * `control-panel-classification.md` §3 — live predictions routed `possible_violation` whose
@@ -39,11 +41,19 @@ class PossibleViolations extends Page implements HasTable
     use ClassificationMetrics;
     use InteractsWithTable;
 
+    protected static ?int $navigationSort = 30;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldExclamation;
+
+    // PF-M3.1 T932 (X2): Filament runs this on mount and on every Livewire update, and hides the menu item.
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->can(Permission::PossibleViolationsView->value);
+    }
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
     }
 
     public static function getNavigationLabel(): string

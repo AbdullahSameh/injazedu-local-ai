@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T054 (US4): a hand-opened item is `source='operator'` with a NULL rule version, dated from
@@ -22,15 +23,10 @@ use Tests\TestCase;
  */
 class AttentionManualAddTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -87,7 +83,7 @@ class AttentionManualAddTest extends TestCase
 
     public function test_a_hand_opened_item_is_operator_sourced_with_no_rule_version_and_dated_from_the_message(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, $this->makeStudent(), 1, 'مش شغال الرابط', now()->subMinutes(30));
 
@@ -107,7 +103,7 @@ class AttentionManualAddTest extends TestCase
 
     public function test_a_hand_opened_item_behaves_identically_thereafter(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, $this->makeStudent(), 1, 'مش شغال الرابط', now()->subMinutes(30));
 
@@ -130,7 +126,7 @@ class AttentionManualAddTest extends TestCase
 
     public function test_opening_a_second_item_against_an_already_anchoring_message_is_prevented_in_the_form(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, $this->makeStudent(), 1, 'مش شغال الرابط', now()->subMinutes(30));
 

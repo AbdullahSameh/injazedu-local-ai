@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use Filament\Models\Contracts\HasName;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
-class Tenant extends Model
+class Tenant extends Model implements HasName
 {
     protected $table = 'tenants';
 
@@ -19,6 +21,11 @@ class Tenant extends Model
         ];
     }
 
+    public function getFilamentName(): string
+    {
+        return $this->status === 'suspended' ? __(':name (suspended)', ['name' => $this->name]) : $this->name;
+    }
+
     public function getRouteKeyName(): string
     {
         return 'slug';
@@ -29,9 +36,19 @@ class Tenant extends Model
         return $this->hasMany(TenantMembership::class);
     }
 
-    public function rolePermissions(): HasMany
+    public function roles(): HasMany
     {
-        return $this->hasMany(TenantRolePermission::class);
+        return $this->hasMany(TenantRole::class);
+    }
+
+    public function features(): HasMany
+    {
+        return $this->hasMany(TenantFeature::class);
+    }
+
+    public function securitySettings(): HasOne
+    {
+        return $this->hasOne(TenantSecuritySettings::class);
     }
 
     public function auditEvents(): HasMany

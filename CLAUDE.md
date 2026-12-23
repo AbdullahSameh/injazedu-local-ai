@@ -1,15 +1,47 @@
 <!-- SPECKIT START -->
-Active feature: **PF-M3 — Tenancy and identity foundation** (`specs/016-pf-m3-tenancy-identity/`), branch
+Active feature: **PF-M3.1 — One panel, custom roles and security settings** (`specs/017-pf-m3-1-one-panel-roles/`),
+branch `pf-m3.1/one-panel-roles` (created 2026-12-20 at the operator's request). Step 3a of the platform order, before
+DE-M1a and CM-M1.
+
+> **Status (2026-12-21): implemented in development; not committed, not deployed.** T901–T966 are done and `make check` is
+> green (2,243 Python tests, 703 PHP tests). The smoke and its evidence table are in `research.md` §4.
+> T967–T970 are the operator's: the team notice, the commit and PR (ask first), the joint deploy, and `app:super-admin` and
+> `app:tenant-owner` right after it.
+> - **Deploy PF-M3 and PF-M3.1 together.** Never deploy PF-M3 alone.
+> - The "Amended by PF-M3.1" notes in the platform plans and in 016's `contracts/tenancy.md` describe what the PF-M3 notes
+>   below became. The dev `ai-control` container was rebuilt on 2026-12-21; development is at `0016` with a super admin and
+>   mail through Mailpit.
+> - Project rule **R-12** (master plan §5.5): a feature ships with its controls in the panel, and every spec carries a
+>   Controls table.
+> - **Query budget** (`PanelQueryBudgetTest`): at most twelve queries per page above the old panel, none per row. A new
+>   index screen that reads per row fails it.
+> - After a Python run, PHP tests need the synthetic tenants back: `make check` seeds them.
+
+Read first for PF-M3.1:
+- `specs/017-pf-m3-1-one-panel-roles/plan.md`: the implementation order (eight steps, one deploy at the end) and the file list. `tasks.md`: T901–T970.
+- `spec.md`: FR-901…FR-956, SC-901…SC-916, the operator's D1–D10, and EC-1…EC-7 (approved 2026-12-20). The plan of record is
+  `docs/plan/platform/side/pf-m3-1-one-panel-roles-security.md`.
+- `research.md` (F28–F41, D-PF-61…D-PF-82) and `data-model.md` (revision `0016`, the audit vocabulary).
+- `contracts/panel-access.md` (A, X, R, B, P, F, K, N, L) and `contracts/sign-in-security.md` (S, M, N, L).
+- `quickstart.md`: the smoke, the joint deploy, mail, break-glass and rollback.
+
+In one line: **everyone works in one panel at `/admin`, sees only what their organisation and role allow, and the super
+admin controls organisations, roles, features and sign-in security from the screen.**
+- **One way to ask "may they?":** `Gate::before` → `OrganisationAccess`: the view `tenant_member_capabilities`, then the
+  feature switch, then InjazEdu only for moderation. No open organisation means no.
+- **A new screen, action or public page method needs a permission,** or the access walk fails (contract X2).
+- **Roles are rows** (`tenant_roles`, `tenant_role_capabilities`; no row means not granted). `tenant_memberships.role` is filled
+  by a trigger and never read.
+- **A new organisation is completed, and a real one refused, by triggers on `tenants`,** whatever the route.
+- **Sign-in rules live in `SignInSecurity` alone.** A session remembers the method it passed and is compared by level.
+- **One mail only:** `SecurityCode`. A mailer that leads to `log` is refused.
+- `0016` has one GRANT (`tenants`, to `ai_control`) and no definer function.
+
+Previous active feature: **PF-M3 — Tenancy and identity foundation** (`specs/016-pf-m3-tenancy-identity/`), branch
 `pf-m3/tenancy-identity` (created 2026-12-16 at the operator's request). Step 3 of the platform order.
 
-> **Status (2026-12-17): implemented, awaiting the operator.** T801–T857 are done. `make check` is green, and the
-> development smoke and the acceptance table are in `research.md` §4. Development is at `0015`, and its seed operator
-> owns tenant 1.
-> - Left to the operator:
->   - T858: approve the context rules and "no definer function";
->   - T859: tell the team about MFA;
->   - T860: commit, PR, deploy;
->   - T861: enrol MFA, run `app:tenant-owner`, and SC-812's production checks.
+> **Status (2026-12-21): merged (PR #27), not deployed; PF-M3.1 replaces parts of it.** T801–T858 are done. **Do not deploy
+> PF-M3 alone:** the operator deploys it with PF-M3.1, whose steps O3 and O5 replace T859 and T861.
 > - `tests/platform/test_figure_snapshot_0015.py` (C-2) and `AdminPanelUnchangedTest` (C-10) guard "moderation and
 >   `/admin` unchanged". A new `/admin` screen or route updates that test's lists.
 > - Guards:
@@ -19,33 +51,29 @@ Active feature: **PF-M3 — Tenancy and identity foundation** (`specs/016-pf-m3-
 >     per language, and requires `tenant_id` first on new actors;
 >   - a new screen, actor, key or path adds its case to `test_leakage_application.py` / `LeakageApplicationTest.php`
 >     (G3).
-> - Role permissions in `/inbox` go through `RolePermissionService` (P4: the owner changes both columns, an admin the
->   agent column only).
-> - `make check` also seeds the test-only capability `test_probe.use` (`tests/support/php_seed.py`), which
->   `without_php_tenant` removes.
-> - MFA is on in both panels; `RequireMultiFactorForPrivileged` waives it for non-privileged members. Sign-in goes
->   through `App\Filament\Auth\Login`, with per-account throttling in `App\Support\SignInThrottle`.
-> - The commands `app:mfa-reset` and `app:sign-in-unlock` have the `make` targets `mfa-reset` and `sign-in-unlock`.
-> - Members are managed in `/inbox` through `MembershipService` and `app:tenant-owner` / `app:tenant-member`.
->   `App\Support\Audit::record()` is the only PHP writer of `audit_events`.
+> - Still true: `App\Support\Audit::record()` is the only PHP writer of `audit_events`; sign-in goes through
+>   `App\Filament\Auth\Login` with per-account throttling in `App\Support\SignInThrottle`; the commands `app:mfa-reset` and
+>   `app:sign-in-unlock` have the `make` targets `mfa-reset` and `sign-in-unlock`; `app:tenant-owner` and `app:tenant-member`
+>   remain.
 > - Filament's tenancy observer attaches every new `TenantMembership` to the current panel tenant. Test fixtures
 >   save with `withoutEvents()`, and the service refuses a re-pointed row.
-> - `/inbox` (`InboxPanelProvider`) is tenant-aware:
->   - `SetTenantDatabaseContext` is tenant middleware, plus a `:cleanup` wrapper on `livewire.update`;
->   - `/admin` asserts an empty context;
->   - `AuthenticateInbox` returns 404 on tenant addresses.
 > - Every drop-to-empty test helper calls `tests/support/schema.py::drop_tenancy_objects` before
 >   `drop_retention_objects`.
-> - `make check` seeds the synthetic tenants `leakage-two` and `leakage-suspended` for PHP. Downgrade tests take the `without_php_tenant`
->   fixture, because `0015`'s downgrade refuses while any tenant other than 1 exists.
+> - `make check` seeds the synthetic tenants `leakage-two` and `leakage-suspended` and the test-only permission
+>   `test_probe.use` for PHP. Downgrade tests take the `without_php_tenant` fixture, because `0015`'s downgrade refuses
+>   while any tenant other than 1 exists.
+> - **Replaced by PF-M3.1:** the `/inbox` panel (now `/admin/{organisation}`), the Role permissions page (now Roles),
+>   `RolePermissionService`, `MembershipService`'s fixed three roles, `RequireMultiFactorForPrivileged` (now
+>   `RequireSignInLevel`) and `is_panel_operator` as an entry check.
 
 Read first for PF-M3:
 - `spec.md`: FR-801…FR-834 and SC-801…SC-813, with the operator's decisions of 2026-12-16.
 - `research.md` (F18–F27, D-PF-41…D-PF-60), `data-model.md` (revision `0015`), `contracts/tenancy.md` (T, M, P, S,
   C, U, G, O, N, L) and `quickstart.md`.
 
-PF-M3 in one line: **a member reaches only their own organisation's `/inbox`, in a role whose permissions the owner
-controls, behind MFA for anyone privileged; every later table and actor is tenant-aware by rule.**
+PF-M3 in one line: **a member reaches only their own organisation's pages, in a role whose permissions the owner
+controls; every later table and actor is tenant-aware by rule.** *(PF-M3.1 moved the pages from `/inbox` into `/admin` and
+replaced the MFA rule below by a sign-in minimum per organisation.)*
 - The operator's decisions (2026-12-16):
   - the §7.2 matrix is confirmed, and MFA is optional for agents (G6);
   - the operator's account owns tenant 1, named by `app:tenant-owner` after the deploy;
@@ -55,10 +83,8 @@ controls, behind MFA for anyone privileged; every later table and actor is tenan
   - contains REVOKEs only: no GRANT and no definer function, so `purge_content` stays the only definer (F26);
   - `create_tenant()` refuses a real tenant until row-level security exists (PF-M5);
   - `tenant_member_capabilities` is the one definition of "may do".
-- MFA: Filament decides "required" when routes are registered (F19). Both panels set `isRequired: true`, and
-  `RequireMultiFactorForPrivileged` waives it for non-privileged members.
-- The `UserFactory` makes operators with MFA enrolled by default. One existing test carries a dated amendment
-  (D-PF-59).
+- MFA was Filament's built-in app method (F19). PF-M3.1 replaced `RequireMultiFactorForPrivileged` by `SignInSecurity`
+  and `RequireSignInLevel`. The `UserFactory` now makes an ordinary account (N6).
 
 Previous active feature: **PF-M6b — Automated retention (the retention engine)** (`specs/015-pf-m6b-retention-engine/`),
 branch `pf-m6b/retention-engine` (created by the operator). Step 2 of the platform order.

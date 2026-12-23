@@ -1,4 +1,4 @@
-"""D-PF-60: give PHP a grantable agent pair on the test database only."""
+"""D-PF-60, D-PF-81: a test-only permission for PHP, held by every Admin role."""
 
 import os
 
@@ -30,11 +30,10 @@ def main() -> None:
             )
             conn.execute(
                 text("""
-                INSERT INTO tenant_role_permissions (tenant_id, capability_key, role, granted)
-                SELECT t.id, r.capability_key, r.role, r.default_granted
-                FROM tenants t CROSS JOIN capability_roles r
-                WHERE r.capability_key = 'test_probe.use'
-                ON CONFLICT (tenant_id, capability_key, role) DO NOTHING
+                INSERT INTO tenant_role_capabilities (tenant_id, role_id, capability_key)
+                SELECT r.tenant_id, r.id, 'test_probe.use'
+                FROM tenant_roles r WHERE r.template = 'admin'
+                ON CONFLICT (tenant_id, role_id, capability_key) DO NOTHING
             """)
             )
     finally:

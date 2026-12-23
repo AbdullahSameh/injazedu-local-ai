@@ -24,6 +24,15 @@ class TenantMembership extends Model
         return $this->belongsTo(Tenant::class);
     }
 
+    /**
+     * The role this membership holds. Named `tenantRole` because `role` is the legacy column, filled by
+     * the database from `role_id` and never read (D-PF-66).
+     */
+    public function tenantRole(): BelongsTo
+    {
+        return $this->belongsTo(TenantRole::class, 'role_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

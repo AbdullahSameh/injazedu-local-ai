@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\SeedsAlerts;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T543 (TG-M6, US4; `alerting.md` S3, FR-572): the Alerts history. Each row reads its rule,
@@ -25,6 +26,8 @@ use Tests\TestCase;
  */
 class AlertsPageTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
     use SeedsAlerts;
 
@@ -33,7 +36,7 @@ class AlertsPageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $this->chat = $this->makeGroup(['title' => 'History Group']);
     }
 

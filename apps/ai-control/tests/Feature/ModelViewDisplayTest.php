@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T072 (US7, `control-panel-classification.md` §2.1-§2.3, §5): the Live Attention Queue's one
@@ -29,15 +30,10 @@ use Tests\TestCase;
  */
 class ModelViewDisplayTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -128,7 +124,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_the_queue_column_shows_c6s_label_for_a_classified_item(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $item = $this->makeItem($chat, $message);
@@ -145,7 +141,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_the_queue_column_falls_back_to_the_anchors_status_when_unclassified(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $excludedMessage = $this->makeMessage($chat, 1);
@@ -180,7 +176,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_the_queue_column_reports_no_active_model_first(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $this->makeModerationProfile(['is_active' => false]);
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
@@ -192,7 +188,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_the_queue_columns_order_ageing_and_actions_are_unchanged(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $longestWaiting = $this->makeItem($chat, $this->makeMessage($chat, 1, [
@@ -212,7 +208,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_the_incidents_list_shows_opened_by_and_the_filter_narrows(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $operatorMessage = $this->makeMessage($chat, 1);
@@ -251,7 +247,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_why_flagged_for_an_independent_operator_flag(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $this->makeModerationProfile();
@@ -275,7 +271,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_why_flagged_for_a_list_prompted_flag(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $listing = $this->makeClassification($chat, $message, [
@@ -304,7 +300,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_why_flagged_for_a_model_opened_incident(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $prediction = $this->makeClassification($chat, $message, [
@@ -334,7 +330,7 @@ class ModelViewDisplayTest extends TestCase
 
     public function test_no_confidence_is_ever_a_percentage_probability_chance_or_likelihood(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $prediction = $this->makeClassification($chat, $message);

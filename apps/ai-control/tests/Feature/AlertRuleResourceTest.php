@@ -17,6 +17,7 @@ use Livewire\Livewire;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Concerns\SeedsAlerts;
+use Tests\Support\SignsIn;
 use Tests\TestCase;
 
 /**
@@ -25,10 +26,13 @@ use Tests\TestCase;
  * disabled to enabled and on nothing else; a disabled group rule beside an enabled all-groups rule
  * is allowed (it mutes the trigger for that group — the muting itself is the evaluator's, tested in
  * Python); nothing is deletable; only measured groups are offered.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953, N6. Test accounts no longer need the operator flag.
  */
 class AlertRuleResourceTest extends TestCase
 {
     use DatabaseTransactions;
+    use SignsIn;
     use SeedsAlerts;
 
     private User $operator;
@@ -36,8 +40,7 @@ class AlertRuleResourceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->operator = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($this->operator);
+        $this->operator = $this->signInAsModerator();
     }
 
     public function test_a_group_rule_is_created_in_minutes_and_stored_in_seconds(): void

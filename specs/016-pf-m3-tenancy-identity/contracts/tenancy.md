@@ -6,6 +6,10 @@
 The labels below (T, M, P, S, C, U, G, O, N, L) are local to this contract. None of them refers to a label with the
 same letter in another spec.
 
+> **PF-M3.1 amends this contract** ([017](../../017-pf-m3-1-one-panel-roles/spec.md), approved 2026-12-20). Its notes
+> below take effect when revision `0016` is implemented. Until then the original text describes the code. Where a clause
+> says `/inbox`, read the organisation pages of `/admin`.
+
 ## T — Tenants
 
 - **T1** A tenant is a row of `tenants`. Tenant 1 is InjazEdu, seeded by `0015`.
@@ -14,6 +18,10 @@ same letter in another spec.
 - **T3** Only the operator CLI (`make tenant-status`) suspends or reactivates a tenant. A suspended tenant's
   members are refused at `/inbox` on their next request (FR-811).
 - **T4** Neither runtime role can insert, update or delete a tenant.
+
+**Amended by PF-M3.1 (2026-12-20)**. T2–T4: a super admin creates test organisations, suspends and reactivates from the panel.
+`ai_control` may insert a tenant and update its name, status, language and time zone, and never delete one. The refusal
+of a real tenant moves into the database, whatever the route (017, FR-913…FR-915).
 
 ## M — Memberships
 
@@ -33,6 +41,13 @@ same letter in another spec.
 - **M6** `/inbox` admits a user with at least one active membership in an active tenant, and opens only the tenants
   where they have one. Any other tenant's address, or a Livewire update naming one, gets 404.
 
+**Amended by PF-M3.1 (2026-12-20)**.
+- M1, M3: a membership points to one of its tenant's roles, custom ones included.
+- M4: a super admin may also name the first owner and transfer ownership. Nobody changes or ends the membership of someone
+  whose role holds more than theirs (017, FR-927, FR-930).
+- M5, M6: `is_panel_operator` is not read. A super admin may open every tenant, suspended ones included (017, FR-902,
+  FR-910).
+
 ## P — Role permissions
 
 - **P1** A capability is registered by the milestone that builds its feature, in its revision, with its §7.2
@@ -47,6 +62,11 @@ same letter in another spec.
 - **P6** "Does user U, in tenant T, hold capability C?" is answered by `tenant_member_capabilities` alone. PHP loads
   the signed-in member's set once per request and computes no role rule of its own, apart from M4 and P4.
 - **P7** A change takes effect on each member's next request, Livewire updates included.
+
+**Amended by PF-M3.1 (2026-12-20)**. P1–P6: each tenant has its own roles. Admin, Agent and Telegram moderator are starting roles
+that can be edited and reset. Only the owner or a super admin grants a management permission, and may grant it to any
+role. Nobody edits the role they hold, or gives or removes a permission they do not hold.
+`tenant_member_capabilities` stays the one definition, and covers custom roles and super admins (017, FR-919…FR-929).
 
 **PF-M3's capabilities:** `members.manage` and `role_permissions.manage`. Both are governance capabilities, held by
 admins by default.
@@ -66,6 +86,14 @@ admins by default.
 - **S6** `/admin` admits `is_panel_operator` alone, as before (C-10). `/inbox` admits per M6. The two panels share
   one session: a person signed in at one is signed in at the other, and each panel still decides entry.
 
+**Amended by PF-M3.1 (2026-12-20)**.
+- S1, S2: "privileged" goes away. A person's level is the strictest minimum of their organisations, whatever their role:
+  password only, password and email code, or password and authenticator (017, FR-933…FR-938).
+- S3: email codes are added. A super admin can switch either method off.
+- S4: unchanged, at the one sign-in page.
+- S5: a super admin can do both from the Users screen. The commands stay.
+- S6: there is one panel, and entry follows M6.
+
 ## C — Tenant context
 
 - **C1** **Python:** tenant-scoped work runs in `tenant_transaction(conn, tenant_id)`. It asserts that the context
@@ -80,6 +108,8 @@ admins by default.
 - **C5** **PHP:** every `/inbox` request, Livewire updates included, asserts that no context is set, sets it to the
   URL's tenant for the request, and resets it when the request ends. Every `/admin` request asserts that the
   context is empty.
+  **Amended by PF-M3.1 (2026-12-20)**. Organisation pages in `/admin` set the context in the same way. Only pages outside an
+  organisation, such as sign-in, assert that it is empty (approved by the operator; 017, FR-908).
 - **C6** `scripts/check.sh` check 5 enforces C1 (only the helper sets the context), C4, and C5's single PHP place.
 
 ## U — Audit
@@ -113,6 +143,9 @@ admins by default.
   | `tenant.status_changed` | T | system | tenant | `{"from", "to"}` |
 
   A later milestone adds actions with dated notes here.
+  **Amended by PF-M3.1 (2026-12-20)**. PF-M3.1 adds actions for organisations, super admins, roles, features, sign-in methods and
+  minimums, the mail test and password changes (017, FR-949). They are listed in 017's
+  `data-model.md` §15, which also changes the metadata of `membership.*` to role ids.
 
 ## G — Guards for later milestones
 
@@ -137,14 +170,21 @@ admins by default.
 In production each target has a `scripts/prod/dc exec` equivalent, given in the quickstart. Every command prints the
 tenant, the subject and the audit event id, and never a password or a secret.
 
+**Amended by PF-M3.1 (2026-12-20)**. Each command gains an equivalent screen in the panel and stays as a back door. `app:super-admin`
+and `app:mfa-method` are added (017, FR-911, FR-946).
+
 ## N — Never
 
 - **N1** No moderation table, view, figure, route or behaviour changes.
 - **N2** No `GRANT` and no `SECURITY DEFINER` function in `0015`.
 - **N3** No email is sent, and no external call is made, by the panel or the commands.
+  **Amended by PF-M3.1 (2026-12-20)**. The panel sends security codes and a test email to its own accounts, and no other email
+  (017, FR-947).
 - **N4** No module-level "current tenant" exists, in either language.
 - **N5** No password, MFA secret, recovery code or IP address in any log line, audit row or error page.
 - **N6** No owner row in `tenant_role_permissions`, and no agent row for a governance capability.
+  **Amended by PF-M3.1 (2026-12-20)**. `tenant_role_permissions` is no longer read. The Owner role still cannot be edited, and any
+  other role may hold a management permission if the owner or a super admin puts it there.
 
 ## L — Limitations
 
@@ -154,5 +194,6 @@ tenant, the subject and the audit event id, and never a password or a secret.
   real tenant this reveals nothing outside InjazEdu (PF-M9).
 - **L3** `ai_control` can insert an owner membership directly. Only the service and the panel's policies refuse
   it. The database keeps it to one active owner per tenant.
+  **Amended by PF-M3.1 (2026-12-20)**. The same holds for the super admin mark, for roles and for what they hold.
 - **L4** Sign-in locks live in the panel's file cache, so restarting `ai-control` lifts them.
 - **L5** A role or permission change reaches a member on their next request, not instantly on an open page.

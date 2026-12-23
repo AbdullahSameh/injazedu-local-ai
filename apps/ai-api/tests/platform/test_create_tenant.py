@@ -1,4 +1,8 @@
-"""MTD-18. Real tenants require RLS. Synthetic tenants receive defaults and an audit event."""
+"""MTD-18. Real tenants require RLS. Synthetic tenants receive defaults and an audit event.
+
+Amended by PF-M3.1 (2026-12-20), FR-953 and D-PF-67: the RLS check and the defaults moved into
+triggers on `tenants`, so the defaults are the four starting roles and their permissions.
+"""
 
 import pytest
 from psycopg.errors import CheckViolation, InvalidParameterValue
@@ -29,16 +33,20 @@ def test_synthetic_tenant(without_php_tenant: None, migrator: Connection) -> Non
     assert (
         migrator.execute(
             text("""
-        SELECT capability_key, role, granted FROM tenant_role_permissions
-        WHERE tenant_id = :id ORDER BY 1, 2
+        SELECT g.capability_key, r.template FROM tenant_role_capabilities g
+        JOIN tenant_roles r ON r.tenant_id = g.tenant_id AND r.id = g.role_id
+        WHERE g.tenant_id = :id ORDER BY 1, 2
     """),
             params,
         ).all()
         == migrator.execute(
             text("""
-        SELECT capability_key, role, default_granted FROM capability_roles ORDER BY 1, 2
+        SELECT capability_key, role FROM capability_roles WHERE default_granted ORDER BY 1, 2
     """)
         ).all()
+    )
+    assert not migrator.scalar(
+        text("SELECT count(*) FROM tenant_role_permissions WHERE tenant_id = :id"), params
     )
     assert migrator.execute(
         text("""

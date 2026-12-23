@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * TG-M5.3, Story 1 (`specs/011-tg-m5-3-attention-judgement/contracts/dismissal-reasons.md` K5-K12,
@@ -30,6 +31,8 @@ use Tests\TestCase;
  */
 class DismissalBreakdownTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
     private int $nextMessageId = 1;
@@ -128,7 +131,7 @@ class DismissalBreakdownTest extends TestCase
 
     public function test_every_dismissal_count_is_unchanged_and_each_breakdown_sums_to_it(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $profile = ModelProfile::forceCreate([
             'name' => 'test-dismissal-breakdown-'.random_int(1, 1_000_000),

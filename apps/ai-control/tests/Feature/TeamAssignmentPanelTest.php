@@ -17,6 +17,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Support\SignsIn;
 use Tests\TestCase;
 
 /**
@@ -24,10 +25,13 @@ use Tests\TestCase;
  * the Assigned column reads the assignee views, "Mine" is on by default for a moderator's own
  * account, and a panel act by a linked account is credited to its moderator. The figures are read
  * through the pages' own methods, which quote the Python SQL.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953, N6. Test accounts no longer need the operator flag.
  */
 class TeamAssignmentPanelTest extends TestCase
 {
     use DatabaseTransactions;
+    use SignsIn;
 
     private function makeChat(string $title = 'Team Group'): TelegramChat
     {
@@ -72,7 +76,7 @@ class TeamAssignmentPanelTest extends TestCase
 
     private function signInAs(?Moderator $moderator): User
     {
-        $user = User::factory()->create(['is_panel_operator' => true]);
+        $user = $this->signInAsModerator();
         $moderator?->forceFill(['user_id' => $user->id])->save();
         $this->actingAs($user->fresh());
 

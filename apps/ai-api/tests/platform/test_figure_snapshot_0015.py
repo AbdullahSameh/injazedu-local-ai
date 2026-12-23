@@ -2,6 +2,9 @@
 
 The fixtures are written at `0014`, so `0015` runs over existing moderation rows. Both snapshots
 go through the runtime login `ai_app`, which is the login `0015`'s REVOKEs could have affected.
+
+Amended by PF-M3.1 (2026-12-20), FR-953: it steps to `0015` itself, not to head, so it still
+compares exactly 0014 with 0015. `test_figure_snapshot_0016.py` does the same for 0016.
 """
 
 import inspect
@@ -12,7 +15,6 @@ from typing import Any
 import pytest
 from alembic import command
 from alembic.config import Config
-from alembic.script import ScriptDirectory
 from app.application.moderation import metrics
 from app.infrastructure.config import Settings
 from app.infrastructure.db import worker_session_factory
@@ -76,9 +78,8 @@ async def test_the_figures_are_identical_across_0015(
     assert before["classification_volume_stats"]["classified"] == 2
     assert set(before["classification_labels_for_items"]) == set(scope["item_ids"])
 
-    command.upgrade(migration_config, "head")
-    head = ScriptDirectory.from_config(migration_config).get_current_head()
-    assert _state(migrator_engine) == (head, True)
+    command.upgrade(migration_config, "0015")
+    assert _state(migrator_engine) == ("0015", True)
 
     async with worker_session_factory(settings) as factory:
         after = await snapshot(factory, **scope)

@@ -4,7 +4,7 @@
 final decisions of 2026-12-10 (master plan §4.2–§4.5) ·
 **Status**: planning only. Nothing is implemented. · **Part of**: the planning package led by
 [`../platform/intelligence-platform-master-plan.md`](../platform/intelligence-platform-master-plan.md), where the
-labels, IDs, rules R-1…R-11, guarantees C-1…C-12 and issues ISS-NN are defined. · **Builds on**:
+labels, IDs, rules R-1…R-12, guarantees C-1…C-12 and issues ISS-NN are defined. · **Builds on**:
 [`../telegram/tg-attention-rule-ai-hybrid-review.md`](../telegram/tg-attention-rule-ai-hybrid-review.md), absorbed
 here (§12). · **Owns**: DE-M0, DE-M1a, DE-M1b, DE-M2…DE-M8 and decisions DED-01…DED-27.
 

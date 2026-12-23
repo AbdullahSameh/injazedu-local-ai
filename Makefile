@@ -104,7 +104,7 @@ retention-enable: ## Enable the class without changing its approvals (CLASS=...)
 retention-pause: ## Pause the class without changing its approvals (CLASS=...)
 	@$(_RETENTION_CLI) pause "$${CLASS:?set CLASS}"
 
-.PHONY: tenant-create tenant-status tenant-owner tenant-member mfa-reset sign-in-unlock
+.PHONY: tenant-create tenant-status tenant-owner tenant-member mfa-reset mfa-method sign-in-unlock super-admin
 _TENANCY_CLI = $(COMPOSE) --profile tools run --rm -T migrate python -m app.scripts.tenancy
 
 tenant-create: ## Create a tenant (SLUG=... NAME=... [LOCALE=ar] [TIMEZONE=Asia/Riyadh] [SYNTHETIC=1])
@@ -123,8 +123,14 @@ tenant-member: ## Add an existing account (TENANT=... EMAIL=... ROLE=admin|agent
 mfa-reset: ## Clear the authenticator and recovery codes (EMAIL=...)
 	@$(COMPOSE) exec ai-control php artisan app:mfa-reset "$${EMAIL:?set EMAIL}"
 
+mfa-method: ## Switch a sign-in method for the whole panel (METHOD=email_code|app STATE=on|off); email codes on needs the mail test
+	@$(COMPOSE) exec ai-control php artisan app:mfa-method "$${METHOD:?set METHOD}" "$${STATE:?set STATE}"
+
 sign-in-unlock: ## Lift an account sign-in lock (EMAIL=...)
 	@$(COMPOSE) exec ai-control php artisan app:sign-in-unlock "$${EMAIL:?set EMAIL}"
+
+super-admin: ## Give an account the super admin mark (EMAIL=... [REMOVE=1] to withdraw); the last mark stays
+	@$(COMPOSE) exec ai-control php artisan app:super-admin "$${EMAIL:?set EMAIL}" $(if $(filter 1,$(REMOVE)),--remove)
 
 migrate: ## Run Alembic to head via the one-shot migrate container (FR-011)
 	$(COMPOSE) --profile tools run --rm migrate alembic upgrade head

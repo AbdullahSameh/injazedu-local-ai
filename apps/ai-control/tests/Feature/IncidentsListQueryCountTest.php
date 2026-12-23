@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Support\SignsIn;
 use Tests\TestCase;
 
 /**
@@ -20,10 +21,13 @@ use Tests\TestCase;
  * (2026-11-11: on production a 10-row page made 146 queries, 70 of them the same state lookup at
  * ~25 ms each, because `moderation_incident_state` takes ~23 ms to plan). The rows still show what
  * the views say, and an act from the list shows its new status at once.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953, N6. Test accounts no longer need the operator flag.
  */
 class IncidentsListQueryCountTest extends TestCase
 {
     use DatabaseTransactions;
+    use SignsIn;
 
     private function makeChat(): TelegramChat
     {
@@ -97,7 +101,7 @@ class IncidentsListQueryCountTest extends TestCase
 
     private function signInAs(?Moderator $moderator): User
     {
-        $user = User::factory()->create(['is_panel_operator' => true]);
+        $user = $this->signInAsModerator();
         $moderator?->forceFill(['user_id' => $user->id])->save();
         $this->actingAs($user->fresh());
 
@@ -111,7 +115,7 @@ class IncidentsListQueryCountTest extends TestCase
         $incidents = collect(range(1, 6))->map(fn (int $id): ModerationIncident => $this->makeIncident($chat, $id));
         $user = $this->signInAs(null);
         $this->assertTrue($incidents[1]->resolve($user, 'handled in the group'));
-        $ahmedsUser = User::factory()->create(['is_panel_operator' => true]);
+        $ahmedsUser = User::factory()->create();
         $ahmed->forceFill(['user_id' => $ahmedsUser->id])->save();
         $this->assertTrue($incidents[2]->acknowledge($ahmedsUser->fresh()));
 

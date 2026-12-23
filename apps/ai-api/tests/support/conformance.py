@@ -23,8 +23,10 @@ PLATFORM_TABLES = frozenset(
         "alembic_version",
         "capabilities",
         "capability_roles",
+        "features",
         "model_profiles",
         "model_runs",
+        "platform_security_settings",
         "purge_events",
         "retention_classes",
         "tenants",
@@ -69,6 +71,15 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ("tenant_memberships", "status"): "Closed vocabulary (CHECK active, ended).",
     ("tenant_role_permissions", "capability_key"): "A catalogue key, by foreign key; no free text.",
     ("tenant_role_permissions", "role"): "Closed vocabulary (admin, agent), by foreign key.",
+    ("tenant_roles", "template"): "Closed vocabulary (CHECK owner, admin, agent, ...).",
+    ("tenant_roles", "name"): (
+        "A role's name, written by its organisation. Kept so that old memberships still show it; "
+        "audit events record a role by id, never by name."
+    ),
+    ("tenant_role_capabilities", "capability_key"): (
+        "A catalogue key, by foreign key; no free text."
+    ),
+    ("tenant_features", "feature_key"): "A feature key, by foreign key; no free text.",
     ("audit_events", "action"): "An action name chosen by code (CHECK a.b), never user input.",
     ("audit_events", "actor_kind"): "Closed vocabulary (CHECK user, system, ai).",
     ("audit_events", "subject_type"): "A subject type named by code (contracts/tenancy.md U3).",

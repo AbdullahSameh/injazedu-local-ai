@@ -1,4 +1,8 @@
-"""PF-M3 operator mapping, guarded rollback and exact restoration of 0014."""
+"""PF-M3 operator mapping, guarded rollback and exact restoration of 0014.
+
+Amended by PF-M3.1 (2026-12-20), FR-953: it upgrades to `0015`, not to head, because it asserts
+0015's own objects. Revision 0016 has its own test.
+"""
 
 import pytest
 from alembic import command
@@ -32,7 +36,7 @@ def test_upgrade_refusal_and_round_trip(test_url: str, migration_config: Config)
             """)
             )
 
-        command.upgrade(migration_config, "head")
+        command.upgrade(migration_config, "0015")
         columns = _user_columns(engine)
         assert columns["is_panel_operator"][2] == "false"
         for suffix in ("secret", "recovery_codes"):
@@ -81,7 +85,7 @@ def test_upgrade_refusal_and_round_trip(test_url: str, migration_config: Config)
                 assert conn.scalar(text("SELECT to_regclass(:name)"), {"name": name}) is None
             assert conn.scalar(text("SELECT to_regproc('public.create_tenant')")) is None
 
-        command.upgrade(migration_config, "head")
+        command.upgrade(migration_config, "0015")
         with engine.connect() as conn:
             assert conn.scalar(text("SELECT count(*) FROM tenant_memberships")) == 2
     finally:

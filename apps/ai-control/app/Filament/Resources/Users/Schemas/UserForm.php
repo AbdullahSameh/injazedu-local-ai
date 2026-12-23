@@ -12,9 +12,9 @@ use Illuminate\Validation\Rules\Password;
 use SensitiveParameter;
 
 /**
- * Name, email, password and panel access. The password follows Filament's own profile page: blank
- * on edit keeps the current one, a confirmation appears once it is typed, and `User`'s `hashed`
- * cast stores the hash — the plain value is never dehydrated anywhere else.
+ * Name, email, password and the super admin switch. The password follows Filament's own profile page: blank on edit keeps
+ * the current one, a confirmation appears once it is typed, and `User`'s `hashed` cast stores the hash. The switch is
+ * never saved with the record: the page hands it to `SuperAdminService`, which holds the rules of P2.
  */
 class UserForm
 {
@@ -56,15 +56,13 @@ class UserForm
                     ->required()
                     ->visible(fn (Get $get): bool => filled($get('password')))
                     ->dehydrated(false),
-                // Disabled — and so never saved — on your own account: switching it off would
-                // sign you out with no one guaranteed left to switch it back on.
-                Toggle::make('is_panel_operator')
-                    ->label(__('Panel access'))
-                    ->default(true)
+                // Disabled on your own account: nobody withdraws their own mark (P2).
+                Toggle::make('is_super_admin')
+                    ->label(__('Super admin'))
+                    ->default(false)
+                    ->dehydrated(false)
                     ->disabled(fn (?User $record): bool => $record !== null && $record->is(Auth::user()))
-                    ->helperText(
-                        __('Off: this account cannot open the admin panel. Your own access cannot be switched off.')
-                    ),
+                    ->helperText(__('A super admin controls every organisation and the Platform screens. Your own mark cannot be withdrawn, and the last one cannot be withdrawn by anyone.')),
             ]);
     }
 }

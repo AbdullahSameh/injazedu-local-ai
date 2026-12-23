@@ -20,6 +20,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use UnitEnum;
+use App\Support\Permission;
+use Filament\Facades\Filament;
 
 /**
  * TG-M6 S3 (`specs/013-tg-m6-alerts/contracts/alerting.md` §7, FR-572): every alert the evaluator
@@ -31,13 +33,21 @@ class Alerts extends Page implements HasTable
 {
     use InteractsWithTable;
 
+    protected static ?int $navigationSort = 70;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBell;
 
     protected string $view = 'filament.pages.alerts';
 
+    // PF-M3.1 T932 (X2): Filament runs this on mount and on every Livewire update, and hides the menu item.
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->can(Permission::AlertsView->value);
+    }
+
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
     }
 
     public static function getNavigationLabel(): string
@@ -71,7 +81,7 @@ class Alerts extends Page implements HasTable
                     ->label(__('Subject'))
                     ->getStateUsing(fn (Alert $record): string => self::subjectText($record))
                     ->url(fn (Alert $record): ?string => self::subjectUrl($record))
-                    ->color('primary'),
+                    ->color(fn (Alert $record): ?string => self::subjectUrl($record) === null ? null : 'primary'),
                 TextColumn::make('repeat')
                     ->label(__('Repeat'))
                     ->getStateUsing(fn (Alert $record): string => $record->repeatText()),
@@ -157,13 +167,20 @@ class Alerts extends Page implements HasTable
         };
     }
 
-    /** The incident's page, the queue for a question, the group's page for a health alert. */
+    /**
+     * The incident's page, the queue for a question, the group's page for a health alert. A subject the
+     * person may not open is plain text (T934, X8, L3).
+     */
     private static function subjectUrl(Alert $record): ?string
     {
+        $user = Filament::auth()->user();
+
         return match ($record->subject_type) {
-            'incident' => IncidentResource::getUrl('view', ['record' => $record->subject_id]),
-            'attention_item' => LiveAttentionQueue::getUrl(),
-            'chat' => TelegramChatResource::getUrl('edit', ['record' => $record->subject_id]),
+            'incident' => $user?->can(Permission::IncidentsView->value)
+                ? IncidentResource::getUrl('view', ['record' => $record->subject_id]) : null,
+            'attention_item' => $user?->can(Permission::AttentionView->value) ? LiveAttentionQueue::getUrl() : null,
+            'chat' => $user?->can(Permission::TelegramGroupsView->value)
+                ? TelegramChatResource::getUrl('edit', ['record' => $record->subject_id]) : null,
             default => null,
         };
     }

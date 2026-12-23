@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * TG-M5.3 (`specs/011-tg-m5-3-attention-judgement/contracts/attention-metrics.md` §2 C10a-C10c, §3):
@@ -33,6 +34,8 @@ use Tests\TestCase;
  */
 class AttentionJudgementFiguresTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
     private function makeChat(): TelegramChat
@@ -129,7 +132,7 @@ class AttentionJudgementFiguresTest extends TestCase
 
     public function test_coverage_intents_and_timeliness_are_the_contracts_numbers(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $otherChat = $this->makeChat();
         $modelA = $this->makeProfile('a');
@@ -199,7 +202,7 @@ class AttentionJudgementFiguresTest extends TestCase
 
     public function test_a_period_with_no_judgements_has_no_attention_block(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $this->makeMessage($chat, 1, now()->subHours(3));
 
@@ -247,7 +250,7 @@ class AttentionJudgementFiguresTest extends TestCase
      */
     public function test_operator_added_items_are_split_by_anchor_status_and_burst_size(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $otherChat = $this->makeChat();
         $model = $this->makeProfile('c10c');
@@ -321,7 +324,7 @@ class AttentionJudgementFiguresTest extends TestCase
 
     public function test_a_period_with_no_operator_added_items_says_so(): void
     {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $this->makeMessage($chat, 1, now()->subHours(3));
 

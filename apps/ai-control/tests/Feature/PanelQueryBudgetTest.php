@@ -1,0 +1,129 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Moderator;
+use App\Models\TelegramChat;
+use App\Models\TelegramUser;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\SignsIn;
+use Tests\TestCase;
+
+/**
+ * PF-M3.1 T963 (the risk table in research.md §3): the one panel must not get slower.
+ *
+ * Every index screen of `/admin` costs a fixed number of queries more than before this milestone
+ * (T901's baseline, research.md §4), and the cost does not grow with the rows on the page.
+ *
+ * The plan said six. Measured on 2026-12-21, the fixed cost is twelve on the cheapest page (alert-rules, which
+ * made two queries before): the organisation's context (set, read twice, reset), the organisation, the
+ * membership, the sign-in level, the member's permissions, the permission catalogue, the feature switches and
+ * the organisation list. Each is read once per request. The budget is twelve, recorded in research.md §4.
+ */
+class PanelQueryBudgetTest extends TestCase
+{
+    use DatabaseTransactions;
+    use SignsIn;
+
+    /** Queries of one page load before PF-M3.1 (research.md §4, T901). */
+    private const BASELINE = [
+        'alert-rules' => 2,
+        'alerts' => 8,
+        'classification-accuracy' => 60,
+        'incidents' => 48,
+        'live-attention-queue' => 30,
+        'model-profiles' => 12,
+        'moderators' => 14,
+        'possible-violations' => 16,
+        'telegram-chats' => 18,
+        'users' => 40,
+    ];
+
+    private const EXTRA = 12;
+
+    private mixed $warmed = null;
+
+    /** Queries of one page load of a screen, as a super admin, who passes every check. */
+    private function queriesOf(string $screen): int
+    {
+        // The first page of a session also writes the audit event for opening an organisation (D8): not a per-page cost.
+        $this->warmed ??= $this->get('/admin/injazedu');
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get('/admin/injazedu/'.$screen)->assertOk();
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
+    }
+
+    public function test_every_index_screen_stays_within_its_fixed_overhead_of_its_baseline(): void
+    {
+        $this->signInAsSuperAdmin();
+
+        $over = [];
+        foreach (self::BASELINE as $screen => $before) {
+            $now = $this->queriesOf($screen);
+            if ($now > $before + self::EXTRA) {
+                $over[] = "{$screen}: {$now} queries, baseline {$before}, allowed ".($before + self::EXTRA);
+            }
+        }
+
+        $this->assertSame([], $over);
+    }
+
+    public function test_a_member_with_a_role_pays_the_same_fixed_overhead(): void
+    {
+        $this->signInWith(['telegram_groups.view', 'moderators.view', 'alerts.view']);
+
+        foreach (['telegram-chats' => 18, 'moderators' => 14, 'alerts' => 8] as $screen => $before) {
+            $now = $this->queriesOf($screen);
+            $this->assertLessThanOrEqual($before + self::EXTRA, $now, "{$screen} made {$now} queries");
+        }
+    }
+
+    public function test_the_cost_does_not_grow_with_the_rows(): void
+    {
+        $this->signInAsSuperAdmin();
+
+        $this->get('/admin/injazedu/alert-rules')->assertOk(); // the first page of a session writes an audit event
+        $this->addRows(2);
+        $few = $this->measureGrowing();
+        $this->addRows(7);
+        $many = $this->measureGrowing();
+
+        $this->assertSame($few, $many, 'A screen made more queries when it had more rows.');
+    }
+
+    /** @return array<string, int> */
+    private function measureGrowing(): array
+    {
+        $counts = [];
+        foreach (['users', 'telegram-chats', 'moderators'] as $screen) {
+            $counts[$screen] = $this->queriesOf($screen);
+        }
+
+        return $counts;
+    }
+
+    private function addRows(int $n): void
+    {
+        for ($i = 0; $i < $n; $i++) {
+            User::factory()->create();
+            $chat = TelegramChat::forceCreate([
+                'chat_id' => -random_int(10_000_000, 2_000_000_000),
+                'chat_type' => 'group',
+                'title' => 'Budget group '.$i,
+                'is_monitored' => true,
+                'bot_status' => 'administrator',
+            ]);
+            $identity = TelegramUser::forceCreate([
+                'tg_user_id' => random_int(10_000_000, 2_000_000_000),
+                'is_bot' => false,
+            ]);
+            Moderator::create(['telegram_user_id' => $identity->id, 'display_name' => 'Budget '.$chat->id]);
+        }
+    }
+}

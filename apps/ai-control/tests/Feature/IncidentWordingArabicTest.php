@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\BuildsIncidentWordingFixtures;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * `IncidentWordingTest` in Arabic (`tg-panel-bilingual-plan.md` §4-§5): the same screens, the same
@@ -20,6 +21,8 @@ use Tests\TestCase;
  */
 class IncidentWordingArabicTest extends TestCase
 {
+    use SignsIn;
+
     use BuildsIncidentWordingFixtures;
     use DatabaseTransactions;
 
@@ -58,7 +61,7 @@ class IncidentWordingArabicTest extends TestCase
 
     public function test_the_standing_sentence_is_present_on_the_list_and_a_full_view_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $incident = $this->makeIncidentWithEveryEvidenceKind();
 
         Livewire::test(ListIncidents::class)
@@ -71,7 +74,7 @@ class IncidentWordingArabicTest extends TestCase
 
     public function test_no_deletion_word_remains_on_the_list_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $this->makeIncidentWithEveryEvidenceKind();
 
         $html = Livewire::test(ListIncidents::class)->html();
@@ -81,7 +84,7 @@ class IncidentWordingArabicTest extends TestCase
 
     public function test_no_deletion_word_remains_on_a_view_page_with_every_evidence_kind(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $incident = $this->makeIncidentWithEveryEvidenceKind();
 
         $html = Livewire::test(ViewIncident::class, ['record' => $incident->getKey()])->html();
@@ -92,7 +95,7 @@ class IncidentWordingArabicTest extends TestCase
 
     public function test_no_deletion_word_remains_on_a_view_page_with_a_purged_anchor(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1);
         $message->forceFill(['original_text' => null, 'text_purged_at' => now()])->save();
@@ -116,7 +119,7 @@ class IncidentWordingArabicTest extends TestCase
     public function test_no_deletion_word_remains_on_a_view_page_with_its_alerts(): void
     {
         // TG-M6 (T542): the Alerts section's trigger, status and reason words.
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $incident = $this->makeIncidentWithEveryEvidenceKind();
         $ruleId = DB::table('alert_rules')->insertGetId([
             'trigger' => 'incident_unhandled',
@@ -154,7 +157,7 @@ class IncidentWordingArabicTest extends TestCase
 
     public function test_no_deletion_word_remains_on_the_possible_violations_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $profile = $this->makeModerationProfile();
         $message = $this->makeMessage($chat, 1);
@@ -169,7 +172,7 @@ class IncidentWordingArabicTest extends TestCase
 
     public function test_no_deletion_word_remains_on_the_classification_accuracy_page(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $profile = $this->makeModerationProfile();
         $this->makeClassification($chat, $this->makeMessage($chat, 1), $profile, [

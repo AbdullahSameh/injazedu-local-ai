@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TelegramChats\Pages;
 
 use App\Filament\Resources\TelegramChats\TelegramChatResource;
 use Filament\Notifications\Notification;
+use App\Filament\Support\OpensForViewers;
 use Filament\Resources\Pages\EditRecord;
 
 /**
@@ -15,6 +16,8 @@ use Filament\Resources\Pages\EditRecord;
  */
 class EditTelegramChat extends EditRecord
 {
+    use OpensForViewers;
+
     protected static string $resource = TelegramChatResource::class;
 
     protected function getHeaderActions(): array

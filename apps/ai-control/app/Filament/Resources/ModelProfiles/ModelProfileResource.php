@@ -17,6 +17,10 @@ use UnitEnum;
 
 class ModelProfileResource extends Resource
 {
+    protected static ?int $navigationSort = 110;
+
+    protected static bool $isScopedToTenant = false;
+
     protected static ?string $model = ModelProfile::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;

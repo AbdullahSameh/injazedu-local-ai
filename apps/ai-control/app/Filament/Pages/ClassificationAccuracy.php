@@ -12,6 +12,8 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use UnitEnum;
+use App\Support\Permission;
+use Filament\Facades\Filament;
 
 /**
  * `control-panel-classification.md` §4 — the model compared against the human labels already
@@ -42,11 +44,19 @@ class ClassificationAccuracy extends Page
     use AttentionJudgementMetrics;
     use ClassificationMetrics;
 
+    protected static ?int $navigationSort = 40;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
+
+    // PF-M3.1 T932 (X2): Filament runs this on mount and on every Livewire update, and hides the menu item.
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->can(Permission::ClassificationAccuracyView->value);
+    }
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('Moderation Intelligence');
+        return __('Telegram groups');
     }
 
     public static function getNavigationLabel(): string

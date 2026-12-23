@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use App\Support\Permission;
 
 /**
  * One reusable action, two entry points (`control-panel-incidents.md` §2): the Incidents list's
@@ -37,6 +38,7 @@ class OpenIncidentAction
     {
         return Action::make('open_incident')
             ->label(__('Open incident'))
+            ->authorize(Permission::IncidentsOpen)
             ->schema([
                 Select::make('telegram_message_id')
                     ->label(__('Message'))
@@ -60,6 +62,7 @@ class OpenIncidentAction
     {
         return Action::make('open_incident')
             ->label(__('Open incident'))
+            ->authorize(Permission::IncidentsOpen)
             ->schema([
                 self::categorySelect(),
                 self::severitySelect(),
@@ -80,6 +83,7 @@ class OpenIncidentAction
     {
         return Action::make('flag_message')
             ->label(__('Flag message'))
+            ->authorize(Permission::IncidentsOpen)
             ->schema([
                 self::categorySelect(),
                 self::severitySelect(),

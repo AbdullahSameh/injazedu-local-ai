@@ -1,6 +1,6 @@
 """Shared by the migration tests' drop-to-empty helpers (PF-M6b, PF-M3).
 
-Drop 0015 before users. The membership and audit foreign keys reference users, and
+Drop 0015 and 0016 before users. The membership and audit foreign keys reference users, and
 the catalogue, tenant seed and function survive a legacy table reset.
 
 Revision 0014's registry and audit table reference no Telegram table, so no CASCADE in those
@@ -29,14 +29,27 @@ def drop_retention_objects(conn: Connection) -> None:
 
 
 def drop_tenancy_objects(conn: Connection) -> None:
+    """Drop PF-M3's objects and PF-M3.1's (0016) before `users`, which they reference.
+
+    The triggers go with their tables, so the trigger functions are dropped after them.
+    """
     for statement in (
         "DROP FUNCTION IF EXISTS create_tenant(text, text, text, text, boolean)",
         "DROP VIEW IF EXISTS tenant_member_capabilities",
         "DROP TABLE IF EXISTS audit_events",
         "DROP TABLE IF EXISTS tenant_role_permissions",
+        "DROP TABLE IF EXISTS tenant_role_capabilities",
+        "DROP TABLE IF EXISTS tenant_features",
+        "DROP TABLE IF EXISTS tenant_security_settings",
+        "DROP TABLE IF EXISTS platform_security_settings",
+        "DROP TABLE IF EXISTS tenant_memberships",
+        "DROP TABLE IF EXISTS tenant_roles",
         "DROP TABLE IF EXISTS capability_roles",
         "DROP TABLE IF EXISTS capabilities",
-        "DROP TABLE IF EXISTS tenant_memberships",
+        "DROP TABLE IF EXISTS features",
         "DROP TABLE IF EXISTS tenants",
+        "DROP FUNCTION IF EXISTS tenant_started()",
+        "DROP FUNCTION IF EXISTS tenant_checked()",
+        "DROP FUNCTION IF EXISTS tenant_membership_stored_role()",
     ):
         conn.execute(text(statement))

@@ -1,0 +1,202 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Filament\Pages\Alerts;
+use App\Filament\Pages\ClassificationAccuracy;
+use App\Filament\Pages\Features;
+use App\Filament\Pages\Home;
+use App\Filament\Pages\LiveAttentionQueue;
+use App\Filament\Pages\PossibleViolations;
+use App\Filament\Pages\Security;
+use App\Filament\Pages\SystemSecurity;
+use App\Filament\Resources\AlertRules\Pages\CreateAlertRule;
+use App\Filament\Resources\AlertRules\Pages\EditAlertRule;
+use App\Filament\Resources\AlertRules\Pages\ListAlertRules;
+use App\Filament\Resources\Incidents\Pages\ListIncidents;
+use App\Filament\Resources\Incidents\Pages\ViewIncident;
+use App\Filament\Resources\Members\Pages\ListMembers;
+use App\Filament\Resources\ModelProfiles\Pages\CreateModelProfile;
+use App\Filament\Resources\ModelProfiles\Pages\EditModelProfile;
+use App\Filament\Resources\ModelProfiles\Pages\ListModelProfiles;
+use App\Filament\Resources\Moderators\Pages\CreateModerator;
+use App\Filament\Resources\Moderators\Pages\EditModerator;
+use App\Filament\Resources\Moderators\Pages\ListModerators;
+use App\Filament\Resources\Moderators\RelationManagers\AssignmentsRelationManager;
+use App\Filament\Resources\Organisations\Pages\CreateOrganisation;
+use App\Filament\Resources\Organisations\Pages\EditOrganisation;
+use App\Filament\Resources\Organisations\Pages\ListOrganisations;
+use App\Filament\Resources\Permissions\Pages\ListPermissions;
+use App\Filament\Resources\Roles\Pages\CreateRole;
+use App\Filament\Resources\Roles\Pages\EditRole;
+use App\Filament\Resources\Roles\Pages\ListRoles;
+use App\Filament\Resources\TelegramChats\Pages\EditTelegramChat;
+use App\Filament\Resources\TelegramChats\Pages\ListTelegramChats;
+use App\Filament\Resources\TelegramChats\RelationManagers\TeamRelationManager;
+use App\Filament\Resources\Users\Pages\CreateUser;
+use App\Filament\Resources\Users\Pages\EditUser;
+use App\Filament\Resources\Users\Pages\ListUsers;
+
+/**
+ * Contract X2's table, as data (PF-M3.1 T927, D-PF-71). AccessWalkTest compares it, in both directions, with what
+ * the panel really has. PermissionMatrixTest is driven by the same list. 'platform' is the super admin mark, null is X3.
+ * Adding a screen, an action or a public method means adding it here with the permission that guards it.
+ */
+final class AccessMap
+{
+    public const PLATFORM = 'platform';
+
+    /** Every page, resource page and relation manager of the panel, and the permission to see it. */
+    public const PAGES = [
+        Home::class => null,
+        LiveAttentionQueue::class => 'attention.view',
+        ListIncidents::class => 'incidents.view',
+        ViewIncident::class => 'incidents.view',
+        PossibleViolations::class => 'possible_violations.view',
+        ClassificationAccuracy::class => 'classification_accuracy.view',
+        Alerts::class => 'alerts.view',
+        ListAlertRules::class => 'alert_rules.view',
+        CreateAlertRule::class => 'alert_rules.manage',
+        EditAlertRule::class => 'alert_rules.manage',
+        ListTelegramChats::class => 'telegram_groups.view',
+        EditTelegramChat::class => 'telegram_groups.view',
+        TeamRelationManager::class => 'telegram_groups.view',
+        ListModerators::class => 'moderators.view',
+        EditModerator::class => 'moderators.view',
+        CreateModerator::class => 'moderators.manage',
+        AssignmentsRelationManager::class => 'moderators.view',
+        ListMembers::class => 'members.manage',
+        Security::class => 'security.manage',
+        Features::class => self::PLATFORM,
+        SystemSecurity::class => self::PLATFORM,
+        ListRoles::class => 'role_permissions.manage',
+        CreateRole::class => 'role_permissions.manage',
+        EditRole::class => 'role_permissions.manage',
+        ListModelProfiles::class => self::PLATFORM,
+        CreateModelProfile::class => self::PLATFORM,
+        EditModelProfile::class => self::PLATFORM,
+        ListUsers::class => self::PLATFORM,
+        CreateUser::class => self::PLATFORM,
+        EditUser::class => self::PLATFORM,
+        ListOrganisations::class => self::PLATFORM,
+        CreateOrganisation::class => self::PLATFORM,
+        EditOrganisation::class => self::PLATFORM,
+        ListPermissions::class => self::PLATFORM,
+    ];
+
+    /**
+     * The addresses after `/admin/{organisation}` that the matrix opens, with the permission that opens each.
+     * The record pages are reached from these through a row.
+     */
+    public const SCREENS = [
+        '/live-attention-queue' => 'attention.view',
+        '/incidents' => 'incidents.view',
+        '/possible-violations' => 'possible_violations.view',
+        '/classification-accuracy' => 'classification_accuracy.view',
+        '/alerts' => 'alerts.view',
+        '/alert-rules' => 'alert_rules.view',
+        '/telegram-chats' => 'telegram_groups.view',
+        '/moderators' => 'moderators.view',
+        '/members' => 'members.manage',
+        '/roles' => 'role_permissions.manage',
+        '/security' => 'security.manage',
+        '/features' => self::PLATFORM,
+        '/system-security' => self::PLATFORM,
+        '/model-profiles' => self::PLATFORM,
+        '/users' => self::PLATFORM,
+        '/organisations' => self::PLATFORM,
+        '/permissions' => self::PLATFORM,
+    ];
+
+    /** The page behind each address above, for replaying a forged update. */
+    public const SCREEN_PAGES = [
+        '/live-attention-queue' => LiveAttentionQueue::class,
+        '/incidents' => ListIncidents::class,
+        '/possible-violations' => PossibleViolations::class,
+        '/classification-accuracy' => ClassificationAccuracy::class,
+        '/alerts' => Alerts::class,
+        '/alert-rules' => ListAlertRules::class,
+        '/telegram-chats' => ListTelegramChats::class,
+        '/moderators' => ListModerators::class,
+        '/members' => ListMembers::class,
+        '/roles' => ListRoles::class,
+        '/security' => Security::class,
+        '/features' => Features::class,
+        '/system-security' => SystemSecurity::class,
+        '/model-profiles' => ListModelProfiles::class,
+        '/users' => ListUsers::class,
+        '/organisations' => ListOrganisations::class,
+        '/permissions' => ListPermissions::class,
+    ];
+
+    /** Every named custom action, and the permission it needs. Standard create, edit and delete go through policies. */
+    public const ACTIONS = [
+        'dismiss_not_a_question' => 'attention.manage',
+        'dismiss_member_discussion' => 'attention.manage',
+        'dismiss_member_answered' => 'attention.manage',
+        'dismiss_message_removed' => 'attention.manage',
+        'open_item_by_hand' => 'attention.manage',
+        'open_incident' => 'incidents.open',
+        'flag_message' => 'incidents.open',
+        'acknowledge_incident' => 'incidents.acknowledge',
+        'resolve_incident' => 'incidents.resolve',
+        'close_false_positive' => 'incidents.close_false_positive',
+        'use_as_alert_destination' => 'alert_destination.manage',
+        'stop_using_as_alert_destination' => 'alert_destination.manage',
+        'add_member' => 'group_teams.manage',
+        'add_to_group' => 'group_teams.manage',
+        'end_membership' => 'group_teams.manage',
+        'replace_membership' => 'group_teams.manage',
+        'addMember' => 'members.manage',
+        'changeRole' => 'members.manage',
+        'endMembership' => 'members.manage',
+        'makeOwner' => 'members.manage',
+        'reset_role' => 'role_permissions.manage',
+        'archive_role' => 'role_permissions.manage',
+        'set_own_minimum' => 'security.manage',
+        'set_platform_minimum' => self::PLATFORM,
+        'switch_system_feature' => self::PLATFORM,
+        'switch_organisation_feature' => self::PLATFORM,
+        'switch_app' => self::PLATFORM,
+        'switch_email_code' => self::PLATFORM,
+        'send_test_email' => self::PLATFORM,
+        'confirm_test_email' => self::PLATFORM,
+        'set_super_admin_minimum' => self::PLATFORM,
+        'nameOwner' => self::PLATFORM,
+        'suspend' => self::PLATFORM,
+        'reactivate' => self::PLATFORM,
+        'reset_authenticator' => self::PLATFORM,
+        'unlock_sign_in' => self::PLATFORM,
+        // The code form of the sign-in page (PF-M3.1 T954): it works before there is a person, so no permission holds it (X3).
+        'resend' => null,
+    ];
+
+    /**
+     * The public methods our own page classes declare, because a browser can call them (D-PF-71). Each is guarded by
+     * its page's canAccess() on every update; the matrix replays one of them as a person without the permission.
+     */
+    public const METHODS = [
+        Home::class => ['getTitle', 'getWidgets'],
+        Alerts::class => ['getTitle', 'table'],
+        ClassificationAccuracy::class => [
+            'getTitle', 'mount', 'groupOptions', 'blocks', 'volume', 'ruleBaseline', 'modelKeptQuestions',
+            'dismissalBreakdown', 'attentionVolume', 'attentionOperatorAdded', 'attentionBlocks', 'intentBreakdown', 'ratio',
+        ],
+        LiveAttentionQueue::class => [
+            'getTitle', 'mount', 'table', 'figuresByGroup', 'figuresByModerator', 'humanDuration', 'p90Display', 'shareDisplay',
+        ],
+        PossibleViolations::class => ['getTitle', 'table'],
+        ListIncidents::class => [
+            'mount', 'figuresByGroup', 'figuresByModerator', 'viaDisplay', 'totalFigures', 'humanDuration', 'p90Display',
+            'shareDisplay', 'openerLabel', 'latencyRows',
+        ],
+        EditRole::class => ['getSubheading'],
+        Security::class => ['getTitle', 'content'],
+        Features::class => ['getTitle', 'content', 'table'],
+        SystemSecurity::class => ['getTitle', 'content'],
+        EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],
+        EditTelegramChat::class => ['save', 'saveFormComponentOnly', 'form'],
+        AssignmentsRelationManager::class => ['form', 'table'],
+        TeamRelationManager::class => ['form', 'table'],
+    ];
+}

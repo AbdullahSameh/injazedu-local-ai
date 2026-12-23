@@ -5,7 +5,8 @@ clarifications of 2026-12-10 (§4.3), your retention approval (§4.4), your fina
 and CI deferred on 2026-12-11 (§4.6)
 · **Status**: planning complete (2026-12-10, §4.5). *Implementation, 2026-12-16:* steps 1 and 2 (PF-M1a, PF-M6b) are
 live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is implemented in development
-(`specs/016-pf-m3-tenancy-identity/`), awaiting the operator's approval and the deploy. *Planning-time note:*
+(`specs/016-pf-m3-tenancy-identity/`), awaiting the operator's approval and the deploy. *2026-12-21:* PF-M3 is merged (PR #27) and not deployed; PF-M3.1 (step 3a,
+`specs/017-pf-m3-1-one-panel-roles/`) is implemented in development and not committed. The two deploy together. *Planning-time note:*
 nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
@@ -108,7 +109,7 @@ domain plans listed in §0.
   - opening policies `OP0`…`OP3` and must-open rules `MO-1`…`MO-4` (decision plan §6.1, §7.1);
   - workload inputs `WL-1`…`WL-8` (§8.5, deferred);
   - benchmark questions, configurations and tasks `PF-M2-B1`…`B7`, `PF-M2-C1`…`C5`, `PF-M2-O1`…`O4` (§14.3);
-  - rules `R-1`…`R-11` (§5.5), guarantees `C-1`…`C-12` (§9), open decisions `G1`…`G22` (§19);
+  - rules `R-1`…`R-12` (§5.5), guarantees `C-1`…`C-12` (§9), open decisions `G1`…`G22` (§19);
   - messaging policy rules `P1`…`P14` (omnichannel §7).
 
   None of them refers to an existing label with a similar name: TG-M5's P1–P5, TG-M5.1's G1–G6, TG-M5.2's R1–R3,
@@ -514,7 +515,8 @@ query ─► normalise ─► full-text top-30 (KB-M1: the whole answer, served 
   - It answers 200 only after commit.
   - It never logs a body.
 - **R-3 — The panel never calls a platform or a model.** Sends, template operations and hybrid retrievals are
-  database request rows that Python processes.
+  database request rows that Python processes. **Amended by PF-M3.1 (2026-12-20)**. The panel may send security codes and a test
+  email to its own accounts, and no other email.
 - **R-4 — Every outbound message passes the messaging policy engine.** Platform send calls exist in exactly one
   sender module per channel family, behind runtime guards. This generalises TG-M6's V and N rules.
 - **R-5 — No message text, PII, credential or token appears in any log line.** `tenant_id` joins the log
@@ -538,6 +540,10 @@ query ─► normalise ─► full-text top-30 (KB-M1: the whole answer, served 
   approve the class's exact scope** (multi-tenant §10.1, MTD-20), and before its first deadline only if you have.
   The one approved exception to "same milestone": raw webhook bodies (`inbound_events.body`, PF-M4-E2) get their
   30-day purge in PF-M6a (your decision 9), which lands before the pilot's first customer message (ISS-54).
+- **R-12 — A feature ships with its controls in the panel** (added 2026-12-20, PF-M3.1). Its operator can switch it on
+  and off, change its settings, see its status, test it, control who may use it, and have every change audited, without
+  a server command. Each milestone's spec carries a **Controls** table with these six rows. A row left out needs a
+  written reason and your approval.
 
 ---
 
@@ -882,7 +888,7 @@ You run it, or approve my running it. It returns counts only: no text, no names,
 | # | Guarantee | How it is checked |
 |---|---|---|
 | C-1 | The full existing Python and PHP suites pass unchanged in every milestone. A test changes only through a dated amendment named in that milestone's spec. | `make check` before every PR (CI deferred, G22) |
-| C-2 | Telegram moderation behaviour, screens, URLs, figures and bot silence stay identical. *Amended 2026-12-08:* until DE-M4 switches an opening policy on for a group; from then on, that group's figures are reported per rollout era, and the same SQL still gives the same values for every earlier era. | A figure-snapshot test: same SQL, same values on a fixture database, before and after each schema milestone; per era from DE-M4 |
+| C-2 | Telegram moderation behaviour, screens, URLs, figures and bot silence stay identical. *Amended 2026-12-08:* until DE-M4 switches an opening policy on for a group; from then on, that group's figures are reported per rollout era, and the same SQL still gives the same values for every earlier era. | A figure-snapshot test: same SQL, same values on a fixture database, before and after each schema milestone; per era from DE-M4<br>**Amended by PF-M3.1 (2026-12-20)**. The screens' addresses move to `/admin/injazedu/…`, and every old address redirects. Behaviour, figures and the bot do not change. |
 | C-3 | Migrations are expand-only, and nothing existing is dropped or renamed without a separate contract step and approval. Every revision has a downgrade, and `deploy.sh` dumps before migrating. | Migration tests; deploy script |
 | C-4 | New behaviour ships behind default-off switches stored in the database (`rollout_eras`, `channel_accounts.sending_enabled`) | Spec acceptance |
 | C-5 | The scheduler cutover (PF-M1b) overlaps the poller tick through the shared `ai:tg:tick:lease`. The poller tick is removed only after a 14-day soak, behind a setting that restores it. | PF-M1-A2 (b) |
@@ -890,7 +896,7 @@ You run it, or approve my running it. It returns counts only: no text, no names,
 | C-7 | Legacy tables get `tenant_id` only in PF-M7, defaulting to 1 first, so code that is not yet tenant-aware keeps working | PF-M7 steps |
 | C-8 | Redis key names of existing features stay until PF-M7, which renames them in one coordinated deploy with a drain | PF-M7 runbook |
 | C-9 | The moderation bot's token, groups and alert group are never touched by communication work; the support bot has its own token | Runtime guard test (CM-M6) |
-| C-10 | `/admin` stays; the inbox is a new panel; admin navigation only gains entries<br>**Amended by PF-M3 (2026-12-16)**. `/admin` keeps every screen, address and navigation entry, and gains the MFA step at sign-in (`AdminPanelUnchangedTest`). Its access rule stays `is_panel_operator` alone (MTD-06). | PHP tests |
+| C-10 | `/admin` stays; the inbox is a new panel; admin navigation only gains entries<br>**Amended by PF-M3 (2026-12-16)**. `/admin` keeps every screen, address and navigation entry, and gains the MFA step at sign-in (`AdminPanelUnchangedTest`). Its access rule stays `is_panel_operator` alone (MTD-06).<br>**Amended by PF-M3.1 (2026-12-20)**. `/admin` becomes the one panel and the inbox is built inside it. Access is a membership or the super admin mark, each screen needs a permission, and every old address redirects. | PHP tests |
 | C-11 | Existing model profiles and roles are unchanged; new roles are added, never repurposed | Seed and constraint tests |
 | C-12 | Every milestone documents a rollback, rehearsed in development before production | Spec acceptance |
 
@@ -993,7 +999,7 @@ is `docs/plan/side/contabo-production-deployment-plan.md`.
 | ISS-22 | Capacity | Disk growth: 96 GB at 44%; media; raw text; `chat_member` volume | SA:532; CP:127 | PF-M0, PF-M6b | Disk alert at 75%; growth projection per data class |
 | ISS-23 | Capacity | One global incidents advisory lock | `apps/ai-api/app/application/moderation/locks.py:45-62`; `apps/ai-control/app/Models/ModerationIncident.php:213` | PF-M7 | Lock keyed by tenant in both languages; contention test across two tenants |
 | ISS-24 | Security | FastAPI is unauthenticated, with `/docs` and `/openapi.json` enabled | `apps/ai-api/app/main.py:32-49` | PF-M1a | Production config → 404 for `/docs`, `/redoc`, `/openapi.json` (test) |
-| ISS-25 | Security | Public panel with password-only sign-in; an exploit probe seen | SA:42-48 | PF-M3 | Owner and admin cannot finish sign-in without a second factor |
+| ISS-25 | Security | Public panel with password-only sign-in; an exploit probe seen | SA:42-48 | PF-M3 | Owner and admin cannot finish sign-in without a second factor<br>**Amended by PF-M3.1 (2026-12-20)**. PF-M3 alone no longer closes this. It closes when the super admin minimum in production is email code or stronger. |
 | ISS-26 | Security | No fail2ban | SA:455-460 | PF-M0 | Decision recorded; if adopted, a ban after N failures is verified |
 | ISS-27 | Security | Runtime roles hold full DML on every table; append-only rests on Eloquent hooks only | `infra/postgres/initdb/01-roles.sql:20-23` | PF-M6b, PF-M3, PF-M7 | Privilege tests: UPDATE and DELETE refused on append-only tables for `ai_app` and `ai_control` |
 | ISS-28 | Security | No store for per-tenant channel secrets | `.env.example`; `model_profiles.api_key_env` | PF-M4b (a server secret file until then) | The panel writes tokens and cannot read them (test); a rotation drill passes |
@@ -1049,7 +1055,8 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | PF-M1a | Runtime reliability, part a: scheduler process, health signals, hygiene (CI deferred, G22) | master | E | — | PF-M6b, PF-M4a, CM-M1, PF-M1b |
 | PF-M1b | Runtime reliability, part b: event recovery, the moderation-job takeover, the soak | master | E | PF-M1a | — |
 | PF-M2 | Model runtime benchmark and mixed-load replay | master | M (O window) | — (WL-1…WL-8 deferred; reports ceilings) | KB-M2; DE-M1b's real-model numbers |
-| PF-M3 | Tenancy and identity foundation (three pilot roles) | multi-tenant | E | — | DE-M1a, CM-M1, KB-M1, PF-M4a |
+| PF-M3 | Tenancy and identity foundation (three pilot roles) | multi-tenant | E | — | PF-M3.1 |
+| PF-M3.1 | One panel, custom roles and security settings (added 2026-12-20; `docs/plan/platform/side/pf-m3-1-one-panel-roles-security.md`) | side | E | PF-M3 | DE-M1a, CM-M1, KB-M1, PF-M4a |
 | PF-M4a | Public ingress and media store; tokens in server secret files | master | E + O | PF-M1a, PF-M3 | CM-M2, PF-M6a, PF-M4b |
 | PF-M4b | Credentials vault and the panel credentials form | master | E + O | PF-M4a | credentials entered in the panel; PF-M9 |
 | PF-M5 | Isolation hardening (RLS, the database layer of the leakage suite) | multi-tenant | E | CM-M1 | tenant #2 |
@@ -1098,6 +1105,7 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | 1 | PF-M1a | Scheduler process, health signals, hygiene (CI deferred, G22) |
 | 2 | PF-M6b | Automated retention, ready before 2027-01-15. Telegram text archived (option C); a purge class runs only after your scope approval and confirmation. |
 | 3 | PF-M3 | Tenancy and identity, three pilot roles |
+| 3a | PF-M3.1 | One panel, custom roles, security settings (added 2026-12-20). Deployed together with PF-M3. PF-M3.2, audit history and system health in the panel, follows it. |
 | 4 | DE-M1a | Labelling page, **timeboxed** (proposed ≤ 5 working days). If it would take longer or delay the pilot, it resumes after CM-M4 starts (your decision 4). Once it is live, the first round (100 + 100) is labelled alongside the next steps. |
 | 5 | CM-M1 | Messaging foundation |
 | 6 | PF-M4a | Ingress and media store; the WhatsApp token in a secret file |
@@ -1661,6 +1669,7 @@ wrote it. A send needs both.
   **Amended by PF-M3 (2026-12-16)**. MFA for agents decided 2026-12-16: optional. The matrix is confirmed as each capability's
   default, which owners and admins adjust per tenant (multi-tenant MTD-07, MTD-11). Open: supervisor and viewer with
   CM-M7.
+  **Amended by PF-M3.1 (2026-12-20)**. MFA is a minimum per organisation, for every role. Roles are created per organisation.
 - **G7** Whether moderation becomes a SaaS product.
 - **G8** KB approvers, and whether four eyes are required.
 - **G9** Who labels DE-M0, and how much. *Decided 2026-12-08:* you and the moderation team; a first round of 100
@@ -1697,7 +1706,7 @@ before.
 | G3 Instagram login path | CM-M5 | CM-M5 |
 | G4 Telegram Business connection | CM-M6 | — (the bot path works without it) |
 | G5 backup and monitoring vendors | PF-M0, operator track | PF-M1-A5 acceptance; the pilot (PD-15) |
-| G6 MFA for agents | PF-M3<br>**Amended by PF-M3 (2026-12-16)**. Decided: optional for agents. | — |
+| G6 MFA for agents | PF-M3<br>**Amended by PF-M3 (2026-12-16)**. Decided: optional for agents.<br>**Amended by PF-M3.1 (2026-12-20)**. Set per organisation. | — |
 | G7 moderation as a product | When a second tenant needs moderation | PF-M7 |
 | G8 KB approvers, four eyes | KB-M1 | KB-M1 |
 | G9 later label rounds | After DE-M1a's first round | — |

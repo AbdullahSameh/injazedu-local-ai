@@ -9,6 +9,9 @@ use App\Filament\Resources\Incidents\Tables\IncidentsTable;
 use App\Filament\Support\ModelView;
 use App\Models\Alert;
 use App\Models\AlertRule;
+use App\Models\Capability;
+use App\Models\Feature;
+use App\Models\TenantRole;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionClass;
@@ -185,8 +188,10 @@ class PanelTranslationCoverageTest extends TestCase
         $source = $this->source();
         $held = [
             ...$this->labelConstantValues(), ...self::DISPLAYED_CODES,
-            // D-PF-57: these come from revision 0015. CapabilityLabelsTest checks the live catalogue.
-            'Manage members and roles', 'Manage role permissions',
+            // D-PF-57, amended by PF-M3.1 (2026-12-20), FR-953: these come from the database, not the source.
+            // CapabilityLabelsTest checks that each one has its Arabic.
+            ...Capability::pluck('label')->all(), ...Capability::pluck('group_label')->all(),
+            ...TenantRole::whereNotNull('template')->pluck('name')->all(), ...Feature::pluck('label')->all(),
         ];
         $stale = [];
 

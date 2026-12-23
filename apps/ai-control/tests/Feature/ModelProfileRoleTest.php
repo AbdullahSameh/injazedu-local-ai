@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T073 (US7, `control-panel-classification.md` §2.4 R1-R2, FR-058, SC-010): the roster's role
@@ -17,15 +18,16 @@ use Tests\TestCase;
  * covers it unchanged — activating a classification model never touches the `llm` role, and
  * vice versa, and deactivating the only active moderation profile is refused exactly as it is
  * for any other role.
+ *
+ * Amended by PF-M3.1 (2026-12-20), FR-953 and X2: this is a Platform screen, so the test signs in as the
+ * super admin. The Admin role no longer opens it. No assertion changes.
  */
 class ModelProfileRoleTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): void
-    {
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
-    }
 
     private function makeProfile(array $overrides = []): ModelProfile
     {
@@ -44,7 +46,7 @@ class ModelProfileRoleTest extends TestCase
 
     public function test_the_form_and_filter_offer_the_moderation_role(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         Livewire::test(CreateModelProfile::class)
             ->fillForm([
@@ -66,7 +68,7 @@ class ModelProfileRoleTest extends TestCase
 
     public function test_activating_a_second_moderation_profile_deactivates_the_first_and_leaves_llm_unchanged(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         $activeLlm = $this->makeProfile(['role' => 'llm', 'is_active' => true]);
         $incumbentModeration = $this->makeProfile(['role' => 'moderation', 'is_active' => true]);
@@ -84,7 +86,7 @@ class ModelProfileRoleTest extends TestCase
 
     public function test_activating_a_different_llm_profile_leaves_the_moderation_profile_unchanged(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         $activeModeration = $this->makeProfile(['role' => 'moderation', 'is_active' => true]);
         $incumbentLlm = $this->makeProfile(['role' => 'llm', 'is_active' => true]);
@@ -102,7 +104,7 @@ class ModelProfileRoleTest extends TestCase
 
     public function test_deactivating_the_only_active_moderation_profile_is_refused(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsSuperAdmin();
 
         $onlyActive = $this->makeProfile(['role' => 'moderation', 'is_active' => true]);
 

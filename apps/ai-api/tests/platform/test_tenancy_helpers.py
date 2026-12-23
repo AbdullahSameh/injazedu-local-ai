@@ -82,8 +82,9 @@ def test_subject_pair_and_ids_only_log(
     user = add_user(migrator, "subject-test")
     membership = migrator.scalar(
         text("""
-            INSERT INTO tenant_memberships (tenant_id, user_id, role)
-            VALUES (1, :user, 'agent') RETURNING id
+            INSERT INTO tenant_memberships (tenant_id, user_id, role_id)
+            SELECT 1, :user, id FROM tenant_roles WHERE tenant_id = 1 AND template = 'agent'
+            RETURNING id
         """),
         {"user": user},
     )

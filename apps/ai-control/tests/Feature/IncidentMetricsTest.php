@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T059 (US6): the Incidents list's figures table (`contracts/incident-metrics.md` §2-§4,
@@ -30,15 +31,10 @@ use Tests\TestCase;
  */
 class IncidentMetricsTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -193,7 +189,7 @@ class IncidentMetricsTest extends TestCase
 
     public function test_the_figures_table_renders_the_same_numbers_the_python_statements_compute(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         // Handled: resolved well within the 24h default ceiling.
@@ -215,7 +211,7 @@ class IncidentMetricsTest extends TestCase
 
     public function test_p90_renders_the_suppression_reason_below_the_sample_floor(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         config(['moderation.percentile_min_samples' => 10]);
         $chat = $this->makeChat();
 
@@ -232,7 +228,7 @@ class IncidentMetricsTest extends TestCase
 
     public function test_a_null_figure_renders_no_data_not_zero_seconds(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         // Flagged but never acknowledged, confirmed or enforced — every timing is NULL.
@@ -250,7 +246,7 @@ class IncidentMetricsTest extends TestCase
 
     public function test_a_zero_denominator_renders_the_handled_share_as_a_dash(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         // Within window: neither handled nor missed yet — the handled-share denominator is zero.
@@ -268,7 +264,7 @@ class IncidentMetricsTest extends TestCase
 
     public function test_moderator_rows_have_no_detection_latency_column(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $moderator = $this->makeModerator();
 
@@ -300,7 +296,7 @@ class IncidentMetricsTest extends TestCase
      */
     public function test_detection_latency_renders_one_row_per_opener(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $operatorDetectedAt = now()->subDays(1);
@@ -334,7 +330,7 @@ class IncidentMetricsTest extends TestCase
      */
     public function test_the_page_contains_no_average_and_no_composite_score(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $detectedAt = now()->subHours(1);

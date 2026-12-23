@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T532 (TG-M6, US2; `alerting.md` S4, S5): an incident resolved or closed from the alert group.
@@ -29,6 +30,8 @@ use Tests\TestCase;
  */
 class IncidentAlertTimelineTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
     private TelegramChat $chat;
@@ -40,7 +43,7 @@ class IncidentAlertTimelineTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->actingAs(User::factory()->create(['is_panel_operator' => true]));
+        $this->signInAsModerator();
 
         $this->chat = TelegramChat::forceCreate([
             'chat_id' => -random_int(10_000_000, 2_000_000_000),

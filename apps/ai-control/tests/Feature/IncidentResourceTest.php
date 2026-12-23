@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Tests\Support\SignsIn;
 
 /**
  * T052 (US5): the list's filters (status, category, severity, group, responsible moderator,
@@ -26,15 +27,10 @@ use Tests\TestCase;
  */
 class IncidentResourceTest extends TestCase
 {
+    use SignsIn;
+
     use DatabaseTransactions;
 
-    private function actingAsPanelOperator(): User
-    {
-        $user = User::factory()->create(['is_panel_operator' => true]);
-        $this->actingAs($user);
-
-        return $user;
-    }
 
     private function makeChat(array $overrides = []): TelegramChat
     {
@@ -119,7 +115,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_the_list_filters_narrow_correctly(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chatA = $this->makeChat(['title' => 'Group A']);
         $chatB = $this->makeChat(['title' => 'Group B']);
         $moderator = $this->makeModerator('Filter Moderator');
@@ -188,7 +184,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_the_status_filter_narrows_by_the_derived_state(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $open = $this->makeIncident($chat, $this->makeMessage($chat, 1));
@@ -203,7 +199,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_no_team_badge_when_the_group_has_nobody_on_its_team(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -215,7 +211,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_age_shows_a_human_duration_while_open(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1), [
             'detected_at' => now()->subHours(3),
@@ -228,7 +224,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_age_took_reads_acted_before_flagging_for_a_pre_flag_resolution(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1, ['sent_at' => now()->subHours(3)]);
         $incident = $this->makeIncident($chat, $message, ['detected_at' => now()->subHour()]);
@@ -250,7 +246,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_the_view_page_has_all_six_sections(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -265,7 +261,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_the_evidence_trail_lists_every_row_with_fixed_labels_and_captured_ids(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1, ['sent_at' => now()->subHours(3)]);
         $incident = $this->makeIncident($chat, $message, ['detected_at' => now()->subHours(2)]);
@@ -310,7 +306,7 @@ class IncidentResourceTest extends TestCase
      */
     public function test_an_eyes_reaction_reads_as_handled_names_its_resolver_and_closes_the_panel_acts(): void
     {
-        $operator = $this->actingAsPanelOperator();
+        $operator = $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1, ['sent_at' => now()->subHours(3)]);
         $incident = $this->makeIncident($chat, $message, ['detected_at' => now()->subHours(2)]);
@@ -357,7 +353,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_a_missing_timing_reads_no_evidence_never_zero(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -368,7 +364,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_a_purged_anchor_shows_text_removed_with_everything_else_intact(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $message = $this->makeMessage($chat, 1, [
             'original_text' => null,
@@ -384,7 +380,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_the_bot_not_administrator_notice_appears_only_when_not_administrator(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
 
         $notAdmin = $this->makeChat(['bot_status' => 'member']);
         $incidentA = $this->makeIncident($notAdmin, $this->makeMessage($notAdmin, 1));
@@ -399,7 +395,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_the_channel_sender_notice_appears_only_for_a_channel_sent_anchor(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
 
         $channelSent = $this->makeMessage($chat, 1, [
@@ -422,7 +418,7 @@ class IncidentResourceTest extends TestCase
      */
     public function test_the_model_classification_note_is_replaced_by_the_models_view(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat();
         $incident = $this->makeIncident($chat, $this->makeMessage($chat, 1));
 
@@ -433,7 +429,7 @@ class IncidentResourceTest extends TestCase
 
     public function test_arabic_fields_carry_dir_auto(): void
     {
-        $this->actingAsPanelOperator();
+        $this->signInAsModerator();
         $chat = $this->makeChat(['title' => 'مجموعة اختبار']);
         $message = $this->makeMessage($chat, 1, ['original_text' => 'رسالة عربية']);
         $incident = $this->makeIncident($chat, $message);
