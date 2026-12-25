@@ -48,6 +48,7 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
 
 - **H4** A note is an object with `code`, plus whole numbers, and at most `queue` or `job` with a fixed name. Anything
   else is refused before it is written.
+  *Amended by DE-M1a (2026-12-25): `label_rounds` is a second fixed job name.*
 
 ## R — The recorder
 
@@ -108,6 +109,7 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
 | queue `moderation_attention` | Question detection | رصد الأسئلة |
 | queue `moderation_classify` | Classification | التصنيف |
 | job `retention_daily` | Daily retention count | العد اليومي للاحتفاظ بالبيانات |
+| job `label_rounds` (DE-M1a) | Label round check | فحص جولات الوسم |
 
 **The sentences**
 

@@ -29,12 +29,17 @@ def drop_retention_objects(conn: Connection) -> None:
 
 
 def drop_tenancy_objects(conn: Connection) -> None:
-    """Drop PF-M3's objects, PF-M3.1's (0016) and PF-M3.2's (0017) before `users`, which they
-    reference.
+    """Drop PF-M3's objects, PF-M3.1's (0016), PF-M3.2's (0017) and DE-M1a's (0018) before `users`,
+    which they reference.
 
     The triggers go with their tables, so the trigger functions are dropped after them.
     """
     for statement in (
+        "DROP VIEW IF EXISTS decision_label_results",
+        "DROP TABLE IF EXISTS decision_labels",
+        "DROP TABLE IF EXISTS label_samples",
+        "DROP TABLE IF EXISTS label_strata",
+        "DROP TABLE IF EXISTS label_rounds",
         "DROP FUNCTION IF EXISTS create_tenant(text, text, text, text, boolean)",
         "DROP VIEW IF EXISTS tenant_member_capabilities",
         "DROP TABLE IF EXISTS audit_events",

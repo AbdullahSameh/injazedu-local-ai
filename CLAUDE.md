@@ -1,5 +1,34 @@
 <!-- SPECKIT START -->
-Active feature: **PF-M3.2 (a) — Audit history and system health in the panel** (`specs/018-pf-m3-2-audit-and-health/`),
+Active feature: **DE-M1a — Labelling page and sampler** (`specs/019-de-m1a-labelling/`), branch `de-m1a/labelling` (created
+by the operator, 2026-12-25). Step 4 of the platform order, before CM-M1, limited to about 5 working days.
+
+> **Status (2026-12-25): implemented, awaiting the operator.** T1101…T1140 and T1142 are done; evidence in `research.md` §4.
+> - **T1140:** closed by the operator (2026-12-25). Step 7 (settle a disagreement) was accepted as tested, not seen in the
+>   panel (`research.md` §4.4).
+> - **T1141 (operator):** approve the page, commit, merge and deploy alone (`0017 → 0018`).
+> - **T1143 (operator):** the first round. The guide (`docs/runbooks/labelling-guide.md`) and G16 (the meaning of "harm if
+>   missed", guide §4) still wait for approval. They block that round, not the deploy.
+> - **The guide's text is in two places,** the runbook and `LabellingGuide.php`. A change to it needs a new `VERSION` and a new
+>   pinned hash in `LabellingGuideTest`.
+> - `ai_control` can only read the drawn tables, so PHP tests use the temporary copies in `SeedsLabelRounds`.
+> - **Rollback:** Platform › Features › Labelling, off. `0018`'s downgrade refuses while a label exists.
+
+Read first for DE-M1a:
+- `spec.md`: FR-1101…FR-1135, SC-1101…SC-1115. The plan of record is `docs/plan/intelligence/ai-decision-engine-plan.md` §13.
+- `plan.md` (six steps, one deploy), `research.md` (F51–F59, D-DE-01…D-DE-15), `data-model.md` (revision `0018`), `tasks.md`
+  (T1101–T1143) and `quickstart.md`.
+- `contracts/sampling.md` (R, F, S, A, C, J, N, L) and `contracts/labelling.md` (X, B, Q, V, D, E, N, L), with every English and
+  Arabic string.
+
+In one line: **people label a fair sample of real bursts in the panel, without any hint of what the system did.**
+- **The labelling page is blind by its queries:** `LabelBurst` is its only reader of text, and no query of the page may name an
+  item, incident, classification, judgement or stratum table.
+- **Python draws, PHP shows.** The panel inserts a round; the job `label_rounds` draws it. Strata, shares and bursts are never
+  computed in PHP.
+- **Labels are append-only and hold no text.** N and n are stored once, per stratum and week.
+- **Moderation is only read.** The `labelling` packages import nothing from moderation; `app/workers/tasks/labelling.py` joins them.
+
+Previous active feature: **PF-M3.2 (a) — Audit history and system health in the panel** (`specs/018-pf-m3-2-audit-and-health/`),
 branch `pf-m3.2/audit-and-health` (created by the operator, 2026-12-24). It follows step 3a of the platform order, before DE-M1a.
 
 > **Status (2026-12-25): live in production; closed.** Merged as `681ab83` (PR #30) and deployed alone

@@ -3,8 +3,8 @@
 namespace App\Support;
 
 /**
- * The 22 permissions: 21 of revision 0016 (data-model §4, D-PF-69) and `audit.view` of 0017. A misspelt key is an error here, and
- * PermissionCatalogueTest compares this list with the `capabilities` table.
+ * The 24 permissions: 21 of revision 0016 (data-model §4, D-PF-69), `audit.view` of 0017 and the two labelling ones of 0018.
+ * A misspelt key is an error here, and PermissionCatalogueTest compares this list with the `capabilities` table.
  *
  * `screenPermission()` names the permission that shows the screen an action lives on. A role that gets
  * the action in the form gets this one with it (R9). A permission that is itself a screen's permission
@@ -34,6 +34,8 @@ enum Permission: string
     case RolePermissionsManage = 'role_permissions.manage';
     case SecurityManage = 'security.manage';
     case AuditView = 'audit.view';
+    case LabelsCreate = 'labels.create';
+    case LabelRoundsManage = 'label_rounds.manage';
 
     public function screenPermission(): self
     {

@@ -124,7 +124,8 @@ class RolesResourceTest extends TestCase
         $this->owner();
         $page = Livewire::test(CreateRole::class);
 
-        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management'] as $group) {
+        // Amended by DE-M1a (2026-12-25), FR-1126: the group Labelling is the eighth.
+        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management', 'labelling'] as $group) {
             $page->assertFormFieldExists("permissions.{$group}", function (CheckboxList $field): bool {
                 $this->assertTrue($field->isSearchable());
                 $this->assertTrue($field->isBulkToggleable());
@@ -138,7 +139,7 @@ class RolesResourceTest extends TestCase
         }
         // Every real permission is offered once.
         $offered = [];
-        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management'] as $group) {
+        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management', 'labelling'] as $group) {
             $page->assertFormFieldExists("permissions.{$group}", function (CheckboxList $field) use (&$offered): bool {
                 $offered = [...$offered, ...array_keys($field->getOptions())];
 

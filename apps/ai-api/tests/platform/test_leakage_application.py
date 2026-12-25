@@ -23,6 +23,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
 from tests.platform.conftest import add_user
+from tests.platform.labelling_rows import LABEL, SAMPLE, STRATUM, insert, ready_round
 
 ONE = TenantId(1)
 
@@ -112,6 +113,31 @@ def test_a_composite_foreign_key_refuses_the_other_tenants_parent(
             migrator.execute(insert_child, {"t": ONE, "p": parent_two})
 
     migrator.execute(insert_child, {"t": mirror.two, "p": parent_two})
+
+
+def test_a_label_round_never_holds_the_other_tenants_rows(
+    migrator: Connection, mirror: Mirror
+) -> None:
+    """Added by DE-M1a (2026-12-25), G3. The actor's own case, `draw_label_rounds` for another
+    tenant, is in `tests/labelling/test_rounds.py`, because the draw commits."""
+    user = add_user(migrator, "leak-labels")
+    round_one, stratum_one = ready_round(migrator, user, tenant=ONE)
+    round_two, stratum_two = ready_round(migrator, user, tenant=mirror.two)
+    sample_two = insert(
+        migrator, "label_samples", SAMPLE, tenant_id=mirror.two, round_id=round_two,
+        stratum_id=stratum_two,
+    )  # fmt: skip
+
+    for table, base, parents in (
+        ("label_strata", {**STRATUM, "week": "2"}, {"round_id": round_two}),
+        ("label_samples", SAMPLE, {"round_id": round_two, "stratum_id": stratum_two}),
+        ("label_samples", SAMPLE, {"round_id": round_one, "stratum_id": stratum_two}),
+        ("label_samples", SAMPLE, {"round_id": round_two, "stratum_id": stratum_one}),
+        ("decision_labels", LABEL, {"sample_id": sample_two, "labeller_user_id": user}),
+    ):
+        with pytest.raises(IntegrityError, match="_fkey"):
+            with migrator.begin_nested():
+                insert(migrator, table, base, tenant_id=ONE, **parents)
 
 
 # Item 4 — an actor given a mismatched (tenant_id, id) pair.

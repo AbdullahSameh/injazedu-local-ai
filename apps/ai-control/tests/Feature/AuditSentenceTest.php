@@ -105,6 +105,10 @@ class AuditSentenceTest extends TestCase
             ['sign_in_minimum.changed', ['scope' => 'super_admins', 'from' => 1, 'to' => 3], 'Changed the super admin minimum: level 1 → level 3', 'تغيير الحد الأدنى للمشرف العام من المستوى 1 إلى المستوى 3'],
             ['mail_test.sent', [], 'Sent a test email', 'إرسال بريد اختبار'],
             ['mail_test.confirmed', [], 'Confirmed the test email', 'تأكيد بريد الاختبار'],
+            // Amended by DE-M1a (2026-12-25), FR-1128.
+            ['label_round.started', [...$o, 'number' => 4], 'Started label round 4', 'بدء جولة الوسم 4'],
+            ['label_round.started', $o, 'Started label round —', 'بدء جولة الوسم —'],
+            ['label_round.closed', [...$o, 'number' => 4], 'Closed label round 4', 'إغلاق جولة الوسم 4'],
         ];
     }
 
@@ -153,10 +157,11 @@ class AuditSentenceTest extends TestCase
         $this->assertSame(AuditSentence::actions(), $grouped);
         $this->assertSame([], AuditSentence::actionsOf('made_up'));
 
-        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security'], array_values(AuditSentence::GROUPS));
+        // Amended by DE-M1a (2026-12-25), FR-1128: Labelling is the eighth.
+        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling'], array_values(AuditSentence::GROUPS));
         $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(
-            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول'],
+            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول', 'وسم الرسائل'],
             array_map(fn (string $label): string => $arabic[$label], array_values(AuditSentence::GROUPS)),
         );
     }

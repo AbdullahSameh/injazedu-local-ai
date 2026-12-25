@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 
 
 def build_registry() -> tuple[JobSpec, ...]:
-    """PF-M6b registers the daily retention job on the worker's default queue.
+    """PF-M6b registers the daily retention job, and DE-M1a the look for a requested label round.
+    Both run on the worker's default queue.
 
     A function, not a module-level tuple: an entry's `send` is an actor's `.send`, and an actor
     binds to whichever broker is active when its module is imported. Importing it inside this
@@ -37,7 +38,17 @@ def build_registry() -> tuple[JobSpec, ...]:
     """
     from app.workers.tasks.retention import run_retention
 
-    return (JobSpec("retention_daily", 86_400, run_retention.send),)
+    return (
+        JobSpec("retention_daily", 86_400, run_retention.send),
+        JobSpec("label_rounds", 60, _send_draw_label_rounds),
+    )
+
+
+def _send_draw_label_rounds() -> None:
+    """D-DE-02: organisation 1 until PF-M7. Labelling is InjazEdu's alone until then."""
+    from app.workers.tasks.labelling import draw_label_rounds
+
+    draw_label_rounds.send(1)
 
 
 async def _run(settings: Settings, jobs: tuple[JobSpec, ...]) -> None:

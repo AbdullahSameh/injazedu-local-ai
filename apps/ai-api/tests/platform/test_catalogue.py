@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 # (key, label, group, feature, is_governance, telegram moderator starts with it). FR-920's order.
 TELEGRAM = "telegram_moderation"
+LABELLING = "labelling"
 EXPECTED = [
     ("attention.view", "See the Live attention queue", "Attention", TELEGRAM, False, True),
     ("attention.manage", "Add or dismiss questions", "Attention", TELEGRAM, False, True),
@@ -39,17 +40,22 @@ EXPECTED = [
     ("role_permissions.manage", "Manage roles", "Management", None, True, False),
     ("security.manage", "Choose the organisation's minimum sign-in", "Management", None, True, False),
     ("audit.view", "See the audit history", "Management", None, True, False),
+    ("labels.create", "Label messages", "Labelling", LABELLING, False, False),
+    ("label_rounds.manage", "Manage label rounds", "Labelling", LABELLING, False, False),
 ]  # fmt: skip
 REGISTERED_BY = {
     "members.manage": "PF-M3",
     "role_permissions.manage": "PF-M3",
     "audit.view": "PF-M3.2",
+    "labels.create": "DE-M1a",
+    "label_rounds.manage": "DE-M1a",
 }
 
 
 def test_the_catalogue(without_php_tenant: None, migrator: Connection) -> None:
     """Amended by PF-M3.1 (2026-12-20), FR-953 and FR-920: 21 permissions, with groups and features.
-    Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd, and the last."""
+    Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
+    Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two, 24 in all."""
     assert migrator.execute(
         text("""
         SELECT key, label, group_label, feature_key, is_governance FROM capabilities

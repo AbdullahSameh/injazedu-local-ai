@@ -149,15 +149,21 @@ class FeaturesPageTest extends TestCase
         $before = $this->switchEvents();
         $service = app(FeatureService::class);
 
+        // Amended by DE-M1a (2026-12-25), FR-1127: the screen lists two features, and neither is offered here.
+        $this->assertSame([self::TELEGRAM, 'labelling'], $service->features()->pluck('key')->all());
         $this->assertSame(FeatureService::UNAVAILABLE, $service->stateOf($two, self::TELEGRAM));
+        $this->assertSame(FeatureService::UNAVAILABLE, $service->stateOf($two, 'labelling'));
+        $this->assertSame(FeatureService::ON, $service->stateOf($this->tenant(), 'labelling'));
         // The row action has no switch for it: the page offers no feature there.
         Livewire::test(Features::class)->assertTableActionHidden('switch_organisation_feature', $two);
         // A forged call is refused by the service itself, and nothing is written.
-        try {
-            $service->switchOrganisation(Filament::auth()->user(), $two, self::TELEGRAM, true);
-            $this->fail('A forged switch must be refused.');
-        } catch (FeatureRefused $e) {
-            $this->assertSame(__('This feature is not available to this organisation yet.'), $e->getMessage());
+        foreach ([self::TELEGRAM, 'labelling'] as $feature) {
+            try {
+                $service->switchOrganisation(Filament::auth()->user(), $two, $feature, true);
+                $this->fail('A forged switch must be refused.');
+            } catch (FeatureRefused $e) {
+                $this->assertSame(__('This feature is not available to this organisation yet.'), $e->getMessage());
+            }
         }
         $this->assertSame(0, TenantFeature::where('tenant_id', $two->id)->count());
         $this->assertSame($before, $this->switchEvents());

@@ -13,14 +13,17 @@ use Illuminate\Support\Facades\DB;
  *   1. an organisation is open (no organisation, no answer, a super admin included);
  *   2. the person's set in `tenant_member_capabilities` holds the permission;
  *   3. a permission of a feature needs that feature on for the system and for the organisation;
- *   4. the Telegram feature is InjazEdu's alone for now (FR-909).
+ *   4. a feature that shows InjazEdu's Telegram data is InjazEdu's alone for now (FR-909).
  *
  * The person's set and the feature switches are read once per request, so a change applies on the next one (X9).
  */
 final class OrganisationAccess
 {
-    /** The Telegram feature, whose permissions are InjazEdu's alone until PF-M7 (FR-909). */
-    public const TELEGRAM_FEATURE = 'telegram_moderation';
+    /**
+     * The features whose screens show InjazEdu's Telegram messages, which have no organisation of their own until PF-M7
+     * (FR-909; DE-M1a FR-1127 adds labelling).
+     */
+    public const INJAZEDU_FEATURES = ['telegram_moderation', 'labelling'];
 
     public static function allows(?User $user, string $permission): bool
     {
@@ -43,12 +46,12 @@ final class OrganisationAccess
     }
 
     /**
-     * Whether a feature is offered to the organisation at all. The Telegram feature is InjazEdu's alone until PF-M7
+     * Whether a feature is offered to the organisation at all. The features above are InjazEdu's alone until PF-M7
      * (FR-909), which removes this one guard. The Features screen shows "not available yet" and no switch otherwise (F3).
      */
     public static function availableTo(Tenant $tenant, string $feature): bool
     {
-        return ! ($feature === self::TELEGRAM_FEATURE && $tenant->slug !== 'injazedu');
+        return $tenant->slug === 'injazedu' || ! in_array($feature, self::INJAZEDU_FEATURES, true);
     }
 
     /** The feature a permission belongs to, or null. Read once per request. */

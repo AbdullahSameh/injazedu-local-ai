@@ -18,7 +18,8 @@ class PermissionCatalogueTest extends TestCase
 
         $this->assertSame($database, Permission::keys(), 'Permission and `capabilities` differ in keys or in order.');
         // Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
-        $this->assertCount(22, Permission::cases());
+        // Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two.
+        $this->assertCount(24, Permission::cases());
     }
 
     public function test_every_action_names_the_permission_that_shows_its_screen(): void
@@ -31,7 +32,11 @@ class PermissionCatalogueTest extends TestCase
             $screens[$screen->value] = true;
         }
 
-        // Every screen permission is a "view" one, or a management permission that is its own screen.
+        // Every screen permission is a "view" one, or a management permission that is its own screen. Amended by DE-M1a
+        // (2026-12-25), contract X: each of the two labelling permissions has its own screen as well.
+        $this->assertSame(Permission::LabelsCreate, Permission::LabelsCreate->screenPermission());
+        $this->assertSame(Permission::LabelRoundsManage, Permission::LabelRoundsManage->screenPermission());
+        unset($screens['labels.create'], $screens['label_rounds.manage']);
         foreach (array_keys($screens) as $key) {
             $this->assertTrue(
                 str_ends_with($key, '.view') || Permission::from($key)->isManagement(),

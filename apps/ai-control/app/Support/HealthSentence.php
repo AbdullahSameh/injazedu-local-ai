@@ -49,6 +49,7 @@ final class HealthSentence
 
     public const JOBS = [
         'retention_daily' => 'Daily retention count',
+        'label_rounds' => 'Label round check',
     ];
 
     public const SENTENCES = [

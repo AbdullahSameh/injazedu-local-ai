@@ -69,7 +69,8 @@ class AuditHistoryTest extends TestCase
             foreach (Audit::schemaOf($action) as $key => $kind) {
                 $metadata[$key] = match (true) {
                     str_ends_with($key, 'user_id') => $this->outsider->id,
-                    $kind === 'id' => 1,
+                    // Amended by DE-M1a (2026-12-25), FR-1128: the kind `number`.
+                    in_array($kind, ['id', 'number'], true) => 1,
                     $kind === 'bool' => true,
                     $kind === 'level' => 2,
                     $kind === 'status' => 'active',
@@ -195,7 +196,8 @@ class AuditHistoryTest extends TestCase
     {
         $this->owner();
         $offered = $this->page()->instance()->getTable()->getFilter('kind')->getFormField()->getOptions();
-        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security'], array_values($offered));
+        // Amended by DE-M1a (2026-12-25), FR-1128: a label round belongs to its organisation.
+        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling'], array_values($offered));
         $this->assertSame(AuditSentence::ORGANISATION_GROUPS, array_keys($offered));
     }
 

@@ -21,7 +21,7 @@ final class Audit
 
     /**
      * Kinds: bool, id (a positive integer), level (0–3), status, panel, feature, method, scope, keys (a list of
-     * registered permission keys). A key may be left out.
+     * registered permission keys), number (a positive whole number that is not an id). A key may be left out.
      */
     private const SCHEMAS = [
         'sign_in.succeeded' => self::PANEL,
@@ -57,6 +57,9 @@ final class Audit
         'sign_in_minimum.changed' => ['scope' => 'scope', 'from' => 'level', 'to' => 'level'],
         'mail_test.sent' => [],
         'mail_test.confirmed' => [],
+        // DE-M1a (FR-1128): the round's number, and nothing about its group or its messages.
+        'label_round.started' => ['number' => 'number'],
+        'label_round.closed' => ['number' => 'number'],
     ];
 
     private const STATUSES = ['active', 'suspended'];
@@ -81,7 +84,7 @@ final class Audit
     {
         return match ($kind) {
             'bool' => is_bool($value),
-            'id' => is_int($value) && $value > 0,
+            'id', 'number' => is_int($value) && $value > 0,
             'level' => is_int($value) && $value >= 0 && $value <= 3,
             'status' => in_array($value, self::STATUSES, true),
             'panel' => $value === 'admin',

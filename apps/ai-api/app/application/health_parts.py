@@ -41,7 +41,7 @@ STATES: tuple[str, ...] = (WORKING, UNKNOWN, ATTENTION, STOPPED)
 # H4: the only names a note may hold. `test_health_parts.py` compares them with `DECLARED_QUEUES`
 # and with the scheduler's registry.
 QUEUES: tuple[str, ...] = ("default", "moderation_attention", "moderation_classify")
-JOBS: tuple[str, ...] = ("retention_daily",)
+JOBS: tuple[str, ...] = ("retention_daily", "label_rounds")
 
 # H3, H4: every note code, with exactly the fields it carries.
 NOTE_FIELDS: dict[str, tuple[str, ...]] = {

@@ -307,11 +307,22 @@ class RoleServiceTest extends TestCase
         $this->assertSame(['alerts.view'], $this->keys($viewers));
     }
 
+    /** DE-M1a FR-1126: an ordinary pair, so an admin may give labelling to a role, and take it back. */
+    public function test_an_admin_gives_labelling_to_a_role(): void
+    {
+        $labellers = $this->custom('Labellers', ['labels.create'], $this->admin);
+        $this->assertSame(['labels.create'], $this->keys($labellers));
+        $this->service->change($this->tenant, $this->admin, $labellers, 'Labellers', ['labels.create', 'label_rounds.manage']);
+        $this->assertSame(['label_rounds.manage', 'labels.create'], $this->keys($labellers));
+        $this->service->change($this->tenant, $this->admin, $labellers, 'Labellers', ['label_rounds.manage']);
+        $this->assertSame(['label_rounds.manage'], $this->keys($labellers));
+    }
+
     public function test_the_owner_edits_the_admin_role_and_back_to_defaults_restores_it(): void
     {
         $admin = $this->role('admin');
         $defaults = $this->keys($admin);
-        $this->assertSame(Permission::keys(), array_values(array_intersect(Permission::keys(), $defaults)), 'FR-920, FR-1023: the Admin holds all 22.');
+        $this->assertSame(Permission::keys(), array_values(array_intersect(Permission::keys(), $defaults)), 'FR-920, FR-1023, FR-1126: the Admin holds all 24.');
 
         $this->service->change($this->tenant, $this->owner, $admin, 'Admin', array_values(array_diff($defaults, ['alerts.view', 'security.manage'])));
         $this->assertNotSame($defaults, $this->keys($admin));

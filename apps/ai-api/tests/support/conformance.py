@@ -60,7 +60,10 @@ LEGACY_TABLES = frozenset(
 )
 
 # Rule 3 (R-7): tables whose revision revokes UPDATE, DELETE and TRUNCATE from the runtime roles.
-APPEND_ONLY_TABLES = frozenset({"audit_events"})
+# Amended by DE-M1a (2026-12-25), FR-1117: labels, and the sample they belong to.
+APPEND_ONLY_TABLES = frozenset(
+    {"audit_events", "decision_labels", "label_samples", "label_strata"}
+)
 
 # `tenant_id` may be NULL (a platform act) but must still reference `tenants`.
 TENANT_OR_PLATFORM_TABLES = frozenset({"audit_events"})
@@ -88,6 +91,16 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
         "Ids, role names and capability keys only, allowlisted by each writer (U2, U3). "
         "The audit record is kept; no purge is defined for it in PF-M3."
     ),
+    # DE-M1a (2026-12-25), D-DE-15: ids, numbers and closed words only, so labels are kept.
+    ("label_rounds", "policy"): "Closed vocabulary (CHECK D_prime).",
+    ("label_rounds", "status"): "Closed vocabulary (CHECK requested, ready, failed, closed).",
+    ("label_rounds", "failure"): "Closed vocabulary (CHECK nothing_to_label, error).",
+    ("label_strata", "stratum"): "Closed vocabulary (CHECK open_mention, open_exchange, ...).",
+    ("label_samples", "subject_type"): "Closed vocabulary (CHECK telegram_burst).",
+    ("decision_labels", "kind"): "Closed vocabulary (CHECK label, settlement).",
+    ("decision_labels", "needs_team"): "Closed vocabulary (CHECK yes, no, unclear).",
+    ("decision_labels", "function"): "Closed vocabulary (CHECK asking, discussion, ...).",
+    ("decision_labels", "addressee"): "Closed vocabulary (CHECK the_team, a_member, ...).",
 }
 
 RUNTIME_ROLES = ("ai_app", "ai_control")

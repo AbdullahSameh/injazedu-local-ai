@@ -594,7 +594,7 @@ query ─► normalise ─► full-text top-30 (KB-M1: the whole answer, served 
 | Knowledge chunk | `(tenant_id, version_id, ordinal)` |
 | Embedding | `(chunk_id, model_profile_id)` |
 | Decision run | `(tenant_id, subject_type, subject_id, context_fingerprint, decision_kind, prompt_sha256, decision_policy_version)`; the current run per subject is the highest `context_seq` (`decision_current`) |
-| Decision label | `(tenant_id, subject_type, subject_id, round, labeller_user_id)` |
+| Decision label | `(tenant_id, subject_type, subject_id, round, labeller_user_id)`<br>**Amended by DE-M1a (2026-12-25)**, EC-7. The **latest** row per person and burst counts. A correction is a new row, so this is not a unique key. A round draws a burst once: `label_samples` is unique on `(tenant_id, round_id, subject_type, subject_id)`. |
 | Retention purge | none needed: purging a value already purged is a no-op; each call writes one `purge_events` row (class, table, column, count, id range; no values) |
 
 ### 6.4 Retry policy
