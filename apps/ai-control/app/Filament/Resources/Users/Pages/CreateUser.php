@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Users\Pages;
 
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
+use App\Services\AccountAudit;
 use App\Services\SuperAdminService;
 use DomainException;
 use Filament\Facades\Filament;
@@ -22,6 +23,7 @@ class CreateUser extends CreateRecord
         return DB::transaction(function () use ($data): Model {
             /** @var User $user */
             $user = parent::handleRecordCreation($data);
+            app(AccountAudit::class)->created($user, Filament::auth()->user());
             if ($this->data['is_super_admin'] ?? false) {
                 try {
                     app(SuperAdminService::class)->give($user, Filament::auth()->user());

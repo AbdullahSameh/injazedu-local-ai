@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Alerts;
+use App\Filament\Pages\AuditHistory;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\LiveAttentionQueue;
@@ -16,6 +17,7 @@ use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Models\AuditEvent;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Support\Audit;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +43,9 @@ use Tests\TestCase;
  * Extended by PF-M3.1 (2026-12-20), T949, FR-954, R10: the Roles screen is in PAGES, and a reset or an archive that names
  * the other organisation's role mounts nothing and changes nothing. This is the forged-key case of the removed role
  * permission screen, for roles.
+ *
+ * Extended by PF-M3.2 (2026-12-24), T1026: the organisation's Audit history is in PAGES, and an update that names the other
+ * organisation, its person or its events shows none of them.
  */
 class LeakageApplicationTest extends TestCase
 {
@@ -62,6 +67,7 @@ class LeakageApplicationTest extends TestCase
         'alert rules' => ['/alert-rules', ListAlertRules::class],
         'groups' => ['/telegram-chats', ListTelegramChats::class],
         'moderators' => ['/moderators', ListModerators::class],
+        'audit history' => ['/audit-history', AuditHistory::class],
     ];
 
     private function ownerOfTenantOne(): User
@@ -90,14 +96,14 @@ class LeakageApplicationTest extends TestCase
         $this->fail("Missing {$component} snapshot.");
     }
 
-    private function livewireCall(array $snapshot, string $method, array $params): TestResponse
+    private function livewireCall(array $snapshot, string $method, array $params, array $updates = []): TestResponse
     {
         Livewire::flushState();
 
         return $this->postJson(Livewire::getUpdateUri(), [
             'components' => [[
                 'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
-                'updates' => [],
+                'updates' => $updates,
                 'calls' => $method === '' ? [] : [['path' => '', 'method' => $method, 'params' => $params]],
             ]],
         ], ['X-Livewire' => 'true']);
@@ -173,6 +179,38 @@ class LeakageApplicationTest extends TestCase
         }
 
         $this->assertEquals($before, $this->tenancyRows());
+    }
+
+    public function test_an_audit_history_update_that_names_the_other_tenant_shows_nothing_of_it(): void
+    {
+        $this->ownerOfTenantOne();
+        $second = $this->tenant('leakage-two');
+        $local = User::factory()->create(['name' => 'Local Person']);
+        $this->addMember($this->tenant(), $local);
+        $probe = User::factory()->create(['name' => 'Leak Probe']);
+        $this->addMember($second, $probe);
+        Audit::record('ownership.named', $this->tenant()->id, $local, 'user', null, null, ['user_id' => $local->id]);
+        $foreign = Audit::record('ownership.named', $second->id, $probe, 'user', null, null, ['user_id' => $probe->id]);
+        $snapshot = $this->snapshotOf('/audit-history', AuditHistory::class);
+        $shown = fn (array $updates): string => $this->livewireCall($snapshot, '', [], $updates)->assertOk()->json('components.0.effects.html');
+
+        // The same update finds the organisation's own person, so the call is well formed.
+        $sentence = 'as the owner';
+        $this->assertStringContainsString($sentence, $shown(['tableFilters.person.value' => $local->id]));
+
+        foreach ([
+            ['tableFilters.person.value' => $probe->id],
+            ['tableFilters.person.value' => $probe->id, 'tableFilters.organisation.value' => $second->id],
+        ] as $updates) {
+            $html = $shown($updates);
+            $this->assertStringNotContainsString($sentence, $html);
+            $this->assertStringNotContainsString('Leak Probe', $html);
+            $this->assertStringNotContainsString($probe->email, $html);
+        }
+        foreach ([['tableFilters.organisation.value' => $second->id], ['tenant' => $second->id], ['paginators.page' => 2]] as $updates) {
+            $response = $this->livewireCall($snapshot, '', [], $updates);
+            $response->assertDontSee('Leak Probe')->assertDontSee("table.records.{$foreign->id}");
+        }
     }
 
     public function test_a_roles_action_on_the_other_tenants_role_mounts_nothing(): void

@@ -16,13 +16,17 @@ class AuditMetadataTest extends TestCase
 {
     use DatabaseTransactions;
 
-    /** Data-model §15, as data: the whole vocabulary, so a new action must be added here on purpose. */
+    /**
+     * Data-model §15, as data: the whole vocabulary, so a new action must be added here on purpose.
+     * Amended by PF-M3.2 (2026-12-24), FR-1021: `user.created` and `user.updated`.
+     */
     private const VOCABULARY = [
         'sign_in.succeeded', 'sign_in.failed', 'sign_in.locked', 'sign_in.unlocked', 'mfa.enrolled', 'mfa.disabled',
         'mfa.reset', 'password.changed', 'tenant.created', 'tenant.updated', 'tenant.status_changed', 'tenant.opened',
         'super_admin.given', 'super_admin.removed', 'role.created', 'role.changed', 'role.reset', 'role.archived',
         'membership.created', 'membership.ended', 'membership.role_changed', 'ownership.named', 'ownership.transferred',
         'feature.switched', 'sign_in_method.switched', 'sign_in_minimum.changed', 'mail_test.sent', 'mail_test.confirmed',
+        'user.created', 'user.updated',
     ];
 
     private const GOOD = [

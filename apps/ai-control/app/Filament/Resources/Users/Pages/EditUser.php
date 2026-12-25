@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Pages;
 use App\Filament\Resources\Users\UserActions;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
+use App\Services\AccountAudit;
 use App\Services\SuperAdminService;
 use App\Support\Audit;
 use DomainException;
@@ -43,7 +44,9 @@ class EditUser extends EditRecord
                 }
             }
             $changedPassword = filled($data['password'] ?? null);
+            $before = $record->only(['name', 'email']);
             $record = parent::handleRecordUpdate($record, $data);
+            app(AccountAudit::class)->updated($record, $actor, $before);
             if ($changedPassword) {
                 Audit::record('password.changed', null, $actor, 'user', 'user', $record->getKey(), []);
             }

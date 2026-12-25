@@ -152,7 +152,8 @@ class RolesResourceTest extends TestCase
     {
         $this->admin();
         Livewire::test(CreateRole::class)->assertFormFieldExists('permissions.management', function (CheckboxList $field): bool {
-            foreach (['members.manage', 'role_permissions.manage', 'security.manage'] as $key) {
+            // Amended by PF-M3.2 (2026-12-24), EC-3: `audit.view` is the fourth.
+            foreach (['members.manage', 'role_permissions.manage', 'security.manage', 'audit.view'] as $key) {
                 $this->assertTrue($field->isOptionDisabled($key, ''), "{$key} is locked to an admin");
             }
 
@@ -287,6 +288,30 @@ class RolesResourceTest extends TestCase
             ->set('data.permissions.management', ['members.manage'])
             ->call('save')->assertHasErrors(['data.permissions']);
         $this->assertSame(['alerts.view'], $this->keys($agent));
+    }
+
+    /** PF-M3.2 EC-3, G4: the form gives `audit.view` for the owner, and a forged tick by an admin is refused. */
+    public function test_the_owner_ticks_the_audit_permission_and_an_admins_forged_tick_is_refused(): void
+    {
+        $agent = $this->role('agent');
+        $this->admin();
+        Livewire::test(EditRole::class, ['record' => $agent->id])
+            ->set('data.permissions.management', ['audit.view'])
+            ->call('save')->assertHasErrors(['data.permissions']);
+        $this->assertSame([], $this->keys($agent));
+
+        $this->owner();
+        Livewire::test(EditRole::class, ['record' => $agent->id])
+            ->fillForm(['permissions' => ['management' => ['audit.view']]])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertSame(['audit.view'], $this->keys($agent));
+
+        // The role holds a management permission now, so an admin opens it read-only and cannot take it out.
+        $this->admin();
+        Livewire::test(EditRole::class, ['record' => $agent->id])
+            ->set('data.permissions.management', [])
+            ->call('save')->assertHasErrors();
+        $this->assertSame(['audit.view'], $this->keys($agent));
     }
 
     public function test_the_owner_role_opens_read_only_with_every_permission_ticked_for_everyone(): void

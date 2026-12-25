@@ -314,3 +314,40 @@ async def test_a_new_probe_that_fails_reports_its_component_down_and_the_endpoin
     assert body["components"][component]["status"] == "down"
     assert reason in body["components"][component]["detail"]
     assert set(body["components"]) == _ALL_COMPONENTS
+
+
+# --- Added by PF-M3.2 (2026-12-24; FR-1019, SC-1008): the probe list moved to `health_probes`, and
+# the answer keeps the keys it had before (specs/018 research §4.1), in their order. The tests above
+# are unchanged.
+
+
+async def test_the_answer_keeps_its_keys_and_their_order(
+    app_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = await _client(monkeypatch)
+    async with client:
+        body = (await client.get("/health")).json()
+
+    assert list(body) == ["status", "checked_at", "duration_ms", "components"]
+    assert list(body["components"]) == [
+        "database",
+        "broker",
+        "worker",
+        "scheduler",
+        "model_runtime",
+        "queues",
+        "gateway_state",
+        "telegram_ingestion",
+    ]
+    for name, component in body["components"].items():
+        assert list(component) == [
+            "status",
+            "required",
+            "latency_ms",
+            "detail",
+            "gateway",
+            "ingestion",
+            "scheduler",
+            "queues",
+            "gateway_state",
+        ], name

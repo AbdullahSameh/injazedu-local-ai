@@ -3,12 +3,15 @@
 namespace Tests\Support;
 
 use App\Filament\Pages\Alerts;
+use App\Filament\Pages\AuditHistory;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Features;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Pages\PossibleViolations;
 use App\Filament\Pages\Security;
+use App\Filament\Pages\SystemAuditHistory;
+use App\Filament\Pages\SystemHealth;
 use App\Filament\Pages\SystemSecurity;
 use App\Filament\Resources\AlertRules\Pages\CreateAlertRule;
 use App\Filament\Resources\AlertRules\Pages\EditAlertRule;
@@ -67,8 +70,11 @@ final class AccessMap
         AssignmentsRelationManager::class => 'moderators.view',
         ListMembers::class => 'members.manage',
         Security::class => 'security.manage',
+        AuditHistory::class => 'audit.view',
         Features::class => self::PLATFORM,
         SystemSecurity::class => self::PLATFORM,
+        SystemHealth::class => self::PLATFORM,
+        SystemAuditHistory::class => self::PLATFORM,
         ListRoles::class => 'role_permissions.manage',
         CreateRole::class => 'role_permissions.manage',
         EditRole::class => 'role_permissions.manage',
@@ -100,8 +106,11 @@ final class AccessMap
         '/members' => 'members.manage',
         '/roles' => 'role_permissions.manage',
         '/security' => 'security.manage',
+        '/audit-history' => 'audit.view',
         '/features' => self::PLATFORM,
         '/system-security' => self::PLATFORM,
+        '/system-health' => self::PLATFORM,
+        '/system-audit-history' => self::PLATFORM,
         '/model-profiles' => self::PLATFORM,
         '/users' => self::PLATFORM,
         '/organisations' => self::PLATFORM,
@@ -121,8 +130,11 @@ final class AccessMap
         '/members' => ListMembers::class,
         '/roles' => ListRoles::class,
         '/security' => Security::class,
+        '/audit-history' => AuditHistory::class,
         '/features' => Features::class,
         '/system-security' => SystemSecurity::class,
+        '/system-health' => SystemHealth::class,
+        '/system-audit-history' => SystemAuditHistory::class,
         '/model-profiles' => ListModelProfiles::class,
         '/users' => ListUsers::class,
         '/organisations' => ListOrganisations::class,
@@ -194,6 +206,9 @@ final class AccessMap
         Security::class => ['getTitle', 'content'],
         Features::class => ['getTitle', 'content', 'table'],
         SystemSecurity::class => ['getTitle', 'content'],
+        SystemHealth::class => ['getTitle', 'content', 'table'],
+        AuditHistory::class => ['getTitle', 'content', 'table'],
+        SystemAuditHistory::class => ['getTitle', 'content', 'table'],
         EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],
         EditTelegramChat::class => ['save', 'saveFormComponentOnly', 'form'],
         AssignmentsRelationManager::class => ['form', 'table'],

@@ -99,6 +99,10 @@ class MembershipServiceTest extends TestCase
         $this->assertSame('active', $row->status);
         $this->assertSame('agent', $row->role);
         $this->assertSame($this->admin->id, $row->created_by_user_id);
+        // Amended by PF-M3.2 (2026-12-24), FR-1021: the new account has its own event, before the membership's.
+        $created = AuditEvent::where('id', '>', $this->lastEvent)->orderBy('id')->first();
+        $this->assertSame(['user.created', null, $user->id], [$created->action, $created->tenant_id, $created->subject_id]);
+        $this->lastEvent = $created->id;
         $this->assertEvent('membership.created', $this->admin, $row, ['user_id' => $user->id, 'role_id' => $this->startingRole($this->tenant, 'agent')->id]);
         $this->assertRefused(fn () => $this->service->addMember($this->tenant, $this->admin, $email, 'admin'));
     }

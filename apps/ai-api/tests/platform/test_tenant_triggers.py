@@ -74,7 +74,8 @@ def test_a_synthetic_organisation_is_complete_whoever_inserts_it(
         SELECT role, count(*) FROM capability_roles WHERE default_granted GROUP BY role ORDER BY 1
     """)
     ).all()
-    assert defaults == [("admin", 21), ("telegram_moderator", 9)]
+    # Amended by PF-M3.2 (2026-12-24), FR-1023: the Admin role also starts with `audit.view`.
+    assert defaults == [("admin", 22), ("telegram_moderator", 9)]
     assert either.execute(
         text("""
         SELECT r.template, count(*) FROM tenant_role_capabilities g
@@ -82,7 +83,7 @@ def test_a_synthetic_organisation_is_complete_whoever_inserts_it(
         WHERE g.tenant_id = :tenant GROUP BY r.template ORDER BY 1
     """),
         params,
-    ).all() == [("admin", 21), ("telegram_moderator", 9)]
+    ).all() == [("admin", 22), ("telegram_moderator", 9)]
     assert either.execute(
         text("""
         SELECT platform_min_level, own_min_level FROM tenant_security_settings

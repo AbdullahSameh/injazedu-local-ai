@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import dramatiq
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.health import SERVICE_VERSION
 from app.api.v1.health import router as health_router
+from app.application.health_recorder import recording
 from app.application.health_service import ComponentReport, ComponentState
 from app.application.moderation import ingestion_probe
 from app.infrastructure.config import Settings, load_settings
@@ -29,6 +33,13 @@ async def _telegram_ingestion_probe(engine: AsyncEngine, settings: Settings) -> 
     )
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """PF-M3.2: the health recorder runs from the app's start to its stop (contracts R1)."""
+    async with recording(app.state, app.state.settings.health_record_interval_s):
+        yield
+
+
 def create_app() -> FastAPI:
     settings = load_settings()
     configure_logging(settings.log_level)
@@ -45,6 +56,7 @@ def create_app() -> FastAPI:
         docs_url="/docs" if docs_enabled else None,
         redoc_url="/redoc" if docs_enabled else None,
         openapi_url="/openapi.json" if docs_enabled else None,
+        lifespan=_lifespan,
     )
     app.state.settings = settings
     app.state.engine = make_engine(settings)

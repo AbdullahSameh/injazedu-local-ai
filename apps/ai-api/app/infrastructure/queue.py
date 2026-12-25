@@ -7,6 +7,7 @@ health check's worker probe (app/application/probes/worker.py) reads what this w
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
 import threading
@@ -18,6 +19,8 @@ from dramatiq.brokers.redis import RedisBroker
 from dramatiq.middleware import Middleware
 
 from app.infrastructure.config import Settings
+
+logger = logging.getLogger(__name__)
 
 HEARTBEAT_KEY_PREFIX = "ai:worker:heartbeat"
 
@@ -33,18 +36,40 @@ class HeartbeatMiddleware(Middleware):
         self._interval_s = interval_s
         self._ttl_s = ttl_s
         self._stop = threading.Event()
+        self._queues: list[str] | None = None
 
     def after_process_boot(self, broker: dramatiq.Broker) -> None:
         threading.Thread(target=self._beat, daemon=True).start()
+
+    def after_worker_boot(self, broker: dramatiq.Broker, worker: dramatiq.Worker) -> None:
+        """PF-M3.2 (D-PF-89): from here on each beat names the queues this process serves. No
+        whitelist means all of them."""
+        self._queues = sorted(worker.consumer_whitelist or DECLARED_QUEUES)
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def payload(self) -> str:
+        beat: dict[str, object] = {
+            "pid": os.getpid(),
+            "host": socket.gethostname(),
+            "ts": time.time(),
+        }
+        # This thread starts before the worker boots, so the first beat has no `queues` (W1).
+        if self._queues is not None:
+            beat["queues"] = self._queues
+        return json.dumps(beat)
 
     def _beat(self) -> None:
         client = redis.Redis.from_url(self._redis_url, decode_responses=True)
         key = f"{HEARTBEAT_KEY_PREFIX}:{socket.gethostname()}:{os.getpid()}"
         while not self._stop.is_set():
-            payload = json.dumps(
-                {"pid": os.getpid(), "host": socket.gethostname(), "ts": time.time()}
-            )
-            client.setex(key, self._ttl_s, payload)
+            try:
+                client.setex(key, self._ttl_s, self.payload())
+            except redis.RedisError as exc:
+                # PF-M3.2 (research F50): the thread must outlive a Redis that is away, or a running
+                # worker looks stopped until it is restarted.
+                logger.warning("worker heartbeat not written: %s", type(exc).__name__)
             self._stop.wait(self._interval_s)
 
 

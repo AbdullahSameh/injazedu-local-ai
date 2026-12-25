@@ -12,6 +12,8 @@ use App\Models\AlertRule;
 use App\Models\Capability;
 use App\Models\Feature;
 use App\Models\TenantRole;
+use App\Support\AuditSentence;
+use App\Support\HealthSentence;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionClass;
@@ -44,6 +46,13 @@ class PanelTranslationCoverageTest extends TestCase
         [AlertRule::class, 'TRIGGERS'],
         [Alert::class, 'STATUSES'],
         [Alert::class, 'NOT_SENT_REASONS'],
+        // PF-M3.2 (T1019)
+        [HealthSentence::class, 'STATES'],
+        [HealthSentence::class, 'PARTS'],
+        [HealthSentence::class, 'QUEUES'],
+        [HealthSentence::class, 'JOBS'],
+        [HealthSentence::class, 'SENTENCES'],
+        [AuditSentence::class, 'GROUPS'],
     ];
 
     /**

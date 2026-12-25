@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
@@ -28,6 +30,16 @@ class AuditEvent extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    /**
+     * The events of one organisation (PF-M3.2, D-PF-92). This model has no tenant scope, because the platform's history
+     * reads every organisation's, so an organisation's screen must read its events through this and nothing else.
+     */
+    #[Scope]
+    protected function forOrganisation(Builder $query, Tenant $organisation): void
+    {
+        $query->where('tenant_id', $organisation->getKey());
     }
 
     protected static function booted(): void

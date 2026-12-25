@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Support;
+
+use App\Filament\Resources\Incidents\Support\IncidentDisplay;
+use Carbon\CarbonInterface;
+
+/**
+ * The words of System health (PF-M3.2, contracts/system-health.md "The words" and "The sentences"). The API decides each
+ * part's word and sends codes with numbers (H4); here each code becomes a sentence, and nothing is judged (V8).
+ *
+ * `HealthSentenceTest` compares these lists with `apps/ai-api/app/application/health_parts.py`, so a part, a code, a queue
+ * or a job without a text fails the build. A code from a newer API than this panel is shown as it is.
+ */
+final class HealthSentence
+{
+    /** From best to worst (H2). */
+    public const STATES = [
+        'working' => 'Working',
+        'unknown' => 'Unknown',
+        'attention' => 'Needs attention',
+        'stopped' => 'Stopped',
+    ];
+
+    public const COLORS = [
+        'working' => 'success',
+        'unknown' => 'gray',
+        'attention' => 'warning',
+        'stopped' => 'danger',
+    ];
+
+    /** In the order of the screen (H1). */
+    public const PARTS = [
+        'database' => 'Database',
+        'redis' => 'Redis',
+        'worker' => 'Worker',
+        'classifier' => 'AI classifier',
+        'scheduler' => 'Scheduler',
+        'queues' => 'Queues',
+        'model' => 'AI model',
+        'telegram' => 'Telegram bot',
+    ];
+
+    public const QUEUES = [
+        'default' => 'Main queue',
+        'moderation_attention' => 'Question detection',
+        'moderation_classify' => 'Classification',
+    ];
+
+    public const JOBS = [
+        'retention_daily' => 'Daily retention count',
+    ];
+
+    public const SENTENCES = [
+        'check_failed' => 'This part could not be checked.',
+        'not_ready' => 'It does not answer, or is not ready.',
+        'no_answer' => 'It does not answer.',
+        'redis_unreachable' => 'Cannot be checked while Redis is not answering.',
+        'processes' => 'Processes running: :count',
+        'worker_gone' => 'No process is running. Alerts, question checks and daily jobs are waiting.',
+        'classifier_gone' => 'No process is running. New messages are not being classified.',
+        'scheduler_gone' => 'It is not running. Daily jobs are not being started.',
+        'job_late' => 'A job is late.',
+        'job_started' => ':job: last started :ago',
+        'job_waiting' => ':job: not started yet',
+        'tasks_failed' => ':queue: failed tasks kept for review: :count',
+        'tasks_waiting' => ':queue: waiting: :count, oldest :duration',
+        'model_silent' => 'The model does not answer. New messages wait to be classified.',
+        'calls_paused' => 'Calls to the model kept failing and are paused for a moment.',
+        'call_stuck' => 'One call has been running for :duration.',
+        'no_token' => 'No bot token is set.',
+        'token_refused' => "Telegram refused the bot's token.",
+        'telegram_silent' => 'Telegram does not answer. The bot may still be fine.',
+        'stood_down' => 'The bot stopped itself, because another copy uses its token.',
+        'never_polled' => 'The bot has never asked Telegram for messages.',
+        'last_poll' => 'Last asked Telegram :ago',
+        'not_admin' => 'Groups where the bot is not an administrator: :count',
+        'updates_waiting' => 'Messages waiting to be processed: :count, oldest :duration',
+    ];
+
+    public static function part(string $part): string
+    {
+        return self::word(self::PARTS, $part);
+    }
+
+    public static function state(string $state): string
+    {
+        return self::word(self::STATES, $state);
+    }
+
+    /**
+     * The worst word of a report (H2). A word this panel does not know counts as the worst, so a newer API is never read
+     * as "Working".
+     *
+     * @param  iterable<string>  $states
+     */
+    public static function worst(iterable $states): string
+    {
+        $order = array_keys(self::STATES);
+        $worst = $order[0];
+        foreach ($states as $state) {
+            if (! in_array($state, $order, true)) {
+                return $state;
+            }
+            if (array_search($state, $order, true) > array_search($worst, $order, true)) {
+                $worst = $state;
+            }
+        }
+
+        return $worst;
+    }
+
+    /**
+     * One note as a sentence. Its ages were measured at the check, so ":ago" counts from there.
+     *
+     * @param  array<string, mixed>  $note
+     */
+    public static function of(array $note, CarbonInterface $checkedAt): string
+    {
+        $code = (string) ($note['code'] ?? '');
+        $sentence = self::SENTENCES[$code] ?? null;
+        if ($sentence === null) {
+            return $code;
+        }
+
+        return __($sentence, [
+            'count' => (string) ($note['count'] ?? 0),
+            'queue' => self::word(self::QUEUES, (string) ($note['queue'] ?? '')),
+            'job' => self::word(self::JOBS, (string) ($note['job'] ?? '')),
+            'ago' => $checkedAt->copy()->subSeconds((int) ($note['age_s'] ?? 0))->diffForHumans(),
+            'duration' => IncidentDisplay::humanDuration((float) ($note['oldest_s'] ?? $note['age_s'] ?? 0)),
+        ]);
+    }
+
+    /** @param array<string, string> $words */
+    private static function word(array $words, string $code): string
+    {
+        return isset($words[$code]) ? __($words[$code]) : $code;
+    }
+}

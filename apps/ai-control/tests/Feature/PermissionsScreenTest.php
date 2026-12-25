@@ -22,11 +22,12 @@ class PermissionsScreenTest extends TestCase
         return Capability::where('registered_by', '!=', 'test-seed')->orderBy('sort_order')->get();
     }
 
-    public function test_the_screen_lists_all_21_permissions_with_both_labels_in_either_language(): void
+    public function test_the_screen_lists_all_22_permissions_with_both_labels_in_either_language(): void
     {
         $this->signInAsSuperAdmin();
         $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertCount(21, $this->catalogue());
+        // Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
+        $this->assertCount(22, $this->catalogue());
 
         foreach (['en', 'ar'] as $locale) {
             app()->setLocale($locale);

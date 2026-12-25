@@ -54,6 +54,9 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
   | Security | `security.manage` | Choose the organisation's minimum | `security.manage` |
   | Organisations, Users, Permissions, Model profiles, Features, System security | super admin | All | super admin |
 
+  **Amended by PF-M3.2 (2026-12-24).** Three more screens, none with an action: Audit history of the organisation (`audit.view`), and Audit
+  history and System health of the platform (super admin). See 018's contracts.
+
 - **X3** Open to every signed-in person: Home, "My sign-in security", the language switch, signing out.
 - **X4** A permission is granted only if an organisation is open, the person holds it there (`tenant_member_capabilities`),
   and its feature is on for the system and the organisation. Without an open organisation the answer is always no.
@@ -77,6 +80,7 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
 - **R5** Only the owner or a super admin may add or remove a management permission (`members.manage`,
   `role_permissions.manage`, `security.manage`), or edit, reset or archive a role that holds one. The form shows these locked
   to others.
+  *Amended by PF-M3.2 (2026-12-24): `audit.view` is a fourth management permission.*
 - **R6** Nobody edits, resets or archives the role they hold, except a super admin.
 - **R7** "Back to defaults" gives a starting role exactly its default permissions, under R4–R6.
 - **R8** A role with active members is not archived. The refusal says how many there are.
@@ -139,6 +143,7 @@ Every command prints ids and the audit event, and never a password, a code or a 
 - **L1** Until PF-M5, separation between organisations rests on the tenant context, scoped queries and the leakage suite.
 - **L2** Organisations, Users and the switcher read memberships across organisations. PF-M5's row-level security will hide those
   rows, so PF-M5 must give them another way to read (MTD-05: loop over organisations).
+  *Amended by PF-M3.2 (2026-12-24): Platform › Audit history reads audit events across organisations and joins this list.*
 - **L3** A person without `telegram_groups.view`, such as a Telegram moderator, is refused at an alert's link to a group.
 - **L4** A page left open during the deploy is refused once. Refreshing it fixes it.
 - **L5** `ai_app` can write `users`, as it always could, the new mark included (F41).
