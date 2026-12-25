@@ -750,8 +750,8 @@ Agents accept, edit or ignore, and those are recorded as outcomes. **No customer
 
 ### DE-M1a — Labelling page and sampler (early, timeboxed)
 
-> **Status (2026-12-25):** implemented as `specs/019-de-m1a-labelling/`, revision `0018`. Not deployed. E1–E5 are done; O1 and the
-> first round are open.
+> **Status (2026-12-25):** live in production (`75e8d1b`), as `specs/019-de-m1a-labelling/`, revision `0018`. E1–E5 are done. The
+> first round is open, and so is the approval of the guide and G16 before it.
 
 **Needs:** PF-M3 (`tenant_id` conventions). **Timing:** before CM-M1, **timeboxed** (proposed ≤ 5 working days).
 If it would take longer, or would delay a pilot milestone, it pauses and resumes after CM-M4 starts (your

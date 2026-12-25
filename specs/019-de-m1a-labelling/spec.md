@@ -2,7 +2,7 @@
 
 **Feature Branch**: `de-m1a/labelling` (suggested; the operator creates it)
 **Created**: 2026-12-25
-**Status**: Approved by the operator with EC-1…EC-13, and implemented (2026-12-25). Not deployed. The labelling guide and G16 are
+**Status**: Approved by the operator with EC-1…EC-13, and live in production since 2026-12-25 (`75e8d1b`). The labelling guide and G16 are
 still to be approved, before the first round.
 **Input**: "Start DE-M1a" (operator, 2026-12-25). The sources are:
 - the plan of record, `docs/plan/intelligence/ai-decision-engine-plan.md` §13 (DE-M1a, and DE-M0-E1), with §6.1, §6.2,

@@ -2,12 +2,12 @@
 Active feature: **DE-M1a — Labelling page and sampler** (`specs/019-de-m1a-labelling/`), branch `de-m1a/labelling` (created
 by the operator, 2026-12-25). Step 4 of the platform order, before CM-M1, limited to about 5 working days.
 
-> **Status (2026-12-25): implemented, awaiting the operator.** T1101…T1140 and T1142 are done; evidence in `research.md` §4.
+> **Status (2026-12-25): live in production; only the first round (T1143) is open.** Merged as `75e8d1b` (PR #32) and deployed
+> alone (`0017 → 0018`). T1101…T1142 are done; evidence in `research.md` §4.
 > - **T1140:** closed by the operator (2026-12-25). Step 7 (settle a disagreement) was accepted as tested, not seen in the
 >   panel (`research.md` §4.4).
-> - **T1141 (operator):** approve the page, commit, merge and deploy alone (`0017 → 0018`).
 > - **T1143 (operator):** the first round. The guide (`docs/runbooks/labelling-guide.md`) and G16 (the meaning of "harm if
->   missed", guide §4) still wait for approval. They block that round, not the deploy.
+>   missed", guide §4) still wait for approval, and block that round.
 > - **The guide's text is in two places,** the runbook and `LabellingGuide.php`. A change to it needs a new `VERSION` and a new
 >   pinned hash in `LabellingGuideTest`.
 > - `ai_control` can only read the drawn tables, so PHP tests use the temporary copies in `SeedsLabelRounds`.

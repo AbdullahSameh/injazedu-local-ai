@@ -199,8 +199,8 @@ unfinished task.
   **2026-12-25:** the agent's part is done (§4.3, §4.4). The operator reports steps 1–13 good. The rows show that step 7 (settle a
   disagreement) was not reached; §4.4 has a 3-burst round for it. **Closed by the operator
   (2026-12-25): step 7 is accepted as tested** (`LabelSettlementTest`), not seen in the panel.
-- [ ] T1141 **(operator)** Approve the page (DE-M1a-O1), commit, merge and deploy alone (quickstart §2). The agent then runs §2.3's
-  read-only checks and records them.
+- [X] T1141 **(operator)** Approve the page (DE-M1a-O1), commit, merge and deploy alone (quickstart §2). The agent then runs §2.3's
+  read-only checks and records them. **Done 2026-12-25:** `75e8d1b` (PR #32), checks in `research.md` §4.5.
 - [X] T1142 Update the status in `CLAUDE.md`, the runbook §2, the decision plan and `spec.md`.
 - [ ] T1143 **(operator)** The first round: G16 and the guide, the labellers, 100 + 100 (quickstart §3; DE-M0-O2…O4). It does not
   hold up

@@ -175,3 +175,25 @@ the panel yet. The first real round (T1143) will be the first time.
 - **Logs.** No service logged an error during the smoke. From 18:40 UTC, the start of `make check`, the worker and the classifier
   failed on ids that exist only in the test database: 3 more dead letters in `default` and 167 in `moderation_classify` per run, as
   recorded in 018 `research.md` §4.3. `/health` is `ok`; its optional part `queues` is `degraded` because of them.
+
+### 4.5 Production checks (T1141, 2026-12-25)
+
+Deployed alone by the operator as `75e8d1b` (PR #32), `0017 → 0018`, at about 19:18 UTC, after the dump `…T191820Z-before-681ab83ba9f0`.
+The agent then read production, read-only, from 19:19 to 19:26 UTC:
+
+| Check | Result |
+|---|---|
+| Revision | `0018` |
+| Who has the two permissions | `injazedu`, Admin, both. No other role |
+| Labelling switch | on, and no round, burst or label exists yet |
+| Privileges | as in `data-model.md`: `ai_control` reads the drawn tables and only adds labels; `ai_app` cannot write a label. The view `decision_label_results` shows write privileges from the default ACL, like the older moderation views, and PostgreSQL cannot write to it |
+| `/health` | `ok`, every component `ok`, no dead letter in any queue |
+| System health | all 8 parts `working`. The scheduler's row has the job `label_rounds`, last sent 28 s before |
+| Logs | no error in any of the six services since the deploy |
+| Live traffic | the first message after the deploy (19:25:01) was stored and had its prediction 0.9 s later |
+
+**Moderation is unchanged.** The live tables were compared row by row with the dump, by a script that printed counts only. Every row of the
+dump is there unchanged: 7,160 items, 539 incidents, 646 acts, 18,976 predictions, 21,173 messages, 146 alerts, 1 alert rule, 2 moderators,
+8 memberships and 4 roles. New since the dump: that one message, its prediction, and the Admin role's two permissions.
+
+Not checked: the agent did not open the panel in production, and no question or incident has opened since the deploy.
