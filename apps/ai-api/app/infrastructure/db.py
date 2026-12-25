@@ -9,8 +9,9 @@ Two lifetimes, two pool modes:
 - ``"worker"`` — a Dramatiq task runs one short-lived ``asyncio.run()`` and then its event loop is
   gone. Pooled async connections are bound to the loop that opened them, so a pool can neither be
   shared across tasks nor outlive its task: ``NullPool`` closes each connection the moment its
-  session releases it. Use ``worker_session_factory`` / ``run_with_worker_session``, which also
-  dispose the engine — never ``make_engine(..., pool_mode="worker")`` directly.
+  session releases it. Use ``worker_session_factory`` / ``run_with_worker_session`` /
+  ``run_with_worker_connection``, which also dispose the engine — never
+  ``make_engine(..., pool_mode="worker")`` directly.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Literal
 
+from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -73,5 +75,22 @@ def run_with_worker_session[T](
     async def _main() -> T:
         async with worker_session_factory(settings) as session_factory:
             return await body(session_factory)
+
+    return asyncio.run(_main())
+
+
+def run_with_worker_connection[T](
+    body: Callable[[Connection], T], settings: Settings | None = None
+) -> T:
+    """Runs a synchronous ``body(connection)`` on one idle connection, for code that owns its own
+    transactions (``tenant_transaction``). The engine is disposed as above."""
+
+    async def _main() -> T:
+        engine = make_engine(settings or load_settings(), pool_mode="worker")
+        try:
+            async with engine.connect() as connection:
+                return await connection.run_sync(body)
+        finally:
+            await engine.dispose()
 
     return asyncio.run(_main())

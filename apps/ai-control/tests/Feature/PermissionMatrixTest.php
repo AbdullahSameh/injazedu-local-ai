@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Labelling;
+use App\Filament\Pages\LabelRoundDetails;
+use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Resources\Incidents\Actions\AcknowledgeIncidentAction;
 use App\Filament\Resources\Incidents\Actions\CloseFalsePositiveAction;
@@ -26,6 +29,7 @@ use Illuminate\Http\Request;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\Support\AccessMap;
 use Tests\Support\LivewireRequests;
@@ -42,6 +46,7 @@ class PermissionMatrixTest extends TestCase
 {
     use DatabaseTransactions;
     use LivewireRequests;
+    use SeedsLabelRounds;
     use SignsIn;
     use UsesTenancyFixtures;
 
@@ -155,6 +160,8 @@ class PermissionMatrixTest extends TestCase
         $queue = $table(LiveAttentionQueue::class);
         $chats = new ReflectionMethod(TelegramChatsTable::class, 'useAsDestination');
         $stop = new ReflectionMethod(TelegramChatsTable::class, 'stopUsingAsDestination');
+        // Amended by DE-M1a (2026-12-25), FR-1126: the labelling actions. One round is enough for its own page.
+        $round = Livewire::test(LabelRoundDetails::class, ['round' => (string) $this->labelRound('closed')->number])->instance();
 
         return [
             'dismiss_not_a_question' => $queue->getAction('dismiss_not_a_question'),
@@ -174,6 +181,11 @@ class PermissionMatrixTest extends TestCase
             'end_membership' => TeamMembershipActions::end(),
             'replace_membership' => TeamMembershipActions::replace(),
             'addMember' => MemberActions::addMember(),
+            'start_label_round' => Livewire::test(LabelRounds::class)->instance()->getAction('start_label_round'),
+            'settle_disagreement' => $round->getTable()->getAction('settle_disagreement'),
+            'export_label_counts' => $round->getAction('export_label_counts'),
+            'close_label_round' => $round->getAction('close_label_round'),
+            'correct_last_label' => Livewire::test(Labelling::class)->instance()->getAction('correct_last_label'),
         ];
     }
 
@@ -189,8 +201,10 @@ class PermissionMatrixTest extends TestCase
         // PF-M3.1 T961 (2026-12-20): the two feature switches are Platform actions too, proved in FeaturesPageTest.
         $platformActions[] = 'switch_system_feature';
         $platformActions[] = 'switch_organisation_feature';
+        // DE-M1a (2026-12-25): `save_label` only submits the page's form. `LabelService` checks the person again, proved in LabellingPageTest.
+        $formButtons = ['save_label'];
         $this->assertEqualsCanonicalizing(
-            array_keys(AccessMap::ACTIONS), [...array_keys($actions), ...$rowActions, ...$platformActions, ...$signInActions],
+            array_keys(AccessMap::ACTIONS), [...array_keys($actions), ...$rowActions, ...$platformActions, ...$signInActions, ...$formButtons],
         );
 
         foreach ($actions as $name => $action) {

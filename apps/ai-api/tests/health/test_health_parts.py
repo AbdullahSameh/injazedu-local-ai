@@ -233,6 +233,23 @@ def test_the_scheduler() -> None:
     assert scheduler(OK, None) == Verdict(WORKING, (waiting,))
 
 
+def test_each_job_has_its_own_note_in_the_order_of_the_registry() -> None:
+    # Added by DE-M1a (2026-12-25, sampling J1): the scheduler has two jobs.
+    block = {
+        "jobs": {
+            "label_rounds": {"last_dispatch_age_s": 12},
+            "retention_daily": {"last_dispatch_age_s": None},
+        }
+    }
+    assert _judge(scheduler=_report(OK, scheduler=block))["scheduler"] == Verdict(
+        WORKING,
+        (
+            note("job_waiting", job="retention_daily"),
+            note("job_started", job="label_rounds", age_s=12),
+        ),
+    )
+
+
 def test_a_job_name_from_redis_that_the_code_does_not_know_is_not_noted() -> None:
     block = {"jobs": {"someone@example.test": {"last_dispatch_age_s": 5}}}
     assert _judge(scheduler=_report(OK, scheduler=block))["scheduler"] == Verdict(WORKING)

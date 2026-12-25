@@ -24,10 +24,11 @@ final class AuditSentence
         'members' => 'Members',
         'features' => 'Features',
         'security' => 'Sign-in security',
+        'labelling' => 'Labelling',
     ];
 
     /** The groups an organisation's own history can hold (F5). The others are never an organisation's events (G2). */
-    public const ORGANISATION_GROUPS = ['organisations', 'roles', 'members', 'features', 'security'];
+    public const ORGANISATION_GROUPS = ['organisations', 'roles', 'members', 'features', 'security', 'labelling'];
 
     public static function of(AuditEvent $event, AuditNames $names): string
     {
@@ -70,6 +71,8 @@ final class AuditSentence
         $user = fn (AuditEvent $e, AuditNames $n): array => ['u' => $n->person($subject($e))];
         $role = fn (AuditEvent $e, AuditNames $n): array => ['r' => $n->role($e->subject_type === 'role' ? $e->subject_id : null)];
         $organisation = fn (AuditEvent $e, AuditNames $n): array => ['o' => $n->organisation($e->tenant_id)];
+        // DE-M1a (FR-1128): a round is known by its number, which the event carries itself.
+        $round = fn (AuditEvent $e): array => ['n' => AuditNames::id($e, 'number') ?? '—'];
         $member = fn (AuditEvent $e, AuditNames $n): array => [
             'u' => $n->person(AuditNames::id($e, 'user_id')), 'r' => $n->role(AuditNames::id($e, 'role_id')),
         ];
@@ -180,6 +183,9 @@ final class AuditSentence
             }],
             'mail_test.sent' => ['security', fn (): string => __('Sent a test email')],
             'mail_test.confirmed' => ['security', fn (): string => __('Confirmed the test email')],
+
+            'label_round.started' => ['labelling', fn ($e): string => __('Started label round :n', $round($e))],
+            'label_round.closed' => ['labelling', fn ($e): string => __('Closed label round :n', $round($e))],
         ];
     }
 

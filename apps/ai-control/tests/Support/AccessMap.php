@@ -7,6 +7,9 @@ use App\Filament\Pages\AuditHistory;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Features;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Labelling;
+use App\Filament\Pages\LabelRoundDetails;
+use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Pages\PossibleViolations;
 use App\Filament\Pages\Security;
@@ -71,6 +74,10 @@ final class AccessMap
         ListMembers::class => 'members.manage',
         Security::class => 'security.manage',
         AuditHistory::class => 'audit.view',
+        // DE-M1a (contract X).
+        Labelling::class => 'labels.create',
+        LabelRounds::class => 'label_rounds.manage',
+        LabelRoundDetails::class => 'label_rounds.manage',
         Features::class => self::PLATFORM,
         SystemSecurity::class => self::PLATFORM,
         SystemHealth::class => self::PLATFORM,
@@ -107,6 +114,8 @@ final class AccessMap
         '/roles' => 'role_permissions.manage',
         '/security' => 'security.manage',
         '/audit-history' => 'audit.view',
+        '/labelling' => 'labels.create',
+        '/label-rounds' => 'label_rounds.manage',
         '/features' => self::PLATFORM,
         '/system-security' => self::PLATFORM,
         '/system-health' => self::PLATFORM,
@@ -131,6 +140,8 @@ final class AccessMap
         '/roles' => ListRoles::class,
         '/security' => Security::class,
         '/audit-history' => AuditHistory::class,
+        '/labelling' => Labelling::class,
+        '/label-rounds' => LabelRounds::class,
         '/features' => Features::class,
         '/system-security' => SystemSecurity::class,
         '/system-health' => SystemHealth::class,
@@ -166,6 +177,12 @@ final class AccessMap
         'reset_role' => 'role_permissions.manage',
         'archive_role' => 'role_permissions.manage',
         'set_own_minimum' => 'security.manage',
+        'save_label' => 'labels.create',
+        'correct_last_label' => 'labels.create',
+        'start_label_round' => 'label_rounds.manage',
+        'settle_disagreement' => 'label_rounds.manage',
+        'export_label_counts' => 'label_rounds.manage',
+        'close_label_round' => 'label_rounds.manage',
         'set_platform_minimum' => self::PLATFORM,
         'switch_system_feature' => self::PLATFORM,
         'switch_organisation_feature' => self::PLATFORM,
@@ -209,6 +226,9 @@ final class AccessMap
         SystemHealth::class => ['getTitle', 'content', 'table'],
         AuditHistory::class => ['getTitle', 'content', 'table'],
         SystemAuditHistory::class => ['getTitle', 'content', 'table'],
+        Labelling::class => ['getTitle', 'mount', 'form', 'content', 'save'],
+        LabelRounds::class => ['getTitle', 'content', 'table'],
+        LabelRoundDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'content', 'table'],
         EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],
         EditTelegramChat::class => ['save', 'saveFormComponentOnly', 'form'],
         AssignmentsRelationManager::class => ['form', 'table'],

@@ -33,7 +33,8 @@ and a rollback note. Those are the starting material for its spec.
 - **Steps 3 and 3a, PF-M3 and PF-M3.1:** live together since 2026-12-23 (`93f0f5f`, revision `0016`). Only T970 (email
   codes in production) is open.
 - **PF-M3.2 (a)**, audit history and system health: live since 2026-12-25 (`681ab83`, revision `0017`). Closed.
-- **Next: DE-M1a** (step 4).
+- **Next: DE-M1a** (step 4). Implemented on 2026-12-25 (`specs/019-de-m1a-labelling/`, revision `0018`). The smoke is
+  done (2026-12-25). It waits for the merge and the deploy (its `quickstart.md` §2), then for the first round (§3).
 - **Capacity:** on 2026-12-15 a 6,359-message day put model detection 4–5 hours behind. It is recorded as PF-M2
   evidence (master §14.3).
 - **The Git tidying in §3 is done** (committed 2026-12-12).

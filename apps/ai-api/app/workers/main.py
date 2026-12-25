@@ -13,6 +13,7 @@ configure_logging(settings.log_level)
 dramatiq.set_broker(make_broker(settings))
 
 from app.workers.tasks import diagnostics as _diagnostics  # noqa: E402,F401
+from app.workers.tasks import labelling as _labelling  # noqa: E402,F401
 from app.workers.tasks import retention as _retention  # noqa: E402,F401
 from app.workers.tasks.moderation import (  # noqa: E402,F401
     answer_alert_press as _answer_alert_press,

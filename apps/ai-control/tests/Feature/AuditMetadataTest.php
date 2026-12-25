@@ -19,6 +19,7 @@ class AuditMetadataTest extends TestCase
     /**
      * Data-model §15, as data: the whole vocabulary, so a new action must be added here on purpose.
      * Amended by PF-M3.2 (2026-12-24), FR-1021: `user.created` and `user.updated`.
+     * Amended by DE-M1a (2026-12-25), FR-1128: `label_round.started` and `label_round.closed`, with the kind `number`.
      */
     private const VOCABULARY = [
         'sign_in.succeeded', 'sign_in.failed', 'sign_in.locked', 'sign_in.unlocked', 'mfa.enrolled', 'mfa.disabled',
@@ -26,12 +27,13 @@ class AuditMetadataTest extends TestCase
         'super_admin.given', 'super_admin.removed', 'role.created', 'role.changed', 'role.reset', 'role.archived',
         'membership.created', 'membership.ended', 'membership.role_changed', 'ownership.named', 'ownership.transferred',
         'feature.switched', 'sign_in_method.switched', 'sign_in_minimum.changed', 'mail_test.sent', 'mail_test.confirmed',
-        'user.created', 'user.updated',
+        'user.created', 'user.updated', 'label_round.started', 'label_round.closed',
     ];
 
     private const GOOD = [
         'bool' => true,
         'id' => 7,
+        'number' => 3,
         'level' => 2,
         'status' => 'suspended',
         'panel' => 'admin',
@@ -86,6 +88,8 @@ class AuditMetadataTest extends TestCase
         $this->assertRefused('membership.created', ['user_id' => 0], 'a zero id');
         $this->assertRefused('membership.created', ['user_id' => '7'], 'an id as text');
         $this->assertRefused('membership.created', ['user_id' => true], 'an id as a boolean');
+        $this->assertRefused('label_round.started', ['number' => 0], 'round 0');
+        $this->assertRefused('label_round.closed', ['number' => '3'], 'a number as text');
         $this->assertRefused('sign_in_minimum.changed', ['from' => 4], 'a level above 3');
         $this->assertRefused('sign_in_minimum.changed', ['to' => -1], 'a level below 0');
         $this->assertRefused('sign_in_minimum.changed', ['scope' => 'everyone'], 'an unknown scope');

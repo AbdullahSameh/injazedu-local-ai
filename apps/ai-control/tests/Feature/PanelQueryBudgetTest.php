@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LabelRound;
 use App\Models\Moderator;
 use App\Models\TelegramChat;
 use App\Models\TelegramUser;
@@ -10,6 +11,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\SeedsSystemHealth;
 use Tests\Support\SignsIn;
 use Tests\TestCase;
@@ -29,6 +31,7 @@ class PanelQueryBudgetTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsAuditEvents;
+    use SeedsLabelRounds;
     use SeedsSystemHealth;
     use SignsIn;
 
@@ -50,6 +53,9 @@ class PanelQueryBudgetTest extends TestCase
 
     /** PF-M3.2 T1031 (FR-1028, D-PF-95): the queries of each new screen, everything included, as measured on 2026-12-24. */
     private const NEW = ['system-health' => 11, 'system-audit-history' => 16, 'audit-history' => 17];
+
+    /** DE-M1a T1136 (FR-1134): the three labelling screens, everything included, as measured on 2026-12-25. */
+    private const LABELLING = ['labelling' => 18, 'label-rounds' => 15, 'label-rounds/1' => 18];
 
     private mixed $warmed = null;
 
@@ -153,6 +159,43 @@ class PanelQueryBudgetTest extends TestCase
         $this->assertSame($few, $many, 'A screen made more queries when it had more rows.');
         foreach (self::NEW as $screen => $measured) {
             $this->assertLessThanOrEqual($measured, $many[$screen], $screen);
+        }
+    }
+
+    public function test_the_labelling_screens_cost_what_was_measured_and_not_more_with_more_rounds_bursts_and_labels(): void
+    {
+        $this->shadowLabelTables();
+        $this->signInAsSuperAdmin();
+        $this->get('/admin/injazedu/alert-rules')->assertOk();
+        $round = $this->labelRound('ready', ['group_id' => $this->labelGroup()->id]);
+        $this->assertSame(1, $round->number, 'Its address is in the list above.');
+        $stratum = $this->labelStratum($round, sampled: 50);
+        $measure = function (int $rows) use ($round, $stratum): array {
+            $this->addLabelRows($round, $stratum, $rows);
+            $screens = array_keys(self::LABELLING);
+
+            return array_combine($screens, array_map($this->queriesOf(...), $screens));
+        };
+        $few = $measure(2);
+        $many = $measure(12);
+
+        $this->assertSame($few, $many, 'A screen made more queries when it had more rows.');
+        foreach (self::LABELLING as $screen => $measured) {
+            $this->assertLessThanOrEqual($measured, $many[$screen], $screen);
+        }
+    }
+
+    /** Closed rounds of other groups, bursts with a context that wait, and bursts that two people read differently. */
+    private function addLabelRows(LabelRound $round, int $stratum, int $n): void
+    {
+        for ($i = 0; $i < $n; $i++) {
+            $this->labelRound('closed', ['group_id' => $this->labelGroup()->id]);
+            $group = $this->labelGroup();
+            $say = fn (string $at) => $this->labelMessage($group, $this->labelPerson(), $at, 'text');
+            $this->labelSample($round, $stratum, [$say('2026-12-10 10:00'), $say('2026-12-10 10:01')], [$say('2026-12-10 09:00')], [$say('2026-12-10 09:55')]);
+            $disputed = $this->labelSample($round, $stratum, [$say('2026-12-11 10:00')], needed: 2);
+            $this->plantLabel($disputed, User::factory()->create(), 'yes', true);
+            $this->plantLabel($disputed, User::factory()->create(), 'no');
         }
     }
 

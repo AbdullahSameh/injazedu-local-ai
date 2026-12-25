@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Labelling;
+use App\Filament\Pages\LabelRoundDetails;
+use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Resources\Incidents\Pages\ListIncidents;
 use App\Filament\Resources\Incidents\Support\IncidentDisplay;
@@ -11,6 +14,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\TestCase;
 use Tests\Support\SignsIn;
 
@@ -23,6 +27,7 @@ use Tests\Support\SignsIn;
  */
 class PanelArabicScreensTest extends TestCase
 {
+    use SeedsLabelRounds;
     use SignsIn;
 
     use DatabaseTransactions;
@@ -43,6 +48,9 @@ class PanelArabicScreensTest extends TestCase
             'system health' => ['/admin/injazedu/system-health', 'صحة النظام', 'System health'],
             'system audit history' => ['/admin/injazedu/system-audit-history', 'سجل التغييرات', 'Audit history'],
             'audit history' => ['/admin/injazedu/audit-history', 'سجل التغييرات', 'Audit history'],
+            // DE-M1a T1137 (FR-1133, SC-1110).
+            'labelling' => ['/admin/injazedu/labelling', 'وسم رسائل المجموعة', 'Label messages'],
+            'label rounds' => ['/admin/injazedu/label-rounds', 'جولات الوسم', 'Label rounds'],
         ];
     }
 
@@ -72,6 +80,32 @@ class PanelArabicScreensTest extends TestCase
             ->assertSee('dir="ltr"', false)
             ->assertSee($english)
             ->assertDontSee($arabic);
+    }
+
+    /** DE-M1a T1137 (SC-1110): with a burst and a drawn round on them, both screens have no English sentence left. */
+    public function test_the_labelling_screens_have_no_english_left_in_arabic(): void
+    {
+        $this->shadowLabelTables();
+        $group = $this->labelGroup(['title' => 'مجموعة']);
+        $round = $this->labelRound('ready', ['group_id' => $group->id]);
+        $stratum = $this->labelStratum($round, sampled: 2);
+        $say = fn (string $at, array $more = []) => $this->labelMessage($group, $this->labelPerson(), $at, 'نص', $more);
+        $this->labelSample($round, $stratum, [$say('2026-12-10 10:00', ['media_kind' => 'photo'])], [$say('2026-12-10 09:00', ['is_from_moderator' => true])], [$say('2026-12-10 09:55')]);
+        $disputed = $this->labelSample($round, $stratum, [$say('2026-12-11 10:00')], needed: 2);
+        $this->plantLabel($disputed, User::factory()->create(), 'yes', true);
+        $this->plantLabel($disputed, User::factory()->create(), 'no');
+        $this->signInAsSuperAdmin();
+        app()->setLocale('ar');
+
+        foreach ([
+            Livewire::test(Labelling::class)->set('answers.needs_team', 'yes'),
+            Livewire::test(LabelRounds::class),
+            Livewire::test(LabelRoundDetails::class, ['round' => (string) $round->number]),
+        ] as $page) {
+            $text = preg_replace('~<(script|style|svg)\b.*?</\1>|<!--.*?-->|<[^>]*>~s', ' ', $page->html());
+            preg_match_all('~[A-Za-z]{2,}~', html_entity_decode($text), $latin);
+            $this->assertSame([], array_values(array_unique($latin[0])));
+        }
     }
 
     public function test_confidence_stays_self_reported_in_arabic(): void

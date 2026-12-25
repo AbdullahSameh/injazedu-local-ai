@@ -327,6 +327,7 @@ again.
   (amends C5).
 - **FR-909** Until PF-M7, Telegram moderation screens exist for InjazEdu only. One guard in code refuses them, their
   actions and their updates in every other organisation, whatever the switches, the role or the super admin mark say.
+  *Amended by DE-M1a (2026-12-25): the labelling screens too, because they show Telegram messages (019 `contracts/labelling.md` X2).*
 
 **The super admin (E3; D2, D7, D8)**
 - **FR-910** A super admin holds every permission in every organisation, suspended ones included, and is the only person
@@ -384,6 +385,8 @@ again.
 
   *Amended by PF-M3.2 (2026-12-24): a 22nd permission, `audit.view`, "See the audit history", in the Management group. Admin starts with it; Agent
   and Telegram moderator do not (018 FR-1023).*
+  *Amended by DE-M1a (2026-12-25): two more, `labels.create`, "Label messages", and `label_rounds.manage`, "Manage label rounds", in a Labelling
+  group. Admin starts with both; Agent and Telegram moderator do not (019 EC-6).*
 - **FR-921** One database definition answers "may this person do this in this organisation?", custom roles and super
   admins included. The panel and the Python services read it, and neither computes it again.
 - **FR-922** A change to a role, a membership, a feature or an organisation's status applies on each affected person's
@@ -420,6 +423,8 @@ again.
 - **FR-932** The first feature is "Telegram moderation screens", on for the system and for InjazEdu at the start.
   Switching it off hides the screens only: recording and alerts continue, and the screen says so before confirming. For
   other organisations it is shown as not available yet (FR-909).
+  *Amended by DE-M1a (2026-12-25): a second feature, "Labelling", with the same start. Switching it off hides its screens and keeps every
+  label (019 FR-1127).*
 
 **Sign-in levels (E7; D4)**
 - **FR-933** There are three levels: (1) password only; (2) password and email code; (3) password and authenticator app.

@@ -18,6 +18,9 @@
         </include>
     </source>
     <php>
+        <!-- DE-M1a (2026-12-25): the suite needs a little more memory with every test. It reached 127 of PHP's default 128 MB
+             before DE-M1a. -->
+        <ini name="memory_limit" value="256M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

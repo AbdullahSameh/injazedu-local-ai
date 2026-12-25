@@ -416,6 +416,10 @@ with a reason, a failure, an invalid output, a burst that is not assessable, or 
   bursts hold roughly 15 positives, so the gates' 100 positives need the targeted strata of §9 and later rounds.
 - **Agreement:** 20 bursts of each round are labelled by two people. You adjudicate disagreements; the agreement
   count is reported.
+  **Amended by DE-M1a (2026-12-25)**, `specs/019-de-m1a-labelling/spec.md` EC-4 and EC-8:
+  - 20 of **each half** are labelled twice, 40 in all, as DE-M0-O4 says. The number is a setting of the round.
+  - People disagree when `needs_team` or `harm_if_missed` differs. The two diagnostics do not count. A holder of "Manage label
+    rounds" settles it, without seeing names.
 - **Timing:** the Telegram text is archived with no time-based purge (option C, multi-tenant §10.2), so rounds need
   not race a purge. Labels keep ids only. A redacted evaluation set, kept outside the repository like today's fixture sets, preserves the text that
   qualified a cell (its period is G19).
@@ -503,7 +507,7 @@ policy: p50, p90, p95, the maximum, and the share over D.
 | view `rollout_current` | The latest era per (tenant, scope, kind, decision) | — |
 | `decision_runs` (AO, no text) | Every assessment | `tenant_id`, `subject_type` (`telegram_burst` / `conversation_message`), `subject_id` (the anchor or message id), scope, kind, `trigger` (`first_seen` / `new_member` / `edited` / `burst_closed` / `timer` / `manual` / `offline`), `context_fingerprint`, `context_seq`, `context_last_message_at`, the versions above, `model_run_id`, `retrieval_run_id`, `deterministic_rule` (MO id or eligibility reason), `assessment jsonb` (enums only), `decision`, `uncertain_reasons text[]`, `era_id`, `mode`, `opening_policy`, `actions_permitted`, `actions_applied`, `apply_state` (`applied` / `superseded` / `not_applied`), `late`, `error_class`, `latency_ms`, timestamps |
 | view `decision_current` | The latest run per subject by `context_seq` | — |
-| `decision_labels` (AO) | Independent human labels (§7.2) | `tenant_id`, `subject_type`, `subject_id`, `round`, `stratum`, `weight_n`, `weight_N`, `policy` (`D_prime`, …), `needs_team`, `function`, `addressee`, `harm_if_missed`, `blind bool`, `labeller_user_id`, `labelled_at` |
+| `decision_labels` (AO) | Independent human labels (§7.2) | `tenant_id`, `subject_type`, `subject_id`, `round`, `stratum`, `weight_n`, `weight_N`, `policy` (`D_prime`, …), `needs_team`, `function`, `addressee`, `harm_if_missed`, `blind bool`, `labeller_user_id`, `labelled_at`<br>**Amended by DE-M1a (2026-12-25)**, EC-9. Four tables, built as `specs/019-de-m1a-labelling/data-model.md` says: `label_rounds` (with `policy`), `label_strata` (N and n once per stratum and week), `label_samples` (the subject, its stratum and the ids shown) and `decision_labels`. `kind` replaces `blind`: a `label` is always blind, a `settlement` never. |
 | `intent_catalogue` | Tenant configuration, versioned | key, Arabic and English names, `mandatory_escalation`, linked approved answers and workflows, `automation_allowed` |
 | `escalation_lexicon_versions` | Platform default plus tenant terms | version, normalised terms, category |
 | `workflow_definitions` (AO versions), `workflow_runs`, `workflow_run_events` (AO), `tool_calls` (AO, no payloads) | DE-M7 | — |
@@ -554,6 +558,12 @@ eligible bursts in the period (all groups in scope)
 
 - **The first round** (100 + 100) has no model output yet, so its rule-declined half comes from the moderator-reply
   strata and the random rest. The "any arm" stratum starts once DE-M1b's arms have run.
+- **Amended by DE-M1a (2026-12-25)**, `specs/019-de-m1a-labelling/spec.md` EC-2, EC-3, EC-10 and EC-11, with the exact rules in its `contracts/sampling.md`:
+  - one round covers one group, so several groups mean several rounds;
+  - each week of the period counts equally, and N and n are stored per stratum and week;
+  - "a moderator replied, no item" becomes "a moderator replied directly within 24 hours". It is sampled, not labelled whole, and
+    the sampler never reads whether an item existed;
+  - acknowledgements to a moderator are a stratum of their own, so DE-M1b can leave them out.
 - **Fixed from the first version:** its "targeted" rule-declined sample (question marks, interrogatives) was empty by
   construction, because the rules open on exactly those.
 
@@ -740,6 +750,9 @@ Agents accept, edit or ignore, and those are recorded as outcomes. **No customer
 
 ### DE-M1a — Labelling page and sampler (early, timeboxed)
 
+> **Status (2026-12-25):** implemented as `specs/019-de-m1a-labelling/`, revision `0018`. Not deployed. E1–E5 are done; O1 and the
+> first round are open.
+
 **Needs:** PF-M3 (`tenant_id` conventions). **Timing:** before CM-M1, **timeboxed** (proposed ≤ 5 working days).
 If it would take longer, or would delay a pilot milestone, it pauses and resumes after CM-M4 starts (your
 decision 4).
@@ -750,6 +763,8 @@ decision 4).
   split into §9's strata, with N and n stored per stratum.
 - **DE-M1a-E3** A labelling page in `/admin` for linked accounts: one burst at a time, its reply context and up to
   5 earlier messages, blind to item, outcome and model; bilingual; `dir="auto"` per field.
+  **Amended by DE-M1a (2026-12-25)**, EC-6: for holders of the permission "Label messages", not for linked accounts. Rounds have their own permission,
+  "Manage label rounds", and a feature switch, "Labelling".
 - **DE-M1a-E4** Double-labelling and adjudication.
 - **DE-M1a-E5** An export of label counts per stratum (no text).
 

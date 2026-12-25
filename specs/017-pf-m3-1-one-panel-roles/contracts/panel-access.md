@@ -57,6 +57,9 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
   **Amended by PF-M3.2 (2026-12-24).** Three more screens, none with an action: Audit history of the organisation (`audit.view`), and Audit
   history and System health of the platform (super admin). See 018's contracts.
 
+  **Amended by DE-M1a (2026-12-25).** Three more screens: Label messages (`labels.create`), Label rounds and one round (`label_rounds.manage`). Their
+  actions are in 019's `contracts/labelling.md` X.
+
 - **X3** Open to every signed-in person: Home, "My sign-in security", the language switch, signing out.
 - **X4** A permission is granted only if an organisation is open, the person holds it there (`tenant_member_capabilities`),
   and its feature is on for the system and the organisation. Without an open organisation the answer is always no.
@@ -117,6 +120,7 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
 - **F2** Switching off `telegram_moderation` hides the screens. The bot, recording, alerts and workers never read the switch.
   The confirmation says so.
 - **F3** For organisations other than InjazEdu the screen shows "not available yet" and no switch.
+  *Amended by DE-M1a (2026-12-25): the same for `labelling`.*
 
 ## K — Commands
 

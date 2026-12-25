@@ -245,6 +245,8 @@ GRANT INSERT (slug, name, default_locale, timezone, is_synthetic),
 **Amended by PF-M3.2 (2026-12-24).** Two more, `user.created` and `user.updated` (018 `data-model.md` §4). `app:seed-admin` also writes
 `password.changed`.
 
+**Amended by DE-M1a (2026-12-25).** Two more, `label_round.started` and `label_round.closed` (019 `data-model.md`).
+
 ## 16. Downgrade to `0015` (D-PF-82)
 
 1. Write the Admin and Agent roles' state of `members.manage` and `role_permissions.manage` back to

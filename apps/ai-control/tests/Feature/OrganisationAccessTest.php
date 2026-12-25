@@ -96,9 +96,14 @@ class OrganisationAccessTest extends TestCase
     public function test_every_telegram_permission_is_refused_outside_injazedu_even_with_the_feature_on(): void
     {
         $two = $this->tenant('leakage-two');
-        $telegram = Capability::where('feature_key', 'telegram_moderation')->pluck('key')->all();
-        $this->assertNotEmpty($telegram);
-        TenantFeature::forceCreate(['tenant_id' => $two->id, 'feature_key' => 'telegram_moderation', 'enabled' => true]);
+        // Amended by DE-M1a (2026-12-25), FR-1127: labelling shows the same messages, so it has the same guard.
+        $telegram = Capability::whereIn('feature_key', ['telegram_moderation', 'labelling'])->pluck('key')->all();
+        $this->assertContains('incidents.view', $telegram);
+        $this->assertContains('labels.create', $telegram);
+        $this->assertContains('label_rounds.manage', $telegram);
+        foreach (['telegram_moderation', 'labelling'] as $feature) {
+            TenantFeature::forceCreate(['tenant_id' => $two->id, 'feature_key' => $feature, 'enabled' => true]);
+        }
 
         // A role that holds every one of them, a member of it, the organisation's owner and a super admin.
         $holder = $this->signInWith($telegram, $two);
@@ -116,6 +121,28 @@ class OrganisationAccessTest extends TestCase
         // The governance permissions are not part of the Telegram feature, so the owner keeps them there.
         $this->assertTrue($this->may($owner, Permission::MembersManage));
         $this->assertTrue($this->may($admin, Permission::MembersManage));
+    }
+
+    /** DE-M1a FR-1126, FR-1127: each feature has its own switch. */
+    public function test_labelling_has_its_own_switch(): void
+    {
+        $user = $this->signInWith([Permission::LabelsCreate->value, Permission::LabelRoundsManage->value, Permission::IncidentsView->value]);
+        $this->assertTrue($this->may($user, Permission::LabelsCreate));
+        $this->assertTrue($this->may($user, Permission::LabelRoundsManage));
+
+        foreach ([
+            TenantFeature::where('tenant_id', $this->tenant()->id)->where('feature_key', 'labelling')->sole(),
+            Feature::findOrFail('labelling'),
+        ] as $switch) {
+            $switch->enabled = false;
+            $switch->saveOrFail();
+            $this->assertFalse($this->may($user, Permission::LabelsCreate));
+            $this->assertFalse($this->may($user, Permission::LabelRoundsManage));
+            $this->assertTrue($this->may($user, Permission::IncidentsView), 'The other feature is untouched.');
+            $switch->enabled = true;
+            $switch->saveOrFail();
+        }
+        $this->assertTrue($this->may($user, Permission::LabelsCreate));
     }
 
     public function test_a_permission_removed_from_a_role_is_refused_on_the_next_request(): void

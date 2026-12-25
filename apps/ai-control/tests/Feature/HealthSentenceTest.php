@@ -95,7 +95,8 @@ class HealthSentenceTest extends TestCase
             "    \"no_answer\": (),\n" => "    \"no_answer\": (),\n    \"disk_full\": (\"count\",),\n",
             "    \"telegram\",\n)" => "    \"telegram\",\n    \"backups\",\n)",
             '"moderation_classify")' => '"moderation_classify", "generation")',
-            '("retention_daily",)' => '("retention_daily", "weekly_report")',
+            // Amended by DE-M1a (2026-12-25, FR-1132): the scheduler has two jobs.
+            '("retention_daily", "label_rounds")' => '("retention_daily", "label_rounds", "weekly_report")',
         ]);
 
         $this->assertSame([

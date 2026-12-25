@@ -22,12 +22,13 @@ class PermissionsScreenTest extends TestCase
         return Capability::where('registered_by', '!=', 'test-seed')->orderBy('sort_order')->get();
     }
 
-    public function test_the_screen_lists_all_22_permissions_with_both_labels_in_either_language(): void
+    public function test_the_screen_lists_all_24_permissions_with_both_labels_in_either_language(): void
     {
         $this->signInAsSuperAdmin();
         $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
         // Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
-        $this->assertCount(22, $this->catalogue());
+        // Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two.
+        $this->assertCount(24, $this->catalogue());
 
         foreach (['en', 'ar'] as $locale) {
             app()->setLocale($locale);
@@ -54,6 +55,11 @@ class PermissionsScreenTest extends TestCase
             ->assertTableColumnStateSet('telegram_moderator_granted', true, $row('attention.view'))
             ->assertTableColumnStateSet('telegram_moderator_granted', false, $row('alert_rules.manage'))
             ->assertTableColumnStateSet('agent_granted', false, $row('attention.view'))
+            // DE-M1a FR-1126: only the Admin role starts with labelling, and an admin may hand it on.
+            ->assertTableColumnStateSet('admin_granted', true, $row('labels.create'))
+            ->assertTableColumnStateSet('telegram_moderator_granted', false, $row('labels.create'))
+            ->assertTableColumnStateSet('agent_granted', false, $row('label_rounds.manage'))
+            ->assertTableColumnStateSet('is_governance', false, $row('label_rounds.manage'))
             ->assertTableColumnStateSet('is_governance', true, $row('security.manage'))
             ->assertTableColumnStateSet('is_governance', false, $row('alerts.view'));
     }

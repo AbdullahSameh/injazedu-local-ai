@@ -21,7 +21,7 @@ from typing import Any
 import dramatiq
 import pytest
 from app import scheduler_main
-from app.application.scheduling import JobSpec
+from app.application.scheduling import JobSpec, validate_registry
 from app.application.scheduling.lease import lease_key
 from dramatiq.brokers.stub import StubBroker
 from redis.asyncio import Redis
@@ -181,19 +181,26 @@ def test_an_invalid_registry_exits_1_naming_the_job(
     assert "Traceback" not in err
 
 
-def test_registry_enqueues_daily_retention(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_registry_enqueues_both_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
     # Amended by PF-M6b (2026-12-14, FR-705, J7). PF-M1a's registry was empty.
-    (job,) = scheduler_main.build_registry()
-    assert (job.name, job.interval_s) == ("retention_daily", 86_400)
+    # Amended by DE-M1a (2026-12-25, sampling J1): `label_rounds` is the second job.
+    jobs = scheduler_main.build_registry()
+    assert [(job.name, job.interval_s) for job in jobs] == [
+        ("retention_daily", 86_400),
+        ("label_rounds", 60),
+    ]
+    validate_registry(jobs, 5)
 
+    from app.workers.tasks.labelling import draw_label_rounds
     from app.workers.tasks.retention import run_retention
 
-    broker = StubBroker()
-    broker.declare_actor(run_retention)
-    monkeypatch.setattr(run_retention, "broker", broker)
-    job.send()
-    message = dramatiq.Message.decode(broker.queues["default"].get_nowait())
-    assert (message.actor_name, message.queue_name) == ("run_retention", "default")
-    assert message.args == () and message.kwargs == {}
-    assert broker.get_actor(message.actor_name).options["max_retries"] == 0
-    assert broker.queues["default"].empty()
+    for job, actor, args in zip(jobs, (run_retention, draw_label_rounds), ((), (1,)), strict=True):
+        broker = StubBroker()
+        broker.declare_actor(actor)
+        monkeypatch.setattr(actor, "broker", broker)
+        job.send()
+        message = dramatiq.Message.decode(broker.queues["default"].get_nowait())
+        assert (message.actor_name, message.queue_name) == (actor.actor_name, "default")
+        assert message.args == args and message.kwargs == {}
+        assert broker.get_actor(message.actor_name).options["max_retries"] == 0
+        assert broker.queues["default"].empty()

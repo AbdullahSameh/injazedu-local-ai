@@ -192,6 +192,8 @@ class OldAddressesTest extends TestCase
                 '/admin/injazedu/telegram-chats', '/admin/injazedu/moderators',
                 '/admin/injazedu/alerts', '/admin/injazedu/alert-rules',
             ],
+            // Amended by DE-M1a (2026-12-25), FR-1126: the Labelling group.
+            'Labelling' => ['/admin/injazedu/labelling', '/admin/injazedu/label-rounds'],
             'Organisation' => ['/admin/injazedu/members', '/admin/injazedu/roles', '/admin/injazedu/security', '/admin/injazedu/audit-history'],
             'Platform' => [
                 '/admin/injazedu/organisations', '/admin/injazedu/users',

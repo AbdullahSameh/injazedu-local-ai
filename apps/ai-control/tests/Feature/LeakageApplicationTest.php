@@ -6,6 +6,9 @@ use App\Filament\Pages\Alerts;
 use App\Filament\Pages\AuditHistory;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Labelling;
+use App\Filament\Pages\LabelRoundDetails;
+use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Pages\PossibleViolations;
 use App\Filament\Resources\AlertRules\Pages\ListAlertRules;
@@ -24,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleComponents\Checksum;
+use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
 
@@ -46,10 +50,13 @@ use Tests\TestCase;
  *
  * Extended by PF-M3.2 (2026-12-24), T1026: the organisation's Audit history is in PAGES, and an update that names the other
  * organisation, its person or its events shows none of them.
+ *
+ * Extended by DE-M1a (2026-12-25), FR-1134: the labelling screens are in PAGES.
  */
 class LeakageApplicationTest extends TestCase
 {
     use DatabaseTransactions;
+    use SeedsLabelRounds;
     use UsesTenancyFixtures;
 
     /** Every /admin screen: the address after the tenant, and its Livewire component. */
@@ -68,12 +75,16 @@ class LeakageApplicationTest extends TestCase
         'groups' => ['/telegram-chats', ListTelegramChats::class],
         'moderators' => ['/moderators', ListModerators::class],
         'audit history' => ['/audit-history', AuditHistory::class],
+        'labelling' => ['/labelling', Labelling::class],
+        'label rounds' => ['/label-rounds', LabelRounds::class],
+        'one label round' => ['/label-rounds/1', LabelRoundDetails::class],
     ];
 
     private function ownerOfTenantOne(): User
     {
         $owner = User::factory()->create();
         $this->addMember($this->tenant(), $owner, 'owner');
+        $this->labelRound('closed'); // round 1, for its own page
         $this->actingAs($owner);
 
         return $owner;

@@ -10,7 +10,10 @@ use App\Filament\Support\ModelView;
 use App\Models\Alert;
 use App\Models\AlertRule;
 use App\Models\Capability;
+use App\Models\DecisionLabel;
 use App\Models\Feature;
+use App\Models\LabelRound;
+use App\Models\LabelStratum;
 use App\Models\TenantRole;
 use App\Support\AuditSentence;
 use App\Support\HealthSentence;
@@ -53,6 +56,12 @@ class PanelTranslationCoverageTest extends TestCase
         [HealthSentence::class, 'JOBS'],
         [HealthSentence::class, 'SENTENCES'],
         [AuditSentence::class, 'GROUPS'],
+        // DE-M1a (FR-1133)
+        [LabelRound::class, 'STATES'],
+        [LabelStratum::class, 'NAMES'],
+        [DecisionLabel::class, 'NEEDS_TEAM'],
+        [DecisionLabel::class, 'FUNCTIONS'],
+        [DecisionLabel::class, 'ADDRESSEES'],
     ];
 
     /**
