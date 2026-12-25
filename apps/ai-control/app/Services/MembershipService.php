@@ -43,6 +43,7 @@ final class MembershipService
                     'email' => $email,
                     'password' => Hash::make($password),
                 ]);
+                app(AccountAudit::class)->created($user, $actor);
             }
 
             if ($tenant->memberships()->where('status', 'active')->where('user_id', $user->id)->exists()) {

@@ -38,11 +38,18 @@ EXPECTED = [
     ("members.manage", "Manage members", "Management", None, True, False),
     ("role_permissions.manage", "Manage roles", "Management", None, True, False),
     ("security.manage", "Choose the organisation's minimum sign-in", "Management", None, True, False),
+    ("audit.view", "See the audit history", "Management", None, True, False),
 ]  # fmt: skip
+REGISTERED_BY = {
+    "members.manage": "PF-M3",
+    "role_permissions.manage": "PF-M3",
+    "audit.view": "PF-M3.2",
+}
 
 
 def test_the_catalogue(without_php_tenant: None, migrator: Connection) -> None:
-    """Amended by PF-M3.1 (2026-12-20), FR-953 and FR-920: 21 permissions, with groups and features."""
+    """Amended by PF-M3.1 (2026-12-20), FR-953 and FR-920: 21 permissions, with groups and features.
+    Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd, and the last."""
     assert migrator.execute(
         text("""
         SELECT key, label, group_label, feature_key, is_governance FROM capabilities
@@ -53,8 +60,7 @@ def test_the_catalogue(without_php_tenant: None, migrator: Connection) -> None:
         text("""
         SELECT key, registered_by FROM capabilities ORDER BY sort_order
     """)
-    ).all() == [(row[0], "PF-M3" if row[0].startswith(("members", "role_perm")) else "PF-M3.1")
-                for row in EXPECTED]  # fmt: skip
+    ).all() == [(row[0], REGISTERED_BY.get(row[0], "PF-M3.1")) for row in EXPECTED]
     defaults = migrator.execute(
         text("""
         SELECT capability_key, role FROM capability_roles WHERE default_granted ORDER BY 1, 2

@@ -29,7 +29,8 @@ def drop_retention_objects(conn: Connection) -> None:
 
 
 def drop_tenancy_objects(conn: Connection) -> None:
-    """Drop PF-M3's objects and PF-M3.1's (0016) before `users`, which they reference.
+    """Drop PF-M3's objects, PF-M3.1's (0016) and PF-M3.2's (0017) before `users`, which they
+    reference.
 
     The triggers go with their tables, so the trigger functions are dropped after them.
     """
@@ -48,6 +49,7 @@ def drop_tenancy_objects(conn: Connection) -> None:
         "DROP TABLE IF EXISTS capabilities",
         "DROP TABLE IF EXISTS features",
         "DROP TABLE IF EXISTS tenants",
+        "DROP TABLE IF EXISTS system_health",
         "DROP FUNCTION IF EXISTS tenant_started()",
         "DROP FUNCTION IF EXISTS tenant_checked()",
         "DROP FUNCTION IF EXISTS tenant_membership_stored_role()",

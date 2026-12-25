@@ -302,6 +302,8 @@ organisation joins. System security shows this as a notice. It does not force it
 
 They go to a separate milestone, **PF-M3.2** (agreed 2026-12-20):
 - **first, right after PF-M3.1:** the audit history and system health screens, which only read;
+  - *Amended by PF-M3.2 (2026-12-24). The screens only read. System health also needs a recorder in `ai-api` and a richer worker
+    heartbeat, both in Python (018).*
 - **after CM-M1:** the rest, which also needs Python changes.
 
 ---

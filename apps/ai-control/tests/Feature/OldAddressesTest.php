@@ -33,6 +33,8 @@ use Tests\TestCase;
  * Extended by PF-M3.1 (2026-12-20), T948: the Organisation menu gains Roles, after Members.
  * Extended by PF-M3.1 (2026-12-20), T955–T956: Organisation gains Security, and Platform gains System security, after Permissions.
  * Extended by PF-M3.1 (2026-12-20), T961–T962: Platform gains Features, between Permissions and System security.
+ * Extended by PF-M3.2 (2026-12-24), T1019, T1023, T1025: Platform gains System health and Audit history, after
+ * System security, and Organisation gains Audit history, last.
  */
 class OldAddressesTest extends TestCase
 {
@@ -190,10 +192,11 @@ class OldAddressesTest extends TestCase
                 '/admin/injazedu/telegram-chats', '/admin/injazedu/moderators',
                 '/admin/injazedu/alerts', '/admin/injazedu/alert-rules',
             ],
-            'Organisation' => ['/admin/injazedu/members', '/admin/injazedu/roles', '/admin/injazedu/security'],
+            'Organisation' => ['/admin/injazedu/members', '/admin/injazedu/roles', '/admin/injazedu/security', '/admin/injazedu/audit-history'],
             'Platform' => [
                 '/admin/injazedu/organisations', '/admin/injazedu/users',
-                '/admin/injazedu/permissions', '/admin/injazedu/features', '/admin/injazedu/system-security', '/admin/injazedu/model-profiles',
+                '/admin/injazedu/permissions', '/admin/injazedu/features', '/admin/injazedu/system-security',
+                '/admin/injazedu/system-health', '/admin/injazedu/system-audit-history', '/admin/injazedu/model-profiles',
             ],
         ], $menu);
     }

@@ -242,6 +242,9 @@ GRANT INSERT (slug, name, default_locale, timezone, is_synthetic),
 
 `role_permission.changed` and `role_permission.reset` are no longer written. Old rows stay.
 
+**Amended by PF-M3.2 (2026-12-24).** Two more, `user.created` and `user.updated` (018 `data-model.md` §4). `app:seed-admin` also writes
+`password.changed`.
+
 ## 16. Downgrade to `0015` (D-PF-82)
 
 1. Write the Admin and Agent roles' state of `members.manage` and `role_permissions.manage` back to

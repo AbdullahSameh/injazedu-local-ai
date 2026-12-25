@@ -32,6 +32,9 @@ final class Audit
         'mfa.disabled' => self::PANEL,
         'mfa.reset' => [],
         'password.changed' => [],
+        // PF-M3.2 (E1, E2): which of the two changed, never the value.
+        'user.created' => [],
+        'user.updated' => ['name' => 'bool', 'email' => 'bool'],
         'tenant.created' => ['synthetic' => 'bool'],
         'tenant.updated' => ['name' => 'bool', 'default_locale' => 'bool', 'timezone' => 'bool'],
         'tenant.status_changed' => ['from' => 'status', 'to' => 'status'],

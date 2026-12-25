@@ -95,3 +95,6 @@ The external dead-man ping is sent only when all of these hold:
 3. `components.telegram_ingestion.ingestion.seconds_since_last_poll` ≤ 120.
 
 A missed ping alerts the operator within the monitor's window. Five minutes is the target (A5).
+
+**Amended by PF-M3.2 (2026-12-24).** The panel's System health screen applies conditions 2 and 3 as well, with the same 120 seconds
+(018 `contracts/system-health.md` H3). `/health` itself does not change. A change to these limits changes both.

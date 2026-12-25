@@ -292,11 +292,26 @@ class RoleServiceTest extends TestCase
         $this->service->archive($this->tenant, $this->owner, $managers);
     }
 
+    /** PF-M3.2 EC-3: `audit.view` follows R5 like the other three, on a direct call. */
+    public function test_only_the_owner_or_a_super_admin_gives_or_takes_the_audit_permission(): void
+    {
+        $viewers = $this->custom('Viewers', ['alerts.view']);
+        $this->assertRefused(fn () => $this->service->create($this->tenant, $this->admin, 'Auditors', ['audit.view']), 'permissions');
+        $this->assertRefused(fn () => $this->service->change($this->tenant, $this->admin, $viewers, 'Viewers', ['alerts.view', 'audit.view']), 'permissions');
+
+        $this->service->change($this->tenant, $this->owner, $viewers, 'Viewers', ['alerts.view', 'audit.view']);
+        $this->assertSame(['alerts.view', 'audit.view'], $this->keys($viewers));
+        $this->lastEvent = AuditEvent::max('id');
+        $this->assertRefused(fn () => $this->service->change($this->tenant, $this->admin, $viewers, 'Viewers', ['alerts.view']));
+        $this->service->change($this->tenant, $this->superAdmin(), $viewers, 'Viewers', ['alerts.view']);
+        $this->assertSame(['alerts.view'], $this->keys($viewers));
+    }
+
     public function test_the_owner_edits_the_admin_role_and_back_to_defaults_restores_it(): void
     {
         $admin = $this->role('admin');
         $defaults = $this->keys($admin);
-        $this->assertSame(Permission::keys(), array_values(array_intersect(Permission::keys(), $defaults)), 'FR-920: the Admin holds all 21.');
+        $this->assertSame(Permission::keys(), array_values(array_intersect(Permission::keys(), $defaults)), 'FR-920, FR-1023: the Admin holds all 22.');
 
         $this->service->change($this->tenant, $this->owner, $admin, 'Admin', array_values(array_diff($defaults, ['alerts.view', 'security.manage'])));
         $this->assertNotSame($defaults, $this->keys($admin));

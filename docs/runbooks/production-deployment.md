@@ -201,6 +201,11 @@ curl -s http://127.0.0.1:18000/health | python3 -m json.tool
 ```
 The `/health` output has three required components: database, broker and worker heartbeat.
 
+Since PF-M3.2 the panel shows the same without the server: **Platform › System health** (super admins). It lists eight parts,
+each with a word, since when, and why, and is stricter than `/health`: a bot that stopped itself, or a stopped
+`ai-classifier` beside a running `ai-worker`, shows there while `/health` stays `ok`. "No report since …" means that
+`ai-api` is not writing: look at its logs, and check that `HEALTH_RECORD_INTERVAL_S` is not 0.
+
 **Logs** are JSON lines; message text is never logged:
 ```bash
 scripts/prod/dc logs -f --tail 200 ai-classifier
@@ -544,6 +549,7 @@ oldest entries, so archive first.
 | Symptom | Look at |
 |---|---|
 | The panel shows `http://` links or a redirect loop | Is nginx sending `X-Forwarded-Proto`? Does `TRUSTED_PROXIES` equal the network gateway (`docker network inspect injazedu-local-ai_default`)? |
+| Something seems wrong and you are not on the server | Platform › System health in the panel (§7), then Platform › Audit history for what was changed |
 | `/health` returns 503 | Its JSON names the failing part (database, broker, or worker heartbeat). Check `scripts/prod/dc ps` and that service's logs |
 | Classifications stop | `ai-classifier` logs; `ollama ps`; the queue lengths (§7). The gateway's breaker opens after 5 failures for 30 s, and tasks retry 30/60/120/240 s |
 | Ollama is killed (OOM) | `docker inspect -f '{{.State.OOMKilled}}' $(scripts/prod/dc ps -q ollama)`. Check that only one model is loaded, then check `OLLAMA_MEM_LIMIT` |

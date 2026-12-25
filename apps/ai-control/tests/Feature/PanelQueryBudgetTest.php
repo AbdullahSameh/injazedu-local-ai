@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Models\Moderator;
 use App\Models\TelegramChat;
 use App\Models\TelegramUser;
+use App\Models\TenantRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\SeedsSystemHealth;
 use Tests\Support\SignsIn;
 use Tests\TestCase;
 
@@ -25,6 +28,8 @@ use Tests\TestCase;
 class PanelQueryBudgetTest extends TestCase
 {
     use DatabaseTransactions;
+    use SeedsAuditEvents;
+    use SeedsSystemHealth;
     use SignsIn;
 
     /** Queries of one page load before PF-M3.1 (research.md §4, T901). */
@@ -42,6 +47,9 @@ class PanelQueryBudgetTest extends TestCase
     ];
 
     private const EXTRA = 12;
+
+    /** PF-M3.2 T1031 (FR-1028, D-PF-95): the queries of each new screen, everything included, as measured on 2026-12-24. */
+    private const NEW = ['system-health' => 11, 'system-audit-history' => 16, 'audit-history' => 17];
 
     private mixed $warmed = null;
 
@@ -124,6 +132,40 @@ class PanelQueryBudgetTest extends TestCase
                 'is_bot' => false,
             ]);
             Moderator::create(['telegram_user_id' => $identity->id, 'display_name' => 'Budget '.$chat->id]);
+        }
+    }
+
+    public function test_the_new_screens_cost_what_was_measured_and_not_more_with_more_rows(): void
+    {
+        $this->signInAsSuperAdmin();
+        $this->get('/admin/injazedu/alert-rules')->assertOk();
+        $measure = function (int $events): array {
+            $this->addEvents($events);
+            $screens = array_keys(self::NEW);
+
+            return array_combine($screens, array_map($this->queriesOf(...), $screens));
+        };
+        $this->healthReport();
+        $few = $measure(2);
+        $many = $measure(12);
+
+
+        $this->assertSame($few, $many, 'A screen made more queries when it had more rows.');
+        foreach (self::NEW as $screen => $measured) {
+            $this->assertLessThanOrEqual($measured, $many[$screen], $screen);
+        }
+    }
+
+    /** Events that each name another person, another role and another actor, so a query per row would show. */
+    private function addEvents(int $n): void
+    {
+        for ($i = 0; $i < $n; $i++) {
+            $actor = $this->person('Budget actor '.$i);
+            $member = $this->person('Budget member '.$i);
+            $row = $this->addMember($this->tenant(), $member);
+            $role = TenantRole::forceCreate(['tenant_id' => $this->tenant()->id, 'name' => 'Budget role '.bin2hex(random_bytes(4))]);
+            $this->event('membership.created', $this->tenant(), $actor, ['user_id' => $member->id, 'role_id' => $role->id], 'membership', $row->id);
+            $this->event('role.created', $this->tenant(), $actor, ['added' => ['alerts.view']], 'role', $role->id);
         }
     }
 }

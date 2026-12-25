@@ -38,11 +38,17 @@ async def _gateway_block(
     }
 
 
-async def check(base_url: str, engine: AsyncEngine, capture_payloads: bool) -> ComponentReport:
+async def check(
+    base_url: str,
+    engine: AsyncEngine,
+    capture_payloads: bool,
+    *,
+    timeout_s: float = PROBE_TIMEOUT_S,
+) -> ComponentReport:
     gateway = await _gateway_block(engine, capture_payloads)
 
     try:
-        async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_S) as client:
+        async with httpx.AsyncClient(timeout=timeout_s) as client:
             response = await client.get(f"{base_url}/api/version")
             response.raise_for_status()
             version = response.json().get("version", "unknown")

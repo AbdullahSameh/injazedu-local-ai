@@ -29,6 +29,7 @@ PLATFORM_TABLES = frozenset(
         "platform_security_settings",
         "purge_events",
         "retention_classes",
+        "system_health",
         "tenants",
         "users",
     }

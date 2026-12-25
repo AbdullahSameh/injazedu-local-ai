@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * The 21 permissions of revision 0016 (data-model §4, D-PF-69). A misspelt key is an error here, and
+ * The 22 permissions: 21 of revision 0016 (data-model §4, D-PF-69) and `audit.view` of 0017. A misspelt key is an error here, and
  * PermissionCatalogueTest compares this list with the `capabilities` table.
  *
  * `screenPermission()` names the permission that shows the screen an action lives on. A role that gets
@@ -33,6 +33,7 @@ enum Permission: string
     case MembersManage = 'members.manage';
     case RolePermissionsManage = 'role_permissions.manage';
     case SecurityManage = 'security.manage';
+    case AuditView = 'audit.view';
 
     public function screenPermission(): self
     {
@@ -50,7 +51,7 @@ enum Permission: string
     /** The management permissions only an owner or a super admin may hand out (R5). */
     public function isManagement(): bool
     {
-        return in_array($this, [self::MembersManage, self::RolePermissionsManage, self::SecurityManage], true);
+        return in_array($this, [self::MembersManage, self::RolePermissionsManage, self::SecurityManage, self::AuditView], true);
     }
 
     /** @return list<string> */

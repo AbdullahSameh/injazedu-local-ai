@@ -39,6 +39,10 @@ class PanelArabicScreensTest extends TestCase
             'moderators' => ['/admin/moderators', 'المشرفون', 'Moderators'],
             'model profiles' => ['/admin/model-profiles', 'ملفات النماذج', 'Model Profiles'],
             'users' => ['/admin/users', 'المستخدمون', 'Users'],
+            // PF-M3.2 T1032 (FR-1027): new screens have no old address to follow.
+            'system health' => ['/admin/injazedu/system-health', 'صحة النظام', 'System health'],
+            'system audit history' => ['/admin/injazedu/system-audit-history', 'سجل التغييرات', 'Audit history'],
+            'audit history' => ['/admin/injazedu/audit-history', 'سجل التغييرات', 'Audit history'],
         ];
     }
 

@@ -112,7 +112,8 @@ class SignInAuditTest extends TestCase
         $all = DB::table('audit_events')->where('id', '>', $last)->orderBy('id')->get();
         $this->assertSame([
             'sign_in.failed', 'sign_in.failed', 'sign_in.failed', 'sign_in.failed', 'sign_in.failed',
-            'sign_in.locked', 'sign_in.unlocked', 'ownership.named', 'membership.created',
+            // Amended by PF-M3.2 (2026-12-24), FR-1021: adding a member with a new address also records the new account.
+            'sign_in.locked', 'sign_in.unlocked', 'ownership.named', 'user.created', 'membership.created',
             'membership.role_changed', 'membership.ended', 'ownership.transferred',
         ], $all->pluck('action')->slice($rows->count())->values()->all());
 

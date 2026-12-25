@@ -1,0 +1,242 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\AuditHistory;
+use App\Models\AuditEvent;
+use App\Models\Tenant;
+use App\Models\TenantFeature;
+use App\Models\TenantRole;
+use App\Models\User;
+use App\Support\Audit;
+use App\Support\AuditSentence;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Support\SignsIn;
+use Tests\TestCase;
+
+/**
+ * PF-M3.2 T1024 (FR-1002, FR-1006, FR-1008, SC-1003–SC-1005; contracts/audit-history.md G2, G3, W2, W3, F3, N2, N3): an
+ * organisation's own history, with nothing of anyone else's. `audit_events` has no scope, so what keeps it apart is
+ * `AuditEvent::scopeForOrganisation()`, and this test.
+ */
+class AuditHistoryTest extends TestCase
+{
+    use DatabaseTransactions;
+    use SeedsAuditEvents;
+    use SignsIn;
+
+    private const ADDRESS = '/admin/injazedu/audit-history';
+
+    /** The names that an organisation's page must never carry. */
+    private User $outsider;
+
+    private User $superAdmin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->outsider = $this->person('Outsider Name');
+        $this->superAdmin = $this->person('Hidden Super Admin');
+        $this->superAdmin->forceFill(['is_super_admin' => true])->saveOrFail();
+    }
+
+    private function member(string $name, string $role = 'agent', ?Tenant $tenant = null): User
+    {
+        $user = $this->person($name);
+        $this->addMember($tenant ?? $this->tenant(), $user, $role);
+
+        return $user;
+    }
+
+    private function owner(?Tenant $tenant = null): User
+    {
+        return $this->openPanel($this->member('Olfat Owner', 'owner', $tenant), $tenant ?? $this->tenant());
+    }
+
+    private function page(): Testable
+    {
+        return Livewire::test(AuditHistory::class);
+    }
+
+    /** One event of each kind in an organisation, with another organisation's people and a super admin in them. */
+    private function oneOfEachKind(Tenant $tenant): void
+    {
+        foreach (Audit::actions() as $action) {
+            $metadata = [];
+            foreach (Audit::schemaOf($action) as $key => $kind) {
+                $metadata[$key] = match (true) {
+                    str_ends_with($key, 'user_id') => $this->outsider->id,
+                    $kind === 'id' => 1,
+                    $kind === 'bool' => true,
+                    $kind === 'level' => 2,
+                    $kind === 'status' => 'active',
+                    $kind === 'panel' => 'admin',
+                    $kind === 'feature' => 'telegram_moderation',
+                    $kind === 'method' => 'app',
+                    $kind === 'scope' => 'own',
+                    $kind === 'keys' => ['alerts.view'],
+                };
+            }
+            $this->event($action, $tenant, $this->superAdmin, $metadata, 'user', $this->outsider->id);
+        }
+    }
+
+    public function test_the_owner_an_admin_and_a_role_with_the_permission_read_it(): void
+    {
+        $this->owner();
+        $this->get(self::ADDRESS)->assertOk()->assertSee('Audit history');
+        $this->signInAsModerator();
+        $this->get(self::ADDRESS)->assertOk();
+        $this->signInWith(['audit.view']);
+        $this->get(self::ADDRESS)->assertOk();
+        $this->get('/admin/injazedu')->assertOk()->assertSee('/admin/injazedu/audit-history');
+    }
+
+    public function test_a_member_without_the_permission_is_refused_and_does_not_see_the_menu_item(): void
+    {
+        $this->signInWith(['alerts.view', 'members.manage']);
+        $this->get(self::ADDRESS)->assertForbidden();
+        $this->page()->assertForbidden();
+        $this->get('/admin/injazedu')->assertOk()->assertDontSee('audit-history');
+    }
+
+    public function test_the_list_is_exactly_the_organisations_events(): void
+    {
+        $this->oneOfEachKind($this->tenant('leakage-two'));
+        $this->event('sign_in.succeeded', null, $this->superAdmin);
+        $this->event('feature.switched', null, $this->superAdmin, ['feature' => 'telegram_moderation', 'enabled' => false]);
+        $before = AuditEvent::where('tenant_id', $this->tenant()->id)->count();
+        $this->owner();
+        $mine = [
+            $this->event('tenant.updated', $this->tenant(), $this->superAdmin, ['name' => true], at: '2999-01-01 10:00:00+03'),
+            $this->event('tenant.updated', $this->tenant(), $this->superAdmin, ['name' => true], at: '2999-01-01 11:00:00+03'),
+        ];
+
+        $this->page()->assertCountTableRecords($before + 2)->assertCanSeeTableRecords(array_reverse($mine), inOrder: true);
+        $this->assertSame(
+            AuditEvent::where('tenant_id', $this->tenant()->id)->pluck('id')->sort()->values()->all(),
+            AuditEvent::query()->forOrganisation($this->tenant())->pluck('id')->sort()->values()->all(),
+        );
+    }
+
+    /** SC-1003: whatever kind of event it is, no name of a person without a membership row is anywhere in the page. */
+    public function test_people_without_a_membership_and_server_commands_are_the_platform(): void
+    {
+        $this->owner();
+        $byAdmin = $this->event('tenant.updated', $this->tenant(), $this->superAdmin, ['name' => true]);
+        $byCommand = $this->event('ownership.named', $this->tenant(), null, ['user_id' => $this->outsider->id], kind: 'system');
+        $this->page()
+            ->assertTableColumnStateSet('who', 'Platform', $byAdmin)
+            ->assertTableColumnStateSet('who', 'Platform', $byCommand)
+            ->assertTableColumnStateSet('what', 'Named Platform as the owner', $byCommand);
+
+        $this->oneOfEachKind($this->tenant());
+        foreach ([self::ADDRESS, self::ADDRESS.'?page=2'] as $address) {
+            $html = $this->get($address)->assertOk()->getContent();
+            foreach (['Outsider Name', 'Hidden Super Admin', $this->outsider->email, $this->superAdmin->email, 'Server command'] as $hidden) {
+                $this->assertStringNotContainsString($hidden, $html, "{$hidden} at {$address}");
+            }
+        }
+    }
+
+    public function test_a_member_who_left_and_a_super_admin_who_is_a_member_are_named(): void
+    {
+        $left = $this->member('Rana Left');
+        $left->memberships()->where('tenant_id', $this->tenant()->id)->update(['status' => 'ended', 'ended_at' => now()]);
+        $this->addMember($this->tenant(), $this->superAdmin, 'agent');
+        $this->owner();
+
+        $byLeft = $this->event('tenant.updated', $this->tenant(), $left);
+        $bySuperAdmin = $this->event('tenant.updated', $this->tenant(), $this->superAdmin);
+
+        $this->page()
+            ->assertTableColumnStateSet('who', "\u{2068}Rana Left\u{2069}", $byLeft)
+            ->assertTableColumnStateSet('who', "\u{2068}Hidden Super Admin\u{2069}", $bySuperAdmin);
+    }
+
+    public function test_another_organisations_role_is_only_a_number(): void
+    {
+        $second = $this->tenant('leakage-two');
+        $role = TenantRole::withoutEvents(fn () => TenantRole::forceCreate(['tenant_id' => $second->id, 'name' => 'Foreign Role']));
+        $member = $this->member('Rana Member');
+        $this->owner();
+        $event = $this->event('membership.created', $this->tenant(), $member, ['user_id' => $member->id, 'role_id' => $role->id]);
+
+        $this->page()->assertTableColumnStateSet('what', "Added \u{2068}Rana Member\u{2069} as #{$role->id}", $event)->assertDontSee('Foreign Role');
+    }
+
+    public function test_the_person_filter_offers_the_organisations_people_and_a_forged_one_matches_nothing(): void
+    {
+        $member = $this->member('Rana Member');
+        $foreign = $this->member('Foreign Member', 'agent', $this->tenant('leakage-two'));
+        $owner = $this->owner();
+        $theirs = $this->event('tenant.updated', $this->tenant(), $member, ['name' => true]);
+        $bySuperAdmin = $this->event('tenant.updated', $this->tenant(), $this->superAdmin, ['name' => true]);
+
+        $offered = $this->page()->instance()->getTable()->getFilter('person')->getFormField()->getOptions();
+        $this->assertSame("\u{2068}Rana Member\u{2069} (#{$member->id})", $offered[$member->id]);
+        $this->assertArrayHasKey($owner->id, $offered);
+        foreach ([$foreign, $this->superAdmin, $this->outsider] as $other) {
+            $this->assertArrayNotHasKey($other->id, $offered);
+        }
+
+        $this->page()->filterTable('person', $member->id)->assertCanSeeTableRecords([$theirs])->assertCanNotSeeTableRecords([$bySuperAdmin]);
+        // F3, F45: a super admin's id would otherwise tell which of "Platform"'s events were theirs.
+        foreach ([$foreign, $this->superAdmin, $this->outsider] as $other) {
+            $page = $this->page()->set('tableFilters.person.value', $other->id)->assertCountTableRecords(0);
+            $this->assertStringNotContainsString($other->name, $page->html());
+        }
+    }
+
+    public function test_the_kinds_offered_are_those_an_organisation_can_have(): void
+    {
+        $this->owner();
+        $offered = $this->page()->instance()->getTable()->getFilter('kind')->getFormField()->getOptions();
+        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security'], array_values($offered));
+        $this->assertSame(AuditSentence::ORGANISATION_GROUPS, array_keys($offered));
+    }
+
+    public function test_a_forged_organisation_filter_and_a_forged_page_show_nothing_of_another_organisation(): void
+    {
+        $second = $this->tenant('leakage-two');
+        $foreign = $this->event('tenant.updated', $second, $this->superAdmin, ['name' => true]);
+        $this->owner();
+
+        $this->assertNull($this->page()->instance()->getTable()->getFilter('organisation', withHidden: true));
+        $this->page()
+            ->set('tableFilters.organisation.value', $second->id)->assertCanNotSeeTableRecords([$foreign])
+            ->set('tableFilters.kind.value', 'accounts')->assertCanNotSeeTableRecords([$foreign])
+            ->set('paginators.page', 9_999)->assertCanNotSeeTableRecords([$foreign])
+            ->assertTableColumnDoesNotExist('organisation');
+        $this->get('/admin/leakage-two/audit-history')->assertNotFound();
+    }
+
+    public function test_it_needs_no_feature_and_works_in_a_test_organisation(): void
+    {
+        TenantFeature::query()->where('tenant_id', $this->tenant()->id)->update(['enabled' => false]);
+        $this->owner();
+        $this->get(self::ADDRESS)->assertOk();
+
+        $second = $this->tenant('leakage-two');
+        $event = $this->event('tenant.updated', $second, $this->superAdmin, ['name' => true]);
+        $this->owner($second);
+        $this->get('/admin/leakage-two/audit-history')->assertOk();
+        $this->page()->assertCanSeeTableRecords([$event]);
+    }
+
+    public function test_reading_it_writes_nothing_and_offers_no_action(): void
+    {
+        $this->owner();
+        $this->event('tenant.updated', $this->tenant(), $this->superAdmin);
+        $last = AuditEvent::max('id');
+        $page = $this->page()->instance();
+
+        $this->assertSame([], $page->getCachedHeaderActions());
+        $this->assertSame([], $page->getTable()->getFlatActions());
+        $this->assertSame([], $page->getTable()->getFlatBulkActions());
+        $this->assertSame($last, AuditEvent::max('id'));
+    }
+}

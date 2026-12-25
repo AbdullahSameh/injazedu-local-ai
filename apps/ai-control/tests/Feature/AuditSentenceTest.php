@@ -1,0 +1,230 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditEvent;
+use App\Models\TenantRole;
+use App\Models\User;
+use App\Support\Audit;
+use App\Support\AuditNames;
+use App\Support\AuditSentence;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\UsesTenancyFixtures;
+use Tests\TestCase;
+
+/**
+ * PF-M3.2 T1020 (FR-1004, SC-1002, contracts/audit-history.md S1–S5): every action `Audit` may write has one group and one
+ * sentence, in both languages, for each of its variants. A new action without one is named here.
+ */
+class AuditSentenceTest extends TestCase
+{
+    use DatabaseTransactions;
+    use SeedsAuditEvents;
+    use UsesTenancyFixtures;
+
+    private User $person;
+
+    private User $other;
+
+    private TenantRole $role;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->person = $this->person('Leila Haddad');
+        $this->other = $this->person('سامي');
+        $this->role = TenantRole::forceCreate(['tenant_id' => $this->tenant()->getKey(), 'name' => 'مراجعون']);
+    }
+
+    /**
+     * The contract's table: action, variant, English, Arabic. ":u" is one person, ":v" another, ":r" a custom role, ":a" the
+     * Admin role and ":o" the organisation.
+     *
+     * @return list<array{0: string, 1: array<string, mixed>, 2: string, 3: string}>
+     */
+    private function table(): array
+    {
+        $u = ['subject' => ['user', $this->person->id]];
+        $o = ['tenant' => true];
+        $r = [...$o, 'subject' => ['role', $this->role->id]];
+        $p = $this->person->id;
+        $v = $this->other->id;
+        $role = $this->role->id;
+        $admin = $this->startingRole($this->tenant(), 'admin')->id;
+        $feature = 'telegram_moderation';
+
+        return [
+            ['sign_in.succeeded', $u, 'Signed in', 'تسجيل دخول'],
+            ['sign_in.failed', $u, 'Failed sign-in to the account of :u', 'محاولة دخول فاشلة إلى حساب :u'],
+            ['sign_in.failed', [], 'Failed sign-in, unknown account', 'محاولة دخول فاشلة، حساب غير معروف'],
+            ['sign_in.locked', $u, 'Sign-in locked after repeated failures: :u', 'قفل تسجيل الدخول بعد محاولات متكررة: :u'],
+            ['sign_in.locked', [], 'Sign-in locked after repeated failures, unknown account', 'قفل تسجيل الدخول بعد محاولات متكررة، حساب غير معروف'],
+            ['sign_in.unlocked', $u, 'Unlocked the sign-in of :u', 'فك قفل تسجيل دخول :u'],
+            ['sign_in.unlocked', [], 'Unlocked the sign-in of an unknown account', 'فك قفل تسجيل دخول حساب غير معروف'],
+            ['user.created', $u, 'Created the account of :u', 'إنشاء حساب :u'],
+            ['user.updated', [...$u, 'name' => true], 'Changed the name of :u', 'تغيير اسم :u'],
+            ['user.updated', [...$u, 'name' => false, 'email' => true], 'Changed the email address of :u', 'تغيير البريد الإلكتروني لحساب :u'],
+            ['user.updated', [...$u, 'name' => true, 'email' => true], 'Changed the name and the email address of :u', 'تغيير الاسم والبريد الإلكتروني لحساب :u'],
+            ['user.updated', $u, 'Changed the account of :u', 'تغيير حساب :u'],
+            ['password.changed', [...$u, 'actor' => $this->person], 'Changed their own password', 'تغيير كلمة مرور الحساب نفسه'],
+            ['password.changed', [...$u, 'actor' => $this->other], 'Changed the password of :u', 'تغيير كلمة مرور :u'],
+            ['password.changed', $u, 'Changed the password of :u', 'تغيير كلمة مرور :u'],
+            ['mfa.enrolled', $u, 'Set up an authenticator app', 'إعداد تطبيق المصادقة'],
+            ['mfa.disabled', $u, 'Removed their authenticator app', 'إزالة تطبيق المصادقة'],
+            ['mfa.reset', $u, 'Reset the authenticator app of :u', 'إعادة ضبط تطبيق المصادقة لحساب :u'],
+            ['super_admin.given', $u, 'Made :u a super admin', 'منح :u علامة المشرف العام'],
+            ['super_admin.removed', $u, 'Withdrew the super admin mark from :u', 'سحب علامة المشرف العام من :u'],
+            ['tenant.created', $o, 'Created the organisation :o', 'إنشاء المنظمة :o'],
+            ['tenant.created', [...$o, 'synthetic' => true], 'Created the test organisation :o', 'إنشاء المنظمة التجريبية :o'],
+            ['tenant.updated', [...$o, 'name' => true, 'default_locale' => true, 'timezone' => true], 'Changed the details of :o: Name, Language, Time zone', 'تغيير بيانات :o: الاسم، اللغة، المنطقة الزمنية'],
+            ['tenant.updated', [...$o, 'name' => false, 'timezone' => true], 'Changed the details of :o: Time zone', 'تغيير بيانات :o: المنطقة الزمنية'],
+            ['tenant.updated', $o, 'Changed the details of :o', 'تغيير بيانات :o'],
+            ['tenant.status_changed', [...$o, 'from' => 'active', 'to' => 'suspended'], 'Suspended :o', 'إيقاف :o'],
+            ['tenant.status_changed', [...$o, 'from' => 'suspended', 'to' => 'active'], 'Reactivated :o', 'إعادة تفعيل :o'],
+            ['tenant.status_changed', $o, 'Changed the status of :o', 'تغيير حالة :o'],
+            ['tenant.opened', $o, 'Opened :o without being a member', 'فتح :o دون عضوية فيها'],
+            ['role.created', $r, 'Created the role :r', 'إنشاء الدور :r'],
+            ['role.changed', [...$r, 'renamed' => false], 'Changed the role :r', 'تغيير الدور :r'],
+            ['role.changed', [...$r, 'renamed' => true], 'Changed the role :r, its name included', 'تغيير الدور :r، بما في ذلك اسمه'],
+            ['role.reset', $r, 'Set the role :r back to its defaults', 'إعادة الدور :r إلى صلاحياته الافتراضية'],
+            ['role.archived', $r, 'Archived the role :r', 'أرشفة الدور :r'],
+            ['membership.created', [...$o, 'user_id' => $p, 'role_id' => $role], 'Added :u as :r', 'إضافة :u بدور :r'],
+            ['membership.ended', [...$o, 'user_id' => $p, 'role_id' => $role], 'Ended the membership of :u (:r)', 'إنهاء عضوية :u (:r)'],
+            ['membership.role_changed', [...$o, 'user_id' => $p, 'from_role_id' => $role, 'to_role_id' => $admin], 'Changed the role of :u: :r → :a', 'تغيير دور :u من :r إلى :a'],
+            ['ownership.named', [...$o, 'user_id' => $p], 'Named :u as the owner', 'تسمية :u مالكاً'],
+            ['ownership.transferred', [...$o, 'from_user_id' => $p, 'to_user_id' => $v], 'Transferred ownership from :u to :v', 'نقل الملكية من :u إلى :v'],
+            ['feature.switched', [...$o, 'feature' => $feature, 'enabled' => true], 'Switched on for the organisation: Telegram moderation screens', 'تفعيل للمنظمة: شاشات إشراف تيليجرام'],
+            ['feature.switched', [...$o, 'feature' => $feature, 'enabled' => false], 'Switched off for the organisation: Telegram moderation screens', 'تعطيل للمنظمة: شاشات إشراف تيليجرام'],
+            ['feature.switched', ['feature' => $feature, 'enabled' => true], 'Switched on for the whole system: Telegram moderation screens', 'تفعيل للنظام كله: شاشات إشراف تيليجرام'],
+            ['feature.switched', ['feature' => $feature, 'enabled' => false], 'Switched off for the whole system: Telegram moderation screens', 'تعطيل للنظام كله: شاشات إشراف تيليجرام'],
+            ['sign_in_method.switched', ['method' => 'app', 'enabled' => true], 'Switched on for the whole system: the authenticator app', 'تفعيل للنظام كله: تطبيق المصادقة'],
+            ['sign_in_method.switched', ['method' => 'email_code', 'enabled' => false], 'Switched off for the whole system: email codes', 'تعطيل للنظام كله: رموز البريد الإلكتروني'],
+            ['sign_in_minimum.changed', [...$o, 'scope' => 'platform', 'from' => 1, 'to' => 2], "Changed the platform's minimum sign-in for :o: level 1 → level 2", 'تغيير الحد الأدنى الذي تفرضه المنصة على :o من المستوى 1 إلى المستوى 2'],
+            ['sign_in_minimum.changed', [...$o, 'scope' => 'own', 'from' => 0, 'to' => 3], "Changed the organisation's own minimum sign-in: none → level 3", 'تغيير الحد الأدنى الذي اختارته المنظمة من لا شيء إلى المستوى 3'],
+            ['sign_in_minimum.changed', ['scope' => 'super_admins', 'from' => 1, 'to' => 3], 'Changed the super admin minimum: level 1 → level 3', 'تغيير الحد الأدنى للمشرف العام من المستوى 1 إلى المستوى 3'],
+            ['mail_test.sent', [], 'Sent a test email', 'إرسال بريد اختبار'],
+            ['mail_test.confirmed', [], 'Confirmed the test email', 'تأكيد بريد الاختبار'],
+        ];
+    }
+
+    /** @param array<string, mixed> $variant */
+    private function written(string $action, array $variant): AuditEvent
+    {
+        [$type, $id] = $variant['subject'] ?? [null, null];
+
+        return $this->event(
+            $action, isset($variant['tenant']) ? $this->tenant() : null, $variant['actor'] ?? null,
+            array_diff_key($variant, array_flip(['tenant', 'actor', 'subject'])), $type, $id,
+        )->fresh();
+    }
+
+    private function sentence(AuditEvent $event): string
+    {
+        return AuditSentence::of($event, new AuditNames([$event]));
+    }
+
+    public function test_every_action_that_may_be_written_has_a_sentence_and_the_other_way_round(): void
+    {
+        $this->assertSame([], $this->findings(Audit::actions()));
+        $this->assertSame(['probe.planted has no sentence'], $this->findings([...Audit::actions(), 'probe.planted']));
+        $this->assertSame(['mail_test.sent is never written'], $this->findings(array_values(array_diff(Audit::actions(), ['mail_test.sent']))));
+    }
+
+    /**
+     * @param  list<string>  $written
+     * @return list<string>
+     */
+    private function findings(array $written): array
+    {
+        return [
+            ...array_map(fn (string $a): string => "{$a} has no sentence", array_values(array_diff($written, AuditSentence::actions()))),
+            ...array_map(fn (string $a): string => "{$a} is never written", array_values(array_diff(AuditSentence::actions(), $written))),
+        ];
+    }
+
+    public function test_every_action_is_in_one_group_and_the_groups_are_the_contracts(): void
+    {
+        $grouped = [];
+        foreach (array_keys(AuditSentence::GROUPS) as $group) {
+            $this->assertNotSame([], AuditSentence::actionsOf($group), $group);
+            $grouped = [...$grouped, ...AuditSentence::actionsOf($group)];
+        }
+        $this->assertSame(AuditSentence::actions(), $grouped);
+        $this->assertSame([], AuditSentence::actionsOf('made_up'));
+
+        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security'], array_values(AuditSentence::GROUPS));
+        $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(
+            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول'],
+            array_map(fn (string $label): string => $arabic[$label], array_values(AuditSentence::GROUPS)),
+        );
+    }
+
+    public function test_each_action_and_variant_reads_as_the_contract_writes_it_in_both_languages(): void
+    {
+        $table = $this->table();
+        $this->assertEqualsCanonicalizing(Audit::actions(), array_values(array_unique(array_column($table, 0))), 'Every action has a line in the table.');
+
+        foreach ($table as [$action, $variant, $english, $arabic]) {
+            $event = $this->written($action, $variant);
+            foreach (['en' => $english, 'ar' => $arabic] as $locale => $expected) {
+                app()->setLocale($locale);
+                $this->assertSame(strtr($expected, [
+                    ':u' => "\u{2068}Leila Haddad\u{2069}",
+                    ':v' => "\u{2068}سامي\u{2069}",
+                    ':r' => "\u{2068}مراجعون\u{2069}",
+                    ':a' => "\u{2068}".__('Admin')."\u{2069}",
+                    ':o' => "\u{2068}{$this->tenant()->name}\u{2069}",
+                ]), $this->sentence($event), "{$action} in {$locale}");
+            }
+            app()->setLocale('en');
+        }
+    }
+
+    public function test_a_row_without_its_keys_or_with_ids_of_nobody_still_reads(): void
+    {
+        foreach (Audit::actions() as $action) {
+            foreach (['en', 'ar'] as $locale) {
+                app()->setLocale($locale);
+                $sentence = $this->sentence($this->event($action)->fresh());
+                $this->assertNotSame($action, $sentence);
+                $this->assertDoesNotMatchRegularExpression('~:[a-z]|^\s*$~', $sentence, "{$action} in {$locale}");
+            }
+        }
+        app()->setLocale('en');
+
+        $gone = 2_000_000_000;
+        $this->assertSame("Created the account of #{$gone}", $this->sentence($this->event('user.created', subjectType: 'user', subjectId: $gone)));
+        $this->assertSame("Added #{$gone} as #{$gone}", $this->sentence($this->event('membership.created', $this->tenant(), metadata: ['user_id' => $gone, 'role_id' => $gone])->fresh()));
+    }
+
+    public function test_an_action_without_a_definition_is_its_key_and_shows_nothing_else(): void
+    {
+        $event = AuditEvent::forceCreate([
+            'tenant_id' => null, 'actor_kind' => 'system', 'action' => 'probe.planted',
+            'metadata' => (object) ['note' => 'someone@example.test', 'added' => ['alerts.view']],
+        ])->fresh();
+
+        $this->assertSame('probe.planted', $this->sentence($event));
+        $this->assertNull(AuditSentence::details($event, new AuditNames([$event])));
+    }
+
+    public function test_the_second_line_names_the_permissions_a_role_gained_and_lost(): void
+    {
+        $details = function (string $action, array $metadata): ?string {
+            $event = $this->event($action, $this->tenant(), null, $metadata, 'role', $this->role->id)->fresh();
+
+            return AuditSentence::details($event, new AuditNames([$event]));
+        };
+
+        $this->assertSame('Added: See alerts, See incidents · Removed: Resolve', $details('role.changed', ['added' => ['alerts.view', 'incidents.view'], 'removed' => ['incidents.resolve']]));
+        $this->assertSame('Added: See the audit history', $details('role.created', ['added' => ['audit.view']]));
+        $this->assertSame('Removed: See alerts', $details('role.reset', ['added' => [], 'removed' => ['alerts.view']]));
+        $this->assertNull($details('role.changed', ['added' => [], 'removed' => [], 'renamed' => true]));
+        $this->assertNull($details('role.archived', []));
+
+        app()->setLocale('ar');
+        $this->assertSame('أُضيفت: عرض التنبيهات، عرض المخالفات · أُزيلت: الاطلاع على سجل التغييرات', $details('role.changed', ['added' => ['alerts.view', 'incidents.view'], 'removed' => ['audit.view']]));
+    }
+}

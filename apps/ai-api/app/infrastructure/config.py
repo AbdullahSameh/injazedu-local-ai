@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     health_queue_oldest_degraded_s: int = Field(
         default=900, alias="HEALTH_QUEUE_OLDEST_DEGRADED_S"
     )
+    # PF-M3.2 (FR-1014): how often `ai-api` records each part's health for the panel. 0 is off.
+    health_record_interval_s: int = Field(default=30, alias="HEALTH_RECORD_INTERVAL_S")
     # `/docs`, `/redoc` and `/openapi.json`: off unless set (ISS-24, D-PF-13).
     api_docs_enabled: bool = Field(default=False, alias="API_DOCS_ENABLED")
 
@@ -323,6 +325,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "HEALTH_QUEUE_OLDEST_DEGRADED_S must be at least 60 "
                 f"(got {self.health_queue_oldest_degraded_s})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _health_record_interval_is_off_or_in_range(self) -> Settings:
+        if self.health_record_interval_s != 0 and not 10 <= self.health_record_interval_s <= 300:
+            raise ValueError(
+                "HEALTH_RECORD_INTERVAL_S must be 0 (off) or between 10 and 300 "
+                f"(got {self.health_record_interval_s})"
             )
         return self
 

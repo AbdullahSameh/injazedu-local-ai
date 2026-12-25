@@ -7,7 +7,8 @@ and CI deferred on 2026-12-11 (§4.6)
 live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is implemented in development
 (`specs/016-pf-m3-tenancy-identity/`), awaiting the operator's approval and the deploy. *2026-12-21:* PF-M3 is merged (PR #27) and not deployed; PF-M3.1 (step 3a,
 `specs/017-pf-m3-1-one-panel-roles/`) is implemented in development and not committed. The two deploy together. *2026-12-23:* PF-M3 and PF-M3.1 are live in
-production (`93f0f5f`, revision `0016`); email codes are not yet on there (T970). *Planning-time note:*
+production (`93f0f5f`, revision `0016`); email codes are not yet on there (T970). *2026-12-24:* PF-M3.2 (a) is implemented in
+development (`specs/018-pf-m3-2-audit-and-health/`), and waits for the operator's commit and deploy. *Planning-time note:*
 nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
@@ -919,7 +920,7 @@ You run it, or approve my running it. It returns counts only: no text, no names,
 | PD-10 | WhatsApp as a direct developer on a new dedicated number. Tech Provider only for SaaS or coexistence (Q2). | Coexistence now; migrating an existing number | No App Review needed; a clean reputation; coexistence needs a Tech Provider or BSP |
 | PD-11 | Knowledge is its own domain; only approved versions are retrievable; approved answers are sent verbatim | RAG over raw documents; a KB inside communication | Trust and provenance; reusable by groups, DMs and agents |
 | PD-12 | Business data comes only through the InjazEdu team's authenticated, read-only API tools. Never MySQL, never stored in the KB, no InjazEdu logic in the core. | A MySQL replica; syncing LMS data in | Constitution: MySQL is the source of truth and no credentials are held; SaaS-ready |
-| PD-13 | `ai-scheduler` owns periodic jobs; the poller keeps capture only (after a soak) | Keep the tick in the poller; host cron; a Dramatiq scheduler extension | ISS-01; the lease makes the overlap safe |
+| PD-13 | `ai-scheduler` owns periodic jobs; the poller keeps capture only (after a soak).<br>**Amended by PF-M3.2 (2026-12-24)**. One exception: the health recorder is a loop in `ai-api`, because it reports on the scheduler and the workers and must not depend on them (018, D-PF-83). | Keep the tick in the poller; host cron; a Dramatiq scheduler extension | ISS-01; the lease makes the overlap safe |
 | PD-14 | A media-store port: a tenant-prefixed local volume first, S3-compatible later. Meta URLs are never hot-linked. | Media in Postgres; hot-linking | Media URLs expire in 5 minutes; backup size |
 | PD-15 | The operations baseline (PF-M0) precedes the WhatsApp pilot | Pilot first | Customer data and a public surface raise the stakes |
 | PD-16 | ID and amendment discipline (§0, §11) | Renumbering; editing specs in place | Traceability; constitution principle V |
@@ -1058,6 +1059,7 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | PF-M2 | Model runtime benchmark and mixed-load replay | master | M (O window) | — (WL-1…WL-8 deferred; reports ceilings) | KB-M2; DE-M1b's real-model numbers |
 | PF-M3 | Tenancy and identity foundation (three pilot roles) | multi-tenant | E | — | PF-M3.1 |
 | PF-M3.1 | One panel, custom roles and security settings (added 2026-12-20; `docs/plan/platform/side/pf-m3-1-one-panel-roles-security.md`) | side | E | PF-M3 | DE-M1a, CM-M1, KB-M1, PF-M4a |
+| PF-M3.2 | (a) Audit history and system health in the panel; (b) panel controls for older features, after CM-M1 (added 2026-12-23; (a) approved and implemented in development 2026-12-24, not deployed, `specs/018-pf-m3-2-audit-and-health/`; plan `docs/plan/platform/side/pf-m3-2-audit-and-health.md`) | side | E | PF-M3.1; (b) CM-M1 | — |
 | PF-M4a | Public ingress and media store; tokens in server secret files | master | E + O | PF-M1a, PF-M3 | CM-M2, PF-M6a, PF-M4b |
 | PF-M4b | Credentials vault and the panel credentials form | master | E + O | PF-M4a | credentials entered in the panel; PF-M9 |
 | PF-M5 | Isolation hardening (RLS, the database layer of the leakage suite) | multi-tenant | E | CM-M1 | tenant #2 |

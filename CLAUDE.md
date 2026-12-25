@@ -1,5 +1,33 @@
 <!-- SPECKIT START -->
-Active feature: **PF-M3.1 — One panel, custom roles and security settings** (`specs/017-pf-m3-1-one-panel-roles/`),
+Active feature: **PF-M3.2 (a) — Audit history and system health in the panel** (`specs/018-pf-m3-2-audit-and-health/`),
+branch `pf-m3.2/audit-and-health` (created by the operator, 2026-12-24). It follows step 3a of the platform order, before DE-M1a.
+
+> **Status (2026-12-24): implemented in development, not committed.** T1001–T1035 are done; evidence in `research.md` §4.
+> The operator's: T1036 (commit, deploy alone) and T1037 (production checks).
+> - EC-2, as the operator changed it: a part that cannot be checked (the workers, scheduler and queues while Redis is down)
+>   is `unknown`, never `stopped`.
+> - `ai_control` can only read `system_health`, so PHP tests use the temporary copy in `SeedsSystemHealth`. `make check` runs
+>   PHP's Feature suite only: a test in `tests/Unit` never runs there.
+> - F50: a worker's heartbeat now survives a Redis restart.
+
+Read first for PF-M3.2:
+- `plan.md` (six steps, one deploy) and `spec.md`: FR-1001…FR-1030, SC-1001…SC-1015. The plan of record is
+  `docs/plan/platform/side/pf-m3-2-audit-and-health.md`; its part (b) comes after CM-M1.
+- `research.md` (F42–F50, D-PF-83…D-PF-95), `data-model.md` (revision `0017`) and `quickstart.md`.
+- `contracts/audit-history.md` (G, W, S, F, E, N, L) and `contracts/system-health.md` (H, R, W, V, N, L), with every
+  English and Arabic string.
+
+In one line: **the super admin sees who changed what and whether every part works; an owner sees their own organisation's
+history only.**
+- **Health is judged once, in Python** (`judge()`, `settle()`), by a recorder in `ai-api` that writes `system_health`. The
+  panel only shows it. `/health` keeps its answers.
+- **Notes are codes with numbers:** never a group title, an address or an error text.
+- **Every audit action needs a sentence** in `AuditSentence`, or the build fails.
+- **`AuditEvent` has no tenant scope.** An organisation's history reads it only through `forOrganisation()`. On Platform
+  screens, `TenantRole` and `TenantMembership` need Filament's scope removed (F44).
+- `audit.view` is a management permission. `0017` has REVOKEs only.
+
+Previous active feature: **PF-M3.1 — One panel, custom roles and security settings** (`specs/017-pf-m3-1-one-panel-roles/`),
 branch `pf-m3.1/one-panel-roles` (created 2026-12-20 at the operator's request). Step 3a of the platform order, before
 DE-M1a and CM-M1.
 

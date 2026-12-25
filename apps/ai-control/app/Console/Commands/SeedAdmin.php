@@ -3,7 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Services\AccountAudit;
+use App\Support\Audit;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
@@ -23,7 +26,7 @@ class SeedAdmin extends Command
      */
     protected $description = 'Create or update the panel operator account from ADMIN_EMAIL/ADMIN_PASSWORD (FR-022)';
 
-    public function handle(): int
+    public function handle(AccountAudit $audit): int
     {
         $email = env('ADMIN_EMAIL');
         $password = env('ADMIN_PASSWORD');
@@ -45,16 +48,29 @@ class SeedAdmin extends Command
             return self::FAILURE;
         }
 
-        $existed = User::where('email', $email)->exists();
+        // PF-M3.2 (E1, E2, E4): the account and its events are saved together or not at all.
+        $existed = DB::transaction(function () use ($email, $password, $audit): bool {
+            $before = User::where('email', $email)->lockForUpdate()->first()?->only(['name', 'email']);
 
-        User::updateOrCreate(
-            ['email' => $email],
-            [
-                'name' => 'Admin',
-                'password' => Hash::make($password),
-                'is_panel_operator' => true,
-            ],
-        );
+            $user = User::updateOrCreate(
+                ['email' => $email],
+                [
+                    'name' => 'Admin',
+                    'password' => Hash::make($password),
+                    'is_panel_operator' => true,
+                ],
+            );
+
+            if ($before === null) {
+                $audit->created($user, null);
+
+                return false;
+            }
+            $audit->updated($user, null, $before);
+            Audit::record('password.changed', null, null, 'system', 'user', $user->getKey(), []);
+
+            return true;
+        });
 
         $this->info($existed
             ? "Updated the password for existing operator account \"{$email}\"."

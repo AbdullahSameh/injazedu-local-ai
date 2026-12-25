@@ -382,6 +382,8 @@ again.
   | | `role_permissions.manage` | Manage roles | ✓ | — |
   | | `security.manage` | Choose the organisation's minimum sign-in | ✓ | — |
 
+  *Amended by PF-M3.2 (2026-12-24): a 22nd permission, `audit.view`, "See the audit history", in the Management group. Admin starts with it; Agent
+  and Telegram moderator do not (018 FR-1023).*
 - **FR-921** One database definition answers "may this person do this in this organisation?", custom roles and super
   admins included. The panel and the Python services read it, and neither computes it again.
 - **FR-922** A change to a role, a membership, a feature or an organisation's status applies on each affected person's
@@ -470,6 +472,7 @@ again.
   archived; a member's role changed; a feature switched; a method switched; a minimum changed; a test email sent or
   confirmed; an authenticator set up, removed or reset; a sign-in unlocked; a password changed. An event holds ids and
   keys only: never a code, a password, an email address, a name or an IP address.
+  *Amended by PF-M3.2 (2026-12-24): an account created, and an account's name or email changed, are two more (018 FR-1021).*
 - **FR-950** R-12 joins the master plan's rules: a feature is finished only when its operator can switch it, set it, see
   its status, test it, control who may use it and have its changes audited, all in the panel. Each later spec carries a
   Controls table, and a row left out needs a written reason and the operator's approval.
