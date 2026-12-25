@@ -258,4 +258,39 @@ operator's agreement. Times are UTC.
   `injaz_ai_test`. The failed tasks on `moderation_classify` rose from 167 to 668: three full runs on 2026-12-24, 167 each,
   all `NoResultFound`. This is why Queues says "Needs attention". They leave after seven days. Not fixed here.
 
-*(4.4 deploy follows.)*
+### 4.4 Deploy (T1036, 2026-12-25)
+
+The operator committed (`63f4808`), merged PR #30 as `681ab83` and deployed it alone. The agent then checked production,
+read-only. Times are UTC.
+
+| Check | Result |
+|---|---|
+| Deployed version | `681ab83`; before it, `93f0f5f` |
+| Dump before the migration | `injaz_ai-20261225T121240Z-before-93f0f5f6f153.dump`, 6,965,620 bytes |
+| Revision | `0017` |
+| Services | restarted at 12:16; all up, and no error line in the Python services' logs since |
+| `/health` | `ok`, and `ok` for every component |
+| `system_health` | first report at 12:17:25; 8 rows, one check time, all fresh, all `working` |
+| Roles with `audit.view` | `injazedu`, Admin only (the Owner holds every permission without a row) |
+
+- **Moderation figures:** not compared in production. `0017` changes none of their views, and `test_figure_snapshot_0017.py`
+  guards them.
+- **Super admin, after the deploy, at the operator's request:** the operator's own account is now the only super admin and has
+  no role in an organisation. The other account lost the mark through `app:super-admin … --remove` (audit event 9, recorded as
+  the system because a command did it). It was already the only Owner of `injazedu`, and still is.
+
+### 4.5 Production checks (T1037, 2026-12-25)
+
+The operator reports all six checks good. The agent then read production's audit events and account rows, read-only. Opening
+or being refused a page leaves no event, so for those checks the operator's word is the evidence.
+
+| Check | Operator | What production shows |
+|---|---|---|
+| A1: a role change is in the Platform history | good | events 12 and 13: one member's role changed and changed back, by the super admin |
+| A2: the owner sees `injazedu` only | good | the owner signed in after the deploy (event 14) |
+| A3: a moderator is refused | good | no moderator sign-in is recorded since the deploy, so not confirmed from the data |
+| A4: an email change is recorded without an address | good | events 17 and 18: one account's email changed and changed back, by the super admin. They hold only `{"name": false, "email": true}` |
+| A7: an owner who is not a super admin is refused System health | good | the owner has had no super admin mark since event 9 |
+| A8: both screens in Arabic | good | the super admin signed in after the deploy (event 10) |
+
+At the time of the check `/health` was `ok`, all eight parts were `working`, and every member had the role they had before.

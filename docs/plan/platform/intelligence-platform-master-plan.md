@@ -8,7 +8,8 @@ live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is 
 (`specs/016-pf-m3-tenancy-identity/`), awaiting the operator's approval and the deploy. *2026-12-21:* PF-M3 is merged (PR #27) and not deployed; PF-M3.1 (step 3a,
 `specs/017-pf-m3-1-one-panel-roles/`) is implemented in development and not committed. The two deploy together. *2026-12-23:* PF-M3 and PF-M3.1 are live in
 production (`93f0f5f`, revision `0016`); email codes are not yet on there (T970). *2026-12-24:* PF-M3.2 (a) is implemented in
-development (`specs/018-pf-m3-2-audit-and-health/`), and waits for the operator's commit and deploy. *Planning-time note:*
+development (`specs/018-pf-m3-2-audit-and-health/`). *2026-12-25:* PF-M3.2 (a) is live in production (`681ab83`, revision
+`0017`). *Planning-time note:*
 nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
@@ -1059,7 +1060,7 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | PF-M2 | Model runtime benchmark and mixed-load replay | master | M (O window) | — (WL-1…WL-8 deferred; reports ceilings) | KB-M2; DE-M1b's real-model numbers |
 | PF-M3 | Tenancy and identity foundation (three pilot roles) | multi-tenant | E | — | PF-M3.1 |
 | PF-M3.1 | One panel, custom roles and security settings (added 2026-12-20; `docs/plan/platform/side/pf-m3-1-one-panel-roles-security.md`) | side | E | PF-M3 | DE-M1a, CM-M1, KB-M1, PF-M4a |
-| PF-M3.2 | (a) Audit history and system health in the panel; (b) panel controls for older features, after CM-M1 (added 2026-12-23; (a) approved and implemented in development 2026-12-24, not deployed, `specs/018-pf-m3-2-audit-and-health/`; plan `docs/plan/platform/side/pf-m3-2-audit-and-health.md`) | side | E | PF-M3.1; (b) CM-M1 | — |
+| PF-M3.2 | (a) Audit history and system health in the panel; (b) panel controls for older features, after CM-M1 (added 2026-12-23; (a) live in production since 2026-12-25, `specs/018-pf-m3-2-audit-and-health/`; plan `docs/plan/platform/side/pf-m3-2-audit-and-health.md`) | side | E | PF-M3.1; (b) CM-M1 | — |
 | PF-M4a | Public ingress and media store; tokens in server secret files | master | E + O | PF-M1a, PF-M3 | CM-M2, PF-M6a, PF-M4b |
 | PF-M4b | Credentials vault and the panel credentials form | master | E + O | PF-M4a | credentials entered in the panel; PF-M9 |
 | PF-M5 | Isolation hardening (RLS, the database layer of the leakage suite) | multi-tenant | E | CM-M1 | tenant #2 |
