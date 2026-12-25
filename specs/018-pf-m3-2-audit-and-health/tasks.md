@@ -209,8 +209,8 @@ on no unfinished task.
 - [X] T1034 Run `make check`, and compare the counts with T1001. Record it in `research.md` §4.
 - [X] T1035 Do the development smoke, quickstart §1 (SC-1006, SC-1007, SC-1015), with the operator's agreement for
   stopping `ai-classifier` and `ai-api`. Record it in `research.md` §4.
-- [ ] T1036 **Operator:** commit, PR, merge, and deploy alone (quickstart §2).
-- [ ] T1037 **Operator:** A1–A4, A7 and A8 in production. Record the deploy in `research.md` §4 and in the status lines.
+- [X] T1036 **Operator:** commit, PR, merge, and deploy alone (quickstart §2).
+- [X] T1037 **Operator:** A1–A4, A7 and A8 in production. Record the deploy in `research.md` §4 and in the status lines.
 
 ---
 

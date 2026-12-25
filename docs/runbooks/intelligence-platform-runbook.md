@@ -25,16 +25,15 @@ and a rollback note. Those are the starting material for its spec.
 
 ## 2. Where things stand
 
-*Updated 2026-12-24.*
+*Updated 2026-12-25.*
 - **Live in production:** the Telegram moderation track, TG-M0…TG-M6. TG-M6 was closed on 2026-12-12 (T553).
 - **Step 1, PF-M1a:** live since 2026-12-15 (`d6667b4`). Only T646 (alerting, with PF-M0) is open.
 - **Step 2, PF-M6b:** live since 2026-12-15 (`ab9df3b`, revision `0014`), and closed 2026-12-16 after the first
   midnight run (T741). Nothing is approved, so nothing purges.
 - **Steps 3 and 3a, PF-M3 and PF-M3.1:** live together since 2026-12-23 (`93f0f5f`, revision `0016`). Only T970 (email
   codes in production) is open.
-- **Next: PF-M3.2 (a)**, audit history and system health. You approved its plan and the spec's decisions on 2026-12-24
-  (`specs/018-pf-m3-2-audit-and-health/`), and it is implemented in development. Yours now: commit, PR, merge and deploy
-  (its `quickstart.md` §2). DE-M1a (step 4) follows it.
+- **PF-M3.2 (a)**, audit history and system health: live since 2026-12-25 (`681ab83`, revision `0017`). Closed.
+- **Next: DE-M1a** (step 4).
 - **Capacity:** on 2026-12-15 a 6,359-message day put model detection 4–5 hours behind. It is recorded as PF-M2
   evidence (master §14.3).
 - **The Git tidying in §3 is done** (committed 2026-12-12).

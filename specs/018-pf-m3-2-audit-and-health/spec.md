@@ -2,8 +2,8 @@
 
 **Feature Branch**: `pf-m3.2/audit-and-health` (created by the operator, 2026-12-24)
 **Created**: 2026-12-24
-**Status**: D1–D7 and EC-1…EC-8 approved (operator, 2026-12-24), EC-2 as changed by the operator. Implemented in
-development (T1001–T1035); not committed or deployed.
+**Status**: D1–D7 and EC-1…EC-8 approved (operator, 2026-12-24), EC-2 as changed by the operator. Live in
+production since 2026-12-25 (`681ab83`, PR #30); T1001–T1037 are done.
 **Input**: "Start PF-M3.2" (operator, 2026-12-23) and "My Decisions: approved for all" (operator, 2026-12-24). The sources are:
 - the plan of record, `docs/plan/platform/side/pf-m3-2-audit-and-health.md`: decisions D1–D7, engineering E1–E6,
   operator steps O1–O3, acceptance A1–A14;

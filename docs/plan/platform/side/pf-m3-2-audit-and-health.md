@@ -1,8 +1,8 @@
 # PF-M3.2 (a) — Audit history and system health in the panel
 
-> **Status (2026-12-24): approved, D1–D7 included (operator). The spec's EC-1…EC-8 are approved too,
-> EC-2 with a change. Implemented in development, not committed.** What is left is the operator's: commit, deploy and the
-> production checks (T1036, T1037). Evidence: the spec folder's `research.md` §4.
+> **Status (2026-12-25): part (a) is live in production** (`681ab83`, PR #30, revision `0017`). D1–D7 and the spec's
+> EC-1…EC-8 were approved on 2026-12-24, EC-2 with a change. T1001–T1037 are done.
+> Evidence: the spec folder's `research.md` §4.
 >
 > **Order:** after PF-M3.1, before DE-M1a and CM-M1 (agreed 2026-12-20, `pf-m3-1-one-panel-roles-security.md` §7).
 > **Branch:** `pf-m3.2/audit-and-health`. **Spec:** `specs/018-pf-m3-2-audit-and-health/`.

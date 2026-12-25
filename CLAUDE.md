@@ -2,8 +2,10 @@
 Active feature: **PF-M3.2 (a) — Audit history and system health in the panel** (`specs/018-pf-m3-2-audit-and-health/`),
 branch `pf-m3.2/audit-and-health` (created by the operator, 2026-12-24). It follows step 3a of the platform order, before DE-M1a.
 
-> **Status (2026-12-24): implemented in development, not committed.** T1001–T1035 are done; evidence in `research.md` §4.
-> The operator's: T1036 (commit, deploy alone) and T1037 (production checks).
+> **Status (2026-12-25): live in production; closed.** Merged as `681ab83` (PR #30) and deployed alone
+> (`0016 → 0017`). T1001–T1037 are done; evidence in `research.md` §4.
+> - **Rollback:** never just redeploy the old revision; downgrade to `0016` with the current image first (`quickstart.md` §3).
+> - The Python suite puts tasks in development's Redis, and they end as failed tasks there (`research.md` §4.3).
 > - EC-2, as the operator changed it: a part that cannot be checked (the workers, scheduler and queues while Redis is down)
 >   is `unknown`, never `stopped`.
 > - `ai_control` can only read `system_health`, so PHP tests use the temporary copy in `SeedsSystemHealth`. `make check` runs
