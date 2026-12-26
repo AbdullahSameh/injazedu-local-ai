@@ -12,6 +12,7 @@ settings = load_settings()
 configure_logging(settings.log_level)
 dramatiq.set_broker(make_broker(settings))
 
+from app.workers.tasks import channels as _channels  # noqa: E402,F401
 from app.workers.tasks import diagnostics as _diagnostics  # noqa: E402,F401
 from app.workers.tasks import labelling as _labelling  # noqa: E402,F401
 from app.workers.tasks import retention as _retention  # noqa: E402,F401

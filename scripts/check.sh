@@ -126,6 +126,10 @@ echo "== tenant context (check 5, PF-M3 contracts/tenancy.md C6) =="
 ./scripts/check_tenant_context.sh
 
 echo
+echo "== messaging boundary (check 6, CM-M1 contracts/messaging-core.md B) =="
+./scripts/check_communication.sh
+
+echo
 echo "== mypy =="
 (cd apps/ai-api && uv run mypy app/)
 

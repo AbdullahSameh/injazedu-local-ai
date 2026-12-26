@@ -82,7 +82,7 @@ services:
 
   ai-worker:
     build: ../apps/ai-api
-    command: ["dramatiq", "app.workers.main", "--processes", "${WORKER_PROCESSES}", "--threads", "${WORKER_THREADS}", "--queues", "default"]
+    command: ["dramatiq", "app.workers.main", "--processes", "${WORKER_PROCESSES}", "--threads", "${WORKER_THREADS}", "--queues", "default", "channel_inbound", "channel_outbound"]
     environment:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}

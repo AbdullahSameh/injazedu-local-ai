@@ -33,8 +33,11 @@ and a rollback note. Those are the starting material for its spec.
 - **Steps 3 and 3a, PF-M3 and PF-M3.1:** live together since 2026-12-23 (`93f0f5f`, revision `0016`). Only T970 (email
   codes in production) is open.
 - **PF-M3.2 (a)**, audit history and system health: live since 2026-12-25 (`681ab83`, revision `0017`). Closed.
-- **Step 4, DE-M1a**, the labelling page: live since 2026-12-25 (`75e8d1b`, revision `0018`). Only the first round (T1143) is
-  open. It waits for your approval of the guide and G16 (`specs/019-de-m1a-labelling/quickstart.md` §3).
+- **Step 4, DE-M1a**, the labelling page: live since 2026-12-25 (`75e8d1b`, revision `0018`). Closed. The guide
+  and G16 are approved. You postponed the first labelling round; when you want it, follow `specs/019-de-m1a-labelling/quickstart.md`
+  §3. DE-M1b needs it, and nothing before the WhatsApp pilot does.
+- **Step 5, CM-M1**, the messaging core for WhatsApp: approved and built on 2026-12-26, green in development, not deployed yet
+  (`specs/020-cm-m1-messaging-core/quickstart.md` §2). **Next: PF-M4a** (step 6).
 - **Capacity:** on 2026-12-15 a 6,359-message day put model detection 4–5 hours behind. It is recorded as PF-M2
   evidence (master §14.3).
 - **The Git tidying in §3 is done** (committed 2026-12-12).

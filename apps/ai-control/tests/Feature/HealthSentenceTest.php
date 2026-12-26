@@ -93,10 +93,11 @@ class HealthSentenceTest extends TestCase
     {
         $planted = strtr($this->python(), [
             "    \"no_answer\": (),\n" => "    \"no_answer\": (),\n    \"disk_full\": (\"count\",),\n",
-            "    \"telegram\",\n)" => "    \"telegram\",\n    \"backups\",\n)",
-            '"moderation_classify")' => '"moderation_classify", "generation")',
+            // Amended by CM-M1 (2026-12-26, 020 FR-1235): a ninth part, two more queues and a third job.
+            "    \"messaging\",\n)" => "    \"messaging\",\n    \"backups\",\n)",
+            "    \"moderation_classify\",\n)" => "    \"moderation_classify\",\n    \"generation\",\n)",
             // Amended by DE-M1a (2026-12-25, FR-1132): the scheduler has two jobs.
-            '("retention_daily", "label_rounds")' => '("retention_daily", "label_rounds", "weekly_report")',
+            '"label_rounds", "channel_dispatch")' => '"label_rounds", "channel_dispatch", "weekly_report")',
         ]);
 
         $this->assertSame([

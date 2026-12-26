@@ -21,12 +21,15 @@ from app.application.probes import worker as worker_probe
 
 
 def optional_probes(state: Any) -> list[ProbeSpec]:
-    """Adds a `ProbeSpec` for each composition-root-wired optional component — currently just
-    Telegram ingestion — only when its state attribute is present (D-TG-31)."""
+    """Adds a `ProbeSpec` for each composition-root-wired optional component — Telegram ingestion
+    and CM-M1's messaging — only when its state attribute is present (D-TG-31)."""
     probes: list[ProbeSpec] = []
     ingestion_probe = getattr(state, "ingestion_probe", None)
     if ingestion_probe is not None:
         probes.append(ProbeSpec("telegram_ingestion", False, ingestion_probe))
+    messaging_probe = getattr(state, "messaging_probe", None)
+    if messaging_probe is not None:
+        probes.append(ProbeSpec("messaging", False, messaging_probe))
     return probes
 
 

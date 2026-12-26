@@ -42,7 +42,8 @@ class SystemHealthPageTest extends TestCase
         return trim(preg_replace('~\s+~u', ' ', html_entity_decode(strip_tags(preg_replace('~<(script|style)\b.*?</\1>~s', '', $html)), ENT_QUOTES)));
     }
 
-    public function test_the_eight_parts_are_listed_in_their_order_with_their_words(): void
+    /** Amended by CM-M1 (2026-12-26, 020 FR-1235): the ninth part, Messaging, with its notes. */
+    public function test_the_parts_are_listed_in_their_order_with_their_words(): void
     {
         $this->healthReport([
             'worker' => ['stopped', [['code' => 'worker_gone']]],
@@ -51,15 +52,21 @@ class SystemHealthPageTest extends TestCase
                 ['code' => 'tasks_failed', 'queue' => 'default', 'count' => 3],
                 ['code' => 'tasks_waiting', 'queue' => 'moderation_classify', 'count' => 5, 'oldest_s' => 1200],
             ]],
+            'messaging' => ['attention', [
+                ['code' => 'events_waiting', 'count' => 4, 'oldest_s' => 180],
+                ['code' => 'sends_unconfirmed', 'count' => 1],
+            ]],
         ]);
 
         $page = $this->page()
-            ->assertSeeInOrder(['Database', 'Redis', 'Worker', 'AI classifier', 'Scheduler', 'Queues', 'AI model', 'Telegram bot'])
+            ->assertSeeInOrder(['Database', 'Redis', 'Worker', 'AI classifier', 'Scheduler', 'Queues', 'AI model', 'Telegram bot', 'Messaging'])
             ->assertCanSeeTableRecords(SystemHealthPart::all())
             ->assertSee('No process is running. Alerts, question checks and daily jobs are waiting.')
             ->assertSee('This part could not be checked.')
             ->assertSee('Main queue: failed tasks kept for review: 3')
-            ->assertSee('Classification: waiting: 5, oldest 20m');
+            ->assertSee('Classification: waiting: 5, oldest 20m')
+            ->assertSee('Channel messages waiting to be processed: 4, oldest 3m')
+            ->assertSee('Replies not confirmed in the last 24 hours: 1');
         foreach (['database' => 'Working', 'worker' => 'Stopped', 'scheduler' => 'Unknown', 'queues' => 'Needs attention'] as $part => $word) {
             $page->assertTableColumnFormattedStateSet('state', $word, SystemHealthPart::find($part));
         }
@@ -109,7 +116,7 @@ class SystemHealthPageTest extends TestCase
         $this->healthReport();
         $this->healthPart('backups', 'stopped', age: 30);
 
-        $this->page()->assertCountTableRecords(8)->assertDontSee('backups')->assertDontSee('Stopped');
+        $this->page()->assertCountTableRecords(9)->assertDontSee('backups')->assertDontSee('Stopped');
     }
 
     public function test_a_part_or_code_this_panel_does_not_know_is_shown_as_its_code(): void

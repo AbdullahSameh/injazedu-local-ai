@@ -1,13 +1,43 @@
 <!-- SPECKIT START -->
-Active feature: **DE-M1a — Labelling page and sampler** (`specs/019-de-m1a-labelling/`), branch `de-m1a/labelling` (created
+Active feature: **CM-M1 — The messaging core, with a fake channel** (`specs/020-cm-m1-messaging-core/`), suggested branch
+`cm-m1/messaging-core` (the operator creates it). Step 5 of the platform order, the first WhatsApp step.
+
+> **Status (2026-12-26): built and verified in development; not committed, not deployed.** T1201–T1243 are done; evidence in
+> `research.md` §4. Open: the operator's look at System health (T1244), commit and merge (T1245), the deploy, alone and with nothing
+> switched on (T1246), and the closing notes (T1247).
+> - The operator approved the data model, the wording of P1–P14, the stop and start words and EC-1…EC-15 on 2026-12-26, and changed
+>   EC-3: **no consent steps beyond what Meta and the law require.** An agent replies freely within 24 hours; a follow-up of the
+>   customer's own request needs no recorded consent; marketing always does (`research.md` F74).
+> - **Check 6** (`scripts/check_communication.sh`) guards the boundary and the log calls. `policy_v1` is pinned by a hash: a changed
+>   rule is `policy_v2`.
+> - A new message-bearing table joins `tests/communication/conftest.py::TABLES`. Those tests commit, and empty the tables afterwards.
+> - **Rollback:** downgrade to `0018` with the current image first (`quickstart.md` §3). Refused once customer data exists.
+
+Read first for CM-M1:
+- `spec.md`: FR-1201…FR-1238, SC-1201…SC-1214. The plan of record is `docs/plan/communication/omnichannel-communication-plan.md` §15.
+- `plan.md` (seven steps, one deploy), `research.md` (F60–F74, D-CM-01…D-CM-22), `data-model.md` (revision `0019`), `tasks.md`
+  (T1201–T1247) and `quickstart.md`.
+- `contracts/messaging-core.md` (A, I, D, P, C, O, S, B, H, N, L) and `contracts/messaging-policy.md` (F, R, V, K, N, L).
+
+In one line: **a customer's message is stored once, a reply leaves at most once and only if the rules allow it, and stop means
+stop; all of it proven with a fake channel, so nothing is sent.**
+- **Postgres is the work list.** A dispatcher runs every 5 seconds; Dramatiq never retries these tasks.
+- **One caller of a channel:** `app/application/communication/sending.py`, after an `allow` recorded in the step that took the reply. An
+  unknown outcome is never sent again.
+- **Changes of a conversation are SQL functions,** shared by the panel and the workers. The 24 hours have one definition, the view
+  `channel_thread_window`.
+- **Communication and moderation import nothing from each other;** `app/workers/tasks/channels.py` joins them.
+- **The fake channel is test code.** The application's list of channels is empty until CM-M2.
+
+Previous active feature: **DE-M1a — Labelling page and sampler** (`specs/019-de-m1a-labelling/`), branch `de-m1a/labelling` (created
 by the operator, 2026-12-25). Step 4 of the platform order, before CM-M1, limited to about 5 working days.
 
-> **Status (2026-12-25): live in production; only the first round (T1143) is open.** Merged as `75e8d1b` (PR #32) and deployed
-> alone (`0017 → 0018`). T1101…T1142 are done; evidence in `research.md` §4.
+> **Status (2026-12-25): live in production; closed.** Merged as `75e8d1b` (PR #32) and deployed
+> alone (`0017 → 0018`). T1101…T1143 are done or closed; evidence in `research.md` §4.
 > - **T1140:** closed by the operator (2026-12-25). Step 7 (settle a disagreement) was accepted as tested, not seen in the
 >   panel (`research.md` §4.4).
-> - **T1143 (operator):** the first round. The guide (`docs/runbooks/labelling-guide.md`) and G16 (the meaning of "harm if
->   missed", guide §4) still wait for approval, and block that round.
+> - **No labelling in production for now** (operator, 2026-12-25): the WhatsApp work (CM-M1) comes first. The guide and G16 are
+>   approved. The first round stays open as DE-M0-O2 and O4 in the decision plan, and DE-M1b needs it.
 > - **The guide's text is in two places,** the runbook and `LabellingGuide.php`. A change to it needs a new `VERSION` and a new
 >   pinned hash in `LabellingGuideTest`.
 > - `ai_control` can only read the drawn tables, so PHP tests use the temporary copies in `SeedsLabelRounds`.

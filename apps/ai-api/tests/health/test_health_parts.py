@@ -35,8 +35,10 @@ LIMIT_S = 900
 OK, DEGRADED, DOWN = ComponentState.OK, ComponentState.DEGRADED, ComponentState.DOWN
 THROUGH_REDIS = ("worker", "classifier", "scheduler", "queues")
 
+# Amended by CM-M1 (2026-12-26), 020 Core H1: the worker serves two more queues.
+WORKER_QUEUES = ("default", "channel_inbound", "channel_outbound")
 ALL_SERVED = {
-    "default": frozenset({"w1", "w2"}),
+    **{name: frozenset({"w1", "w2"}) for name in WORKER_QUEUES},
     "moderation_attention": frozenset({"c1"}),
     "moderation_classify": frozenset({"c1"}),
 }
@@ -49,6 +51,18 @@ BOT = {
     "oldest_pending_update_age_s": None,
     "stood_down": False,
     "bot_not_admin_in": [],
+}
+
+
+# CM-M1: what `MessagingCounts` holds when nothing waits.
+QUIET = {
+    "events_waiting": 0,
+    "events_oldest_s": 0,
+    "events_failed": 0,
+    "events_unroutable": 0,
+    "sends_waiting": 0,
+    "sends_oldest_s": 0,
+    "sends_unconfirmed": 0,
 }
 
 
@@ -80,6 +94,7 @@ def _judge(
         "queues": _report(queues={name: IDLE for name in QUEUES}),
         "gateway_state": _report(gateway_state=_gateway()),
         "telegram_ingestion": _report(ingestion=BOT),
+        "messaging": _report(messaging=QUIET),
     }
     report = HealthReport(
         status=OK,
@@ -114,6 +129,7 @@ def test_everything_works() -> None:
     assert verdicts["scheduler"].notes == (note("job_started", job="retention_daily", age_s=57890),)
     assert verdicts["telegram"].notes == (note("last_poll", age_s=13),)
     assert verdicts["queues"].notes == verdicts["model"].notes == ()
+    assert verdicts["messaging"] == Verdict(WORKING)
 
 
 @pytest.mark.parametrize("status", [DEGRADED, DOWN])
@@ -139,7 +155,7 @@ def test_while_redis_is_down_its_four_parts_are_unknown_and_never_stopped() -> N
     for part in THROUGH_REDIS:
         assert verdicts[part] == Verdict(UNKNOWN, (note("redis_unreachable"),)), part
     # The other three do not go through Redis, so they are still judged.
-    for part in ("database", "model", "telegram"):
+    for part in ("database", "model", "telegram", "messaging"):
         assert verdicts[part].state == WORKING, part
 
 
@@ -166,6 +182,7 @@ def test_the_redis_down_verdict_keeps_the_other_parts_own_words() -> None:
         ("scheduler", "scheduler"),
         ("queues", "queues"),
         ("telegram", "telegram_ingestion"),
+        ("messaging", "messaging"),
     ],
 )
 def test_a_check_that_gave_no_result_is_unknown(part: str, component: str) -> None:
@@ -183,7 +200,7 @@ def test_heartbeats_that_could_not_be_read_leave_both_workers_unknown() -> None:
 
 
 def test_a_stopped_classifier_leaves_the_worker_working() -> None:
-    verdicts = _judge({"default": frozenset({"w1"})})
+    verdicts = _judge({name: frozenset({"w1"}) for name in WORKER_QUEUES})
 
     assert verdicts["worker"] == Verdict(WORKING, (note("processes", count=1),))
     assert verdicts["classifier"] == Verdict(STOPPED, (note("classifier_gone"),))
@@ -196,11 +213,34 @@ def test_a_classifier_with_one_queue_unserved_is_stopped(queue: str) -> None:
 
 
 def test_a_stopped_worker_leaves_the_classifier_working() -> None:
-    verdicts = _judge(
-        {name: processes for name, processes in ALL_SERVED.items() if name != "default"}
+    # Amended by CM-M1 (2026-12-26): one of its three queues unserved is enough.
+    for queue in WORKER_QUEUES:
+        verdicts = _judge(
+            {name: processes for name, processes in ALL_SERVED.items() if name != queue}
+        )
+        assert verdicts["worker"] == Verdict(STOPPED, (note("worker_gone"),))
+        assert verdicts["classifier"].state == WORKING
+
+
+# --- Messaging (CM-M1; specs/020 contracts/messaging-core.md H2) ---
+
+
+def test_messaging_tells_what_waits_and_what_failed() -> None:
+    waiting = {**QUIET, "events_waiting": 2, "events_oldest_s": 9}
+    assert _judge(messaging=_report(messaging=waiting))["messaging"] == Verdict(
+        WORKING, (note("events_waiting", count=2, oldest_s=9),)
     )
-    assert verdicts["worker"] == Verdict(STOPPED, (note("worker_gone"),))
-    assert verdicts["classifier"].state == WORKING
+    everything = {name: number for number, name in enumerate(QUIET, 1)}
+    assert _judge(messaging=_report(DEGRADED, messaging=everything))["messaging"] == Verdict(
+        ATTENTION,
+        (
+            note("events_waiting", count=1, oldest_s=2),
+            note("events_failed", count=3),
+            note("events_unroutable", count=4),
+            note("sends_waiting", count=5, oldest_s=6),
+            note("sends_unconfirmed", count=7),
+        ),
+    )
 
 
 def test_a_heartbeat_that_names_no_queue_counts_for_no_part() -> None:

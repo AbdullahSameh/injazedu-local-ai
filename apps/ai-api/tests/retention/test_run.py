@@ -18,11 +18,11 @@ from sqlalchemy import Engine, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.retention.conftest import SeedUpdate, content_checksums, dry_counts
+from tests.retention.test_migration_0014 import CLASSES
 
 Capture = Callable[[], list[dict[str, Any]]]
 Events = Callable[[], list[tuple[str, int]]]
 PAYLOADS = "telegram_update_payloads"
-CLASSES = ("telegram_member_names", "telegram_message_text", PAYLOADS)
 
 
 @pytest.fixture
@@ -124,16 +124,17 @@ def test_default_run_only_reports_counts(
     lines = capture()
     keys = [r["retention_class"] for r in lines]
     assert keys == sorted(keys)
-    assert len(lines) == sum(map(len, expected.values())) + 1
+    # Amended by CM-M1 (2026-12-26), 020 FR-1233: a second purge class, and it is off too.
+    assert len(lines) == sum(map(len, expected.values())) + 2
     for key, counts in expected.items():
         assert {
             r["verdict"]: r["row_count"]
             for r in lines
             if r["retention_class"] == key and r["verdict"] != "not_runnable"
         } == counts
-    (skipped,) = [r for r in lines if r["verdict"] == "not_runnable"]
-    assert skipped["retention_class"] == PAYLOADS
-    assert "not_enabled" in skipped["message"]
+    skipped = [r for r in lines if r["verdict"] == "not_runnable"]
+    assert [r["retention_class"] for r in skipped] == ["inbound_event_bodies", PAYLOADS]
+    assert all("not_enabled" in r["message"] for r in skipped)
     assert "fixture" not in json.dumps(lines).lower()
 
 

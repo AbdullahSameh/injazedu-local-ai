@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from tests.platform.conftest import add_user
 from tests.platform.labelling_rows import LABEL, SAMPLE, STRATUM, insert, ready_round
+from tests.platform.messaging_rows import one_of_each
 
 ONE = TenantId(1)
 
@@ -138,6 +139,28 @@ def test_a_label_round_never_holds_the_other_tenants_rows(
         with pytest.raises(IntegrityError, match="_fkey"):
             with migrator.begin_nested():
                 insert(migrator, table, base, tenant_id=ONE, **parents)
+
+
+def test_the_messaging_views_keep_the_organisations_apart(
+    migrator: Connection, mirror: Mirror
+) -> None:
+    """Added by CM-M1 (2026-12-26), G3. Its foreign keys, functions and tasks have their own cases:
+    `tests/platform/test_messaging_constraints.py` (every key), and in `tests/communication/`
+    `test_functions.py`, `test_processing.py`, `test_sending.py`, `test_statuses.py` and
+    `test_dispatch_outbound.py`, because the tasks commit."""
+    rows = {
+        tenant: one_of_each(
+            migrator, add_user(migrator, f"leak-cm-{tenant}"), tenant=tenant, tag=f"leak{tenant}"
+        )
+        for tenant in (ONE, mirror.two)
+    }
+    for view, column, table in (
+        ("channel_thread_window", "thread_id", "channel_threads"),
+        ("contact_consent_current", "contact_id", "contacts"),
+        ("conversation_timing", "conversation_id", "conversations"),
+    ):
+        found = migrator.execute(text(f"SELECT tenant_id, {column} FROM {view}")).tuples().all()
+        assert sorted(found) == sorted((t, row.ids[table]) for t, row in rows.items()), view
 
 
 # Item 4 — an actor given a mismatched (tenant_id, id) pair.

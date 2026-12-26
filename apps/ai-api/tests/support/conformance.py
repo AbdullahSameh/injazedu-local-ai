@@ -6,7 +6,7 @@ legacy allowlist, so a new table is checked by default.
 
 - Rule 1: `tenant_id bigint NOT NULL` referencing `tenants`, `UNIQUE (tenant_id, id)`, and every
   foreign key to a table off the platform list composite with `tenant_id` first on both sides.
-- Rule 2: every index but the primary key leads with `tenant_id`.
+- Rule 2: every index but the primary key and `GLOBAL_KEYS` leads with `tenant_id`.
 - Rule 3: a declared append-only table refuses UPDATE, DELETE and TRUNCATE to both runtime roles.
 - Rule 8: every text-like or JSON column is registered in `retention_classes` or on the kept list.
 
@@ -24,6 +24,7 @@ PLATFORM_TABLES = frozenset(
         "capabilities",
         "capability_roles",
         "features",
+        "inbound_events",
         "model_profiles",
         "model_runs",
         "platform_security_settings",
@@ -61,9 +62,26 @@ LEGACY_TABLES = frozenset(
 
 # Rule 3 (R-7): tables whose revision revokes UPDATE, DELETE and TRUNCATE from the runtime roles.
 # Amended by DE-M1a (2026-12-25), FR-1117: labels, and the sample they belong to.
+# Amended by CM-M1 (2026-12-26), FR-1232: consents, events, messages, statuses and decisions.
 APPEND_ONLY_TABLES = frozenset(
-    {"audit_events", "decision_labels", "label_samples", "label_strata"}
+    {
+        "audit_events",
+        "contact_consents",
+        "conversation_events",
+        "decision_labels",
+        "label_samples",
+        "label_strata",
+        "message_status_events",
+        "messages",
+        "policy_decisions",
+    }
 )
+
+# Rule 2's only exceptions: unique keys across all organisations, each with its reason (CM-M1
+# D-CM-15). A new one is a reviewed entry here.
+GLOBAL_KEYS: Mapping[str, str] = {
+    "uq_channel_account_route": "MTD-03: one account belongs to one organisation in the system.",
+}
 
 # `tenant_id` may be NULL (a platform act) but must still reference `tenants`.
 TENANT_OR_PLATFORM_TABLES = frozenset({"audit_events"})
@@ -101,6 +119,86 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ("decision_labels", "needs_team"): "Closed vocabulary (CHECK yes, no, unclear).",
     ("decision_labels", "function"): "Closed vocabulary (CHECK asking, discussion, ...).",
     ("decision_labels", "addressee"): "Closed vocabulary (CHECK the_team, a_member, ...).",
+    # CM-M1 (2026-12-26), FR-1233: configuration, closed words, codes and ids. Every column with a
+    # person's words, name or address is registered in `retention_classes` by `0019`.
+    ("channel_accounts", "provider"): "Closed vocabulary (CHECK whatsapp_cloud, messenger, ...).",
+    ("channel_accounts", "external_id"): (
+        "The provider's id of the organisation's own number, Page or bot."
+    ),
+    ("channel_accounts", "waba_id"): (
+        "The provider's id of the organisation's own business account."
+    ),
+    ("channel_accounts", "display_name"): (
+        "The organisation's own name for its number. Configuration."
+    ),
+    ("channel_accounts", "status"): "Closed vocabulary (CHECK active, paused, ...).",
+    ("channel_accounts", "quality_rating"): "A rating word of the provider (CM-M2).",
+    ("channel_accounts", "messaging_tier"): "A tier word of the provider (CM-M2).",
+    ("channel_accounts", "timezone"): "A time zone name. Configuration.",
+    ("contact_identities", "kind"): "Closed vocabulary (CHECK wa_bsuid, wa_id, phone, ...).",
+    ("contact_identities", "value_hash"): "Generated from `value`, and empty once the value is.",
+    ("contact_consents", "purpose"): "Closed vocabulary (CHECK service, utility, marketing).",
+    ("contact_consents", "action"): "Closed vocabulary (CHECK opt_in, opt_out).",
+    ("contact_consents", "source"): "Closed vocabulary (CHECK keyword, agent, ...).",
+    ("contact_consents", "evidence_ref"): "An id such as `message:812` (CHECK). The proof is kept.",
+    ("conversations", "status"): "Closed vocabulary (CHECK open, pending, resolved).",
+    ("conversations", "priority"): "Closed vocabulary (CHECK normal, high).",
+    ("conversation_events", "kind"): "Closed vocabulary (CHECK opened, reopened, ...).",
+    ("conversation_events", "actor_kind"): "Closed vocabulary (CHECK customer, user, system).",
+    ("conversation_events", "payload"): "Ids and fixed words only (020 data-model §3).",
+    ("messages", "direction"): "Closed vocabulary (CHECK in, out).",
+    ("messages", "provider_message_id"): (
+        "The provider's id: the key of a message and its statuses. Never logged (F71)."
+    ),
+    ("messages", "kind"): "Closed vocabulary (CHECK text, image, ...).",
+    ("messages", "origin"): "Closed vocabulary (CHECK customer, agent, ...).",
+    ("message_attachments", "provider_media_id"): (
+        "The provider's id of a file. It expires with the file there."
+    ),
+    ("message_attachments", "mime_type"): "A media type.",
+    ("message_attachments", "sha256"): "A hash of the file.",
+    ("message_attachments", "storage_key"): (
+        "Our own path of the file. CM-M2 registers the media class."
+    ),
+    ("message_attachments", "download_state"): "Closed vocabulary (CHECK pending, stored, ...).",
+    ("message_attachments", "last_error"): "A code (CHECK), never a sentence.",
+    ("outbound_messages", "origin"): "Closed vocabulary (CHECK agent, auto_fixed, ...).",
+    ("outbound_messages", "purpose"): "Closed vocabulary (CHECK service, utility, marketing).",
+    ("outbound_messages", "kind"): "Closed vocabulary (CHECK text, media, template).",
+    ("outbound_messages", "media_storage_key"): (
+        "Our own path of the file. CM-M2 registers the media class."
+    ),
+    ("outbound_messages", "media_mime_type"): "A media type.",
+    ("outbound_messages", "send_state"): "Closed vocabulary (CHECK queued, sending, ...).",
+    ("outbound_messages", "delivery_state"): "Closed vocabulary (CHECK none, sent, ...).",
+    ("outbound_messages", "provider_message_id"): (
+        "The provider's id: the key of its statuses. Never logged (F71)."
+    ),
+    ("outbound_messages", "error_code"): "A code (CHECK), never a sentence.",
+    ("message_status_events", "provider_message_id"): (
+        "The provider's id: the key of a status. Never logged (F71)."
+    ),
+    ("message_status_events", "status"): "Closed vocabulary (CHECK sent, delivered, read, failed).",
+    ("message_status_events", "error_code"): "A code (CHECK), never a sentence.",
+    ("message_status_events", "pricing"): (
+        "The provider's price category of a message. No personal data."
+    ),
+    ("policy_decisions", "policy_version"): "A version named by code.",
+    ("policy_decisions", "verdict"): "Closed vocabulary (CHECK allow, deny, ...).",
+    ("policy_decisions", "rule_codes"): "Rule codes named by code.",
+    ("policy_decisions", "facts"): "Yes/no facts and fixed words (messaging-policy.md F1, F2).",
+    ("message_templates", "name"): "The organisation's template. Configuration.",
+    ("message_templates", "language"): "A language code.",
+    ("message_templates", "category"): "Closed vocabulary (CHECK utility, marketing, ...).",
+    ("message_templates", "status"): "A status word of the provider (CM-M2).",
+    ("message_templates", "components"): (
+        "The organisation's template text, with placeholders. Configuration."
+    ),
+    ("message_templates", "quality"): "A rating word of the provider (CM-M2).",
+    ("labels", "name"): "The organisation's label. Configuration.",
+    ("labels", "color"): "A colour name. Configuration.",
+    ("quick_replies", "title"): "The organisation's saved answer. Configuration.",
+    ("quick_replies", "body"): "The organisation's saved answer. Configuration.",
 }
 
 RUNTIME_ROLES = ("ai_app", "ai_control")
@@ -262,7 +360,7 @@ def _rule_2(conn: Connection, name: str, oid: int, tenant) -> list[str]:
     return [
         f"{name}: rule 2: index {index.name} does not lead with tenant_id"
         for index in conn.execute(_INDEXES, {"oid": oid})
-        if index.first_attnum != attnum
+        if index.first_attnum != attnum and index.name not in GLOBAL_KEYS
     ]
 
 

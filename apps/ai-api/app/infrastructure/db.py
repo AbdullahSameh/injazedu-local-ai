@@ -23,6 +23,7 @@ from typing import Literal
 
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
@@ -84,12 +85,19 @@ def run_with_worker_connection[T](
 ) -> T:
     """Runs a synchronous ``body(connection)`` on one idle connection, for code that owns its own
     transactions (``tenant_transaction``). The engine is disposed as above."""
+    return run_with_worker_async_connection(lambda conn: conn.run_sync(body), settings)
+
+
+def run_with_worker_async_connection[T](
+    body: Callable[[AsyncConnection], Awaitable[T]], settings: Settings | None = None
+) -> T:
+    """The same for a body that awaits something between its transactions (CM-M1's sender)."""
 
     async def _main() -> T:
         engine = make_engine(settings or load_settings(), pool_mode="worker")
         try:
             async with engine.connect() as connection:
-                return await connection.run_sync(body)
+                return await body(connection)
         finally:
             await engine.dispose()
 

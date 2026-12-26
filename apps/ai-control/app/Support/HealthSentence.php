@@ -39,10 +39,13 @@ final class HealthSentence
         'queues' => 'Queues',
         'model' => 'AI model',
         'telegram' => 'Telegram bot',
+        'messaging' => 'Messaging',
     ];
 
     public const QUEUES = [
         'default' => 'Main queue',
+        'channel_inbound' => 'Incoming messages',
+        'channel_outbound' => 'Outgoing messages',
         'moderation_attention' => 'Question detection',
         'moderation_classify' => 'Classification',
     ];
@@ -50,6 +53,7 @@ final class HealthSentence
     public const JOBS = [
         'retention_daily' => 'Daily retention count',
         'label_rounds' => 'Label round check',
+        'channel_dispatch' => 'Message dispatch',
     ];
 
     public const SENTENCES = [
@@ -77,6 +81,11 @@ final class HealthSentence
         'last_poll' => 'Last asked Telegram :ago',
         'not_admin' => 'Groups where the bot is not an administrator: :count',
         'updates_waiting' => 'Messages waiting to be processed: :count, oldest :duration',
+        'events_waiting' => 'Channel messages waiting to be processed: :count, oldest :duration',
+        'events_failed' => 'Channel messages that could not be processed: :count',
+        'events_unroutable' => 'Channel messages for a number that is not registered here: :count',
+        'sends_waiting' => 'Replies waiting to be sent: :count, oldest :duration',
+        'sends_unconfirmed' => 'Replies not confirmed in the last 24 hours: :count',
     ];
 
     public static function part(string $part): string

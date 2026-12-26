@@ -28,7 +28,7 @@ Compose project "injazedu-local-ai", network 172.31.240.0/24 — nothing else pu
 | `redis` | Dramatiq broker, AOF on, `noeviction`, volume `redis-data` | unless-stopped | 256m |
 | `ollama` | CPU inference, CPUs 1–5, one model loaded, one request at a time, volume `ollama-models` | unless-stopped | `OLLAMA_MEM_LIMIT` (6500m) |
 | `ai-api` | FastAPI: `/health`, diagnostics | unless-stopped | 512m |
-| `ai-worker` | Dramatiq `default` queue | unless-stopped | 768m |
+| `ai-worker` | Dramatiq `default`, `channel_inbound` and `channel_outbound` queues | unless-stopped | 768m |
 | `ai-classifier` | `moderation_attention` + `moderation_classify`, 1 thread | unless-stopped | 384m |
 | `ai-telegram` | `getUpdates` poller; **token blank until go-live**, so it exits 0 | **on-failure** | 256m |
 | `ai-control` | Laravel/Filament (`Dockerfile.prod`), volume `control-storage` | unless-stopped | 512m |

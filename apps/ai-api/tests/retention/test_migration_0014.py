@@ -58,6 +58,85 @@ CLASSES = {
         "telegram_update_preserved",
         1,
     ),
+    # Amended by CM-M1 (2026-12-26), 020 FR-1233: `0019` registers six more, and approves none.
+    "inbound_event_bodies": (
+        "5",
+        "raw_payloads",
+        "purge",
+        "inbound_events",
+        ["body"],
+        "body_purged_at",
+        None,
+        "received_at",
+        30,
+        "inbound_event_preserved",
+        1,
+    ),
+    "channel_message_text": (
+        "3",
+        "conversation_history",
+        "archive",
+        "messages",
+        ["text"],
+        None,
+        None,
+        "received_at",
+        365,
+        "conversation_closed",
+        1,
+    ),
+    "channel_reply_text": (
+        "3",
+        "conversation_history",
+        "archive",
+        "outbound_messages",
+        ["body", "template_params"],
+        None,
+        None,
+        "created_at",
+        365,
+        "conversation_closed",
+        1,
+    ),
+    "conversation_note_text": (
+        "3",
+        "conversation_history",
+        "archive",
+        "conversation_notes",
+        ["body"],
+        None,
+        None,
+        "created_at",
+        365,
+        "conversation_closed",
+        1,
+    ),
+    "contact_profiles": (
+        "1",
+        "customer_data",
+        "archive",
+        "contacts",
+        ["display_name", "locale"],
+        None,
+        None,
+        "created_at",
+        730,
+        "contact_inactive",
+        1,
+    ),
+    "contact_addresses": (
+        "1",
+        "customer_data",
+        "archive",
+        "contact_identities",
+        ["value"],
+        None,
+        None,
+        "first_seen_at",
+        730,
+        "contact_inactive",
+        1,
+    ),
 }
 SCOPE = (
     "action",
@@ -148,7 +227,7 @@ def test_tables_constraints_and_indexes(migrator_engine: Engine) -> None:
     assert not _payload_not_null(migrator_engine)
 
 
-def test_three_classes_arrive_without_approval_or_confirmation(migrator_engine: Engine) -> None:
+def test_the_classes_arrive_without_approval_or_confirmation(migrator_engine: Engine) -> None:
     with migrator_engine.connect() as conn:
         rows = conn.execute(text("SELECT * FROM retention_classes")).mappings().all()
         assert {row["key"] for row in rows} == CLASSES.keys()
@@ -256,7 +335,7 @@ async def test_downgrade_refusal_is_atomic(
         # PF-M3: a refusal rolls back the entire downgrade, including later revisions.
         head = ScriptDirectory.from_config(migration_config).get_current_head()
         assert conn.scalar(text("SELECT version_num FROM alembic_version")) == head
-        assert conn.scalar(text("SELECT count(*) FROM retention_classes")) == 3
+        assert conn.scalar(text("SELECT count(*) FROM retention_classes")) == len(CLASSES)
         assert (
             conn.scalar(
                 text("""

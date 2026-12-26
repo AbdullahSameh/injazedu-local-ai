@@ -463,8 +463,9 @@ Meta ──POST /webhooks/<provider>──► nginx (hooks host: TLS, body ≤ 4
    ──► ai-ingress: verify X-Hub-Signature-256 (HMAC-SHA256, app secret) over the raw bytes
          ├─ invalid → 401, nothing stored, counter + log line without body
          └─ valid → INSERT inbound_events … ON CONFLICT (provider, body_sha256) DO NOTHING → COMMIT → 200
-ai-scheduler dispatcher (every 1 s): pending rows (not processed, not recently dispatched) → process_inbound_event
-ai-worker [channel_inbound]: parse → resolve channel account → tenant → contact + identity → thread → conversation
+ai-scheduler dispatcher (every 5 s; amended by CM-M1, 2026-12-26): pending rows (not processed, not recently dispatched)
+   → resolve channel account → tenant → process_inbound_event
+ai-worker [channel_inbound]: parse → contact + identity → thread → conversation
    → INSERT message (unique per account + provider id) → conversation_events → enqueue media download
    → a fixed greeting or away message, if configured and due (OCD-19: no AI; through the outbox and the policy engine)
    → (from DE-M5, only if the scope's rollout mode allows) enqueue assess_dm on [intelligence]; never blocks
@@ -479,8 +480,8 @@ ai-worker [channel_outbound]: claim (UPDATE … SET state='sending' WHERE state=
    ─► facts ─► messaging policy engine (pure) ─► policy_decisions row
         ├─ deny / template required ─► state=blocked(reason) — the agent sees why
         └─ allow ─► adapter.send (token decrypted in memory)
-              ├─ accepted(provider id) ─► state=sent ─► status webhooks: delivered / read / failed (forward only)
-              ├─ rejected(code)        ─► state=failed(code); retried only if provably not delivered
+              ├─ accepted(provider id) ─► state=accepted (amended by CM-M1, 2026-12-26) ─► status webhooks: delivered / read / failed (forward only)
+              ├─ rejected(code)        ─► state=rejected(code); retried only if provably not delivered
               └─ outcome unknown       ─► state=unknown; never resent automatically; reconciled via callback data
 ```
 
@@ -586,7 +587,7 @@ query ─► normalise ─► full-text top-30 (KB-M1: the whole answer, served 
 | Telegram message | `(telegram_chat_id, message_id)` |
 | Inbound event | `(provider, body_sha256)` |
 | Channel message | `(tenant_id, channel_account_id, provider_message_id)` |
-| Status event | `(tenant_id, outbound_message_id, status, provider_timestamp)` |
+| Status event | `(tenant_id, outbound_message_id, status, provider_timestamp)`<br>**Amended by CM-M1 (2026-12-26)**, EC-8: `(tenant_id, channel_account_id, provider_message_id, status, provider_ts)`, because a status can come before its message is known. |
 | Outbound send | `outbound_messages.id`, carried as `biz_opaque_callback_data` (WhatsApp) or message metadata (Messenger/IG) |
 | Moderation act | unique `source_update_id` |
 | Alert | `uq_alerts_dedupe` |
@@ -1488,9 +1489,12 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
     raw-body purge needs it (multi-tenant §10.3, added 2026-12-10);
   - `body_purged_at`: `body` is a purgeable column of the 30-day raw-body class, registered with the retention
     engine here and purged from PF-M6a (R-11's approved exception; ISS-54).
+  - **Amended by CM-M1 (2026-12-26)**: a `state` column (`pending`, `processed`, `failed`, `unroutable`). Built in revision `0019`.
 - **PF-M4-E3 (a)** A role `ai_ingress` with INSERT only on `inbound_events`, plus sequence usage.
 - **PF-M4-E4 (a)** A dispatcher job in `ai-scheduler`. Every 1 s it re-dispatches rows that are not processed and
   were not dispatched within T, using `FOR UPDATE SKIP LOCKED`, and stops at the attempt cap.
+  **Amended by CM-M1 (2026-12-26)**, EC-6: every 5 s, the scheduler's own round. T is 60 s and the cap is 5. The scheduler only sends the task
+  `dispatch_channel_work`, because it opens no database connection (014 S3).
 - **PF-M4-E5 (b)** The credentials vault: `channel_credentials` with sealed boxes (MTD-09), key ids and a rotation
   procedure. The pilot token moves from its secret file into the vault, and the file is removed.
 - **PF-M4-E6 (a)** A media-store port with a local-volume implementation: content-addressed, tenant-prefixed paths
@@ -1686,7 +1690,8 @@ wrote it. A send needs both.
 - **G13** Broadcast caps.
 - **G14** A second host.
 - **G15** Pilot FRT targets.
-- **G16** The written definition of a dangerous miss (`harm_if_missed`, decision plan §7.2).
+- **G16** The written definition of a dangerous miss (`harm_if_missed`, decision plan §7.2). *Decided 2026-12-25:* the text of
+  `docs/runbooks/labelling-guide.md` §4.
 - **G17** The decision deadline D, provisional at 120 s, set after PF-M2-B6 and DE-M2 measure visibility latency.
 - **G18** The must-open list and any addition, each with measured precision. *2026-12-10:* MO-1…MO-4 approved,
   MO-4 being relevant direct replies to moderators (decision plan §6.1); MO-4 approved as described (§4.4).
@@ -1720,7 +1725,7 @@ before.
 | G13 broadcast caps | CM-M8 | CM-M8 |
 | G14 second host | When a capacity trigger fires (§8.4) | — |
 | G15 pilot FRT targets | CM-M4 | — (reported either way) |
-| G16 dangerous-miss definition | DE-M1a | DE-M1a's first labelling round |
+| G16 dangerous-miss definition | Decided 2026-12-25 (labelling guide §4) | — |
 | G17 decision deadline D | DE-M2 | DE-M4 |
 | G21 sensitive-document periods | CM-M3, PF-M6a, the legal review | — (kept until set) |
 | G22 CI and branch protection | When you ask | — (`make check` is the gate) |

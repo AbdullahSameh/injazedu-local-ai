@@ -217,8 +217,8 @@ without changing that behaviour would put the new number at the same risk (ISS-4
 | OCD-15 | Telegram direct support uses a **separate support bot** with the `/start` gate. A Business connection is ❓ (G4). | Reusing the moderation bot | PD-05; TG-M6's N rules; blast radius |
 | OCD-16 | Inbox analytics use counts, medians and percentiles; **never averages or composite scores**. | Averages | Skewed distributions; the existing panel rule |
 | OCD-17 | Governed broadcasts come only in CM-M8. **Bulk sending from the Business app stops now**, as an operator process. | Building campaigns early | ISS-49 |
-| OCD-18 | Deterministic opt-out and opt-in keywords in Arabic and English (e.g. "STOP", "إلغاء", "إيقاف", "START"), matched on the normalised text and extendable per tenant. The match is exact or whole-message, never a substring of a sentence. | Model-detected opt-outs | Opt-out must be reliable and explainable |
-| OCD-19 | **Fixed greeting and away messages, without AI** (your decision 8; added 2026-12-08). Per channel account, owner and admin write one greeting and one away text (`auto_messages`, off by default) and the weekly hours (`away_schedule`). Inbound processing enqueues, in the same transaction: the **greeting** on the first inbound of a new conversation; the **away** text on an inbound outside the hours, at most once per conversation per closed period. Each is an ordinary outbound row (`origin = auto_fixed`, `author_kind = system`) and passes the policy engine (R-4): never after an opt-out, within the pair rate, inside the window. A fixed message never answers a question, never claims to be a person, and is not a first response (FRT counts the first human reply). | AI-written greetings; no automatic messages; the Business app's own greeting and away messages, which the Cloud API does not offer ⚠ | Customers get an immediate acknowledgement and the hours; no model; deterministic and auditable (ISS-55) |
+| OCD-18 | Deterministic opt-out and opt-in keywords in Arabic and English (e.g. "STOP", "إلغاء", "إيقاف", "START"), matched on the normalised text and extendable per tenant. The match is exact or whole-message, never a substring of a sentence. | Model-detected opt-outs | Opt-out must be reliable and explainable<br>**Amended by CM-M1 (2026-12-26)**, `specs/020-cm-m1-messaging-core/` EC-1, EC-2, EC-4 (approved by the operator). "إلغاء" is not a stop word, because customers also write it to cancel a course. A stop blocks everything until the customer writes again; then a person may reply. A start gives back service and utility messages, never marketing. The lists are `keywords_v1`; an organisation's own words come with CM-M3's settings. |
+| OCD-19 | **Fixed greeting and away messages, without AI** (your decision 8; added 2026-12-08). Per channel account, owner and admin write one greeting and one away text (`auto_messages`, off by default) and the weekly hours (`away_schedule`). Inbound processing enqueues, in the same transaction: the **greeting** on the first inbound of a new conversation; the **away** text on an inbound outside the hours, at most once per conversation per closed period. Each is an ordinary outbound row (`origin = auto_fixed`, `author_kind = system`) and passes the policy engine (R-4): never after an opt-out, within the pair rate, inside the window. A fixed message never answers a question, never claims to be a person, and is not a first response (FRT counts the first human reply). | AI-written greetings; no automatic messages; the Business app's own greeting and away messages, which the Cloud API does not offer ⚠ | Customers get an immediate acknowledgement and the hours; no model; deterministic and auditable (ISS-55)<br>**Amended by CM-M1 (2026-12-26)**, EC-3. The greeting carries one line that names InjazEdu, says that we may follow up on the request here, and how to stop. That is how a customer is told what Meta asks for, without a consent step. |
 | OCD-20 | **Basic labels in the pilot, if simple** (your decision 6; added 2026-12-08): a tenant list (name, colour) edited by owner and admin; any role applies or removes a label on a conversation through `apply_label` / `remove_label`, each writing a `conversation_events` row; a label filter on the list. No label rules, automation or analytics before CM-M7. If CM-M3's estimate shows significant extra work, labels move to CM-M7 with no change elsewhere. | Labels with rules from the start; no labels | Agents mark topics (login, payment) from day one; two tables and two functions |
 | OCD-21 | **Internal unread tracking in the pilot** (added 2026-12-10). `conversation_reads` keeps each user's last-read message per conversation, moved forward by `mark_conversation_read` when the user opens it. A conversation is unread for a user while it has an inbound message after that position. It is internal only: no read receipt goes to the provider, so customers see "delivered", not "read", until CM-M7's mark-read. | Provider read receipts in the pilot; one shared read flag per conversation | Your clarification of 2026-12-10; each agent needs their own view of what is new |
 | OCD-22 | **Sensitive documents are marked by staff** (added 2026-12-10). An attachment can be marked as an identity document or a payment receipt (`message_attachments.sensitive_kind`) by any pilot role, through `mark_attachment_sensitive`, audited; an admin can clear the mark. Once marked, a document is shown and downloaded only by owners, admins (and supervisors from CM-M7) and the agent the conversation is assigned to; others see a placeholder, and every open is audited (multi-tenant §7.2). Marked files form their own retention class (multi-tenant §10.1 row 7a); its periods are deferred to the implementing milestone and the legal review (G21), and nothing is deleted automatically before your approval. No model classifies documents. | Detection by a model; one media class for everything | Your approval of 2026-12-10 asks for a separate policy. Marking from the pilot's first day means no document received in the pilot is left unmarked. |
@@ -261,6 +261,8 @@ without changing that behaviour would put the new number at the same risk (ISS-4
 7. The event is marked processed only after everything applied. `parse_complete` records whether every part of the
    body was a known type that produced its rows; a body with an unknown part is kept by the raw-body purge
    (multi-tenant §10.3).
+   **Amended by CM-M1 (2026-12-26)**, EC-6, EC-7. The dispatcher runs every 5 s, not every 1 s, and it finds the organisation (step 3)
+   before it hands the work out.
 8. From DE-M5, and only if the rollout mode allows, `assess_dm` is enqueued (decision plan §5). It never blocks this
    flow.
 
@@ -282,6 +284,8 @@ Moderation's queues are unchanged.
 ---
 
 ## 5. Data model
+
+**Amended by CM-M1 (2026-12-26)**: the tables as built are in `specs/020-cm-m1-messaging-core/``data-model.md`, and its §9 lists each difference from the table below.
 
 Every table is tenant-owned with composite keys (multi-tenant plan §5), except `inbound_events` (platform-level,
 PF-M4-E2, delivered with CM-M1 in the default order) and the global routing key on `channel_accounts`. **AO** marks
@@ -372,12 +376,18 @@ NormalizedEvent = InboundMessage | StatusUpdate | TemplateStatus | AccountUpdate
   starts.
 - ⚠ The codes are verified against the current list at CM-M2.
 
+**Amended by CM-M1 (2026-12-26)**: `parse` takes the decoded JSON, and the signature is checked on the bytes before that. `accounts(body)` names the
+accounts of a delivery. The fake adapter is test code only (EC-15).
+
 **The fake adapter** (CM-M1) implements the whole contract with scripted outcomes, as the gateway's fake provider
 does. Every automated test uses it. No test touches a Meta or Telegram endpoint.
 
 ---
 
 ## 7. Messaging policy engine
+
+**Amended by CM-M1 (2026-12-26)**. Built as `specs/020-cm-m1-messaging-core/``contracts/messaging-policy.md` says. The window is a fact from `channel_thread_window`, and not computed
+again in Python. P1, P4, P5, P13 and P14 are `policy_v1`; the sentences an agent reads are in that spec.
 
 `decide(facts: SendFacts, config: PolicyConfig) -> Verdict` is pure. Its versions are pinned (`policy_v1`, …).
 **Every send passes it, whoever wrote the message** (R-4). The decision engine's *action policy* decides whether the
@@ -388,8 +398,8 @@ AI may act; this engine decides whether a message may be sent at all.
 | P1 `WINDOW` | A free-form message needs the provider's window open: WhatsApp, Messenger and Instagram 24 h; Telegram bot: the user started it and has not blocked it | `template_required` (WhatsApp) or deny |
 | P2 `TEMPLATE_VALID` | The template is approved, not paused or disabled, exists in the language, and its parameters match | deny |
 | P3 `TEMPLATE_PURPOSE` | The template category fits the purpose. Marketing templates only for marketing purposes. | deny |
-| P4 `OPT_IN` | A business-initiated template needs a recorded opt-in for its purpose | deny |
-| P5 `OPT_OUT` | An opt-out for the purpose blocks business-initiated messages. "Stop all" blocks everything except one confirmation reply inside the window ⚠ | deny |
+| P4 `OPT_IN` | A business-initiated template needs a recorded opt-in for its purpose | deny<br>**Amended by CM-M1 (2026-12-26)**, EC-3, as the operator asked. After the 24 hours a follow-up of the customer's **own request** (purpose `service`) needs no recorded opt-in: their message is the permission. Any other notice (`utility`) needs one, and marketing always needs its own. |
+| P5 `OPT_OUT` | An opt-out for the purpose blocks business-initiated messages. "Stop all" blocks everything except one confirmation reply inside the window ⚠ | deny<br>**Amended by CM-M1 (2026-12-26)**, EC-2. After a stop a person may reply once the customer writes again, inside the window. |
 | P6 `PAIR_RATE` | WhatsApp: at most about 1 message per 6 s to one recipient (an ephemeral Redis token bucket; losing it is safe) | defer |
 | P7 `THROUGHPUT` | Within the account's messages-per-second budget | defer |
 | P8 `PORTFOLIO_LIMIT` | Unique business-initiated recipients in the rolling 24 h stay below the tier, keeping 20% headroom | deny (broadcasts), defer (single sends) |

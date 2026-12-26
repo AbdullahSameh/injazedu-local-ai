@@ -105,6 +105,8 @@ admins by default.
   `tenant_path()` (`tenants/{tenant_id}/…`). Machine-wide keys (lanes, breakers, leases) stay global, as documented
   in multi-tenant §8.
 - **C4** **Python:** every Dramatiq actor outside the legacy packages takes `tenant_id` as its first parameter.
+  **Amended by CM-M1 (2026-12-26)**, 020 EC-7. One exception, by file and name in check 5: `dispatch_channel_work`, which finds
+  the organisation of a delivery and hands it out with it.
 - **C5** **PHP:** every `/inbox` request, Livewire updates included, asserts that no context is set, sets it to the
   URL's tenant for the request, and resets it when the request ends. Every `/admin` request asserts that the
   context is empty.

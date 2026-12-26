@@ -83,7 +83,8 @@ def test_compose_runs_ai_worker_on_default_and_ai_classifier_on_both_model_queue
 
     ai_worker_command = services["ai-worker"]["command"]
     assert "--queues" in ai_worker_command
-    assert _queues(ai_worker_command) == ["default"]
+    # Amended by CM-M1 (2026-12-26), 020 Core H1: two more queues, and still no model queue.
+    assert _queues(ai_worker_command) == ["default", "channel_inbound", "channel_outbound"]
 
     ai_classifier = services["ai-classifier"]
     classifier_command = ai_classifier["command"]
