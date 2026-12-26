@@ -1,6 +1,7 @@
 # Test suite: size, speed and upkeep
 
 **Status:** saved 2026-12-18, not started. The operator will pick it up later. This is side work, not a milestone.
+P6 was added on 2026-12-26.
 
 ## Context
 
@@ -172,6 +173,37 @@ Add up the per-test times by file or class: `durations.log` lists each test's se
   and seeded. The guard must still require `_test` in every name.
 - **When:** only once the suite passes about 5 minutes after P1–P4.
 
+### P6. The tests put failed tasks into development's Redis. Fix: a Redis database of their own.
+
+*Added 2026-12-26, seen by the operator in System health. First recorded in 018 `research.md` §4.3. Not fixed yet, by the operator's
+decision.*
+
+- **What you see.** Platform › System health › Queues says "Needs attention" in development. On 2026-12-26 it showed 46 failed tasks in
+  the main queue and 2,338 in Classification.
+- **Cause.**
+  - `scripts/check.sh` gives the tests their own database, `injaz_ai_test`, but the same Redis as development
+    (`REDIS_URL` is `redis://localhost:6379/0`, and `.env` names database 0 too).
+  - Development's workers take the tests' tasks, look for the rows in `injaz_ai`, and fail with `NoResultFound`.
+- **What was checked (2026-12-26, read-only).**
+  - Classification: all 2,338 are `classify_message` with `NoResultFound`. Each full run leaves 167, so this is 14 runs since
+    2026-12-23.
+  - Main queue: 28 `match_response` with `NoResultFound`, and 15 `ping`, 2 `evaluate_alert_rules` and 1 `draw_label_rounds` without an
+    error text. They were sent at the same hours as the runs.
+  - The other three queues have none, CM-M1's two included. Nothing waits in any queue.
+- **What it costs.**
+  - "Needs attention" is always there, so a real failure in development can go unnoticed.
+  - If a test's row number also exists in development, the worker would work on that real row. No sign of this so far: development's
+    last prediction is of 2026-11-18.
+- **Not affected:** production. `check.sh` refuses to run there.
+- **Fix.**
+  1. In `scripts/check.sh`, let the default be `redis://localhost:6379/1`. Development keeps database 0. Redis has 16.
+  2. About 40 places in `apps/ai-api/tests` name `localhost:6379/0`. Most only test the reading of settings, or use it when `REDIS_URL`
+     is not set. Read each one, and change those that start a worker, a broker or a client, such as `integration/conftest.py`.
+  3. Refuse to run when the tests' Redis database is development's, as the `_test` rule does for Postgres.
+- **The old failed tasks** leave by themselves seven days after they failed. To remove them sooner, delete them in development only, and
+  only after step 1. Otherwise the next run brings them back.
+- **Check:** note the failed tasks per queue, run `make check`, and see the same numbers afterwards.
+
 ### Keep as they are
 
 - **The three diagnostics tests** (`integration/test_diagnostics_{task,pending,failure}.py`, about 12 s). They
@@ -194,9 +226,11 @@ Add up the per-test times by file or class: `durations.log` lists each test's se
 ## Suggested order
 
 1. **P1,** small and safe. Check: `make check` green, and PHP time noted before and after.
-2. **P4,** for a faster inner loop. Check: both targets run, and both refuse a database without `_test`.
-3. **P2,** less upkeep. Check: `make check` green, and each migration file passes on its own twice.
-4. **P3,** an operator decision, (a) by default.
-5. **P5,** only if the suite becomes slow again.
+2. **P6,** small. Check: `make check` green, and no new failed task in development.
+3. **P4,** for a faster inner loop. Check: both targets run, and both refuse a database without `_test`.
+4. **P2,** less upkeep. Check: `make check` green, and each migration file passes on its own twice.
+5. **P3,** an operator decision, (a) by default.
+6. **P5,** only if the suite becomes slow again. On 2026-12-26 (`0019`) Python took 4:50 for 3,046 tests and PHP 2:20 for 853, so its
+   limit of about 5 minutes is near.
 
 Record the before and after timings at the end of this file once the work is done.

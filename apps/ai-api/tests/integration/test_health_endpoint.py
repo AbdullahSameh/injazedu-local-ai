@@ -38,6 +38,8 @@ _ALL_COMPONENTS = {
     "scheduler",
     "queues",
     "gateway_state",
+    # CM-M1 (2026-12-26), 020 Core H2.
+    "messaging",
 }
 
 
@@ -338,6 +340,7 @@ async def test_the_answer_keeps_its_keys_and_their_order(
         "queues",
         "gateway_state",
         "telegram_ingestion",
+        "messaging",
     ]
     for name, component in body["components"].items():
         assert list(component) == [
@@ -350,4 +353,5 @@ async def test_the_answer_keeps_its_keys_and_their_order(
             "scheduler",
             "queues",
             "gateway_state",
+            "messaging",
         ], name

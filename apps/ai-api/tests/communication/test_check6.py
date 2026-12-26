@@ -1,0 +1,96 @@
+"""Check 6 (CM-M1-E7; FR-1234; specs/020 contracts/messaging-core.md B). Each probe plants files in
+a scratch tree that mirrors the repository's layout, as `test_check5.py` does."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+CHECK6 = REPO_ROOT / "scripts" / "check_communication.sh"
+
+APP = "apps/ai-api/app"
+DOMAIN = f"{APP}/domain/communication/probe.py"
+APPLICATION = f"{APP}/application/communication/probe.py"
+CHANNEL = f"{APP}/providers/channels/probe.py"
+TASKS = f"{APP}/workers/tasks/channels.py"
+LOG = "import logging\nlogger = logging.getLogger(__name__)\n"
+
+
+def _check(root: Path, files: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    for rel_path, content in files.items():
+        path = root / rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    return subprocess.run(
+        ["bash", str(CHECK6), str(root)], capture_output=True, text=True, timeout=60
+    )
+
+
+def test_the_repository_passes_and_check_sh_runs_it() -> None:
+    result = subprocess.run(
+        ["bash", str(CHECK6)], cwd=REPO_ROOT, capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "./scripts/check_communication.sh" in (REPO_ROOT / "scripts" / "check.sh").read_text()
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {APPLICATION: "from app.domain.communication.events import Accepted\n"},
+        {APPLICATION: "from app.application.platform.tenancy import tenant_transaction\n"},
+        {APPLICATION: "from app.infrastructure.db import make_engine\n"},
+        {CHANNEL: 'import httpx\nURL = "https://graph.facebook.com/v23.0"\n'},
+        {f"{APP}/main.py": "from app.application.communication import health\n"},
+        {TASKS: "from app.application.moderation.text import normalize\n"},
+        {
+            APPLICATION: LOG + "logger.error(\n    'failed (%s)',\n    type(exc).__name__,\n"
+            "    extra={'event_id': 1},\n)\n"
+        },
+        {DOMAIN: "import re\nfrom datetime import datetime\n"},
+        # Not messaging code: check 4 is for moderation.
+        {f"{APP}/application/other.py": LOG + "logger.info(body)\n"},
+    ],
+    ids=lambda files: next(iter(files.values()))[:40],
+)
+def test_allowed(tmp_path: Path, files: dict[str, str]) -> None:
+    result = _check(tmp_path, files)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "found"),
+    [
+        (APPLICATION, "from app.application.moderation.text import normalize\n", ":1: B1"),
+        (DOMAIN, "import app.application.gateway\n", ":1: B1"),
+        (CHANNEL, "from app.providers.telegram import client\n", ":1: B1"),
+        (APPLICATION, "def f():\n    from app.application import health_parts\n", ":2: B1"),
+        (
+            f"{APP}/application/moderation/probe.py",
+            "from app.application.communication.dispatch import dispatch\n",
+            ":1: B2",
+        ),
+        (f"{APP}/domain/probe.py", "import app.domain.communication.policy\n", ":1: B2"),
+        (f"{APP}/api/v1/probe.py", "from app.application import communication\n", ":1: B2"),
+        (f"{APP}/providers/llm/probe.py", "from app.providers import channels\n", ":1: B2"),
+        (f"{APP}/workers/probe.py", 'U = "https://graph.facebook.com"\n', ":1: B3"),
+        (APPLICATION, "import pywa\n", ":1: B3"),
+        ("apps/ai-control/app/Probe.php", "<?php\n'https://graph.instagram.com';\n", ":2: B3"),
+        (APPLICATION, LOG + "logger.info('got %s', body)\n", ":3: B4"),
+        (APPLICATION, LOG + "logger.info(\n    f'got {row.text}'\n)\n", ":3: B4"),
+        (APPLICATION, LOG + "logger.error('x', extra={'external_id': 1})\n", ":3: B4"),
+        (APPLICATION, LOG + "logger.error('failed: %s', exc)\n", ":3: B4"),
+        (APPLICATION, LOG + "logger.error('failed', exc_info=True)\n", ":3: B4"),
+        (TASKS, LOG + "logger.exception('failed')\n", ":3: B4"),
+        (DOMAIN, "from sqlalchemy import text\n", ":1: B5"),
+        (DOMAIN, "from datetime import datetime\nNOW = datetime.now()\n", ":2: B5"),
+    ],
+)
+def test_refused(tmp_path: Path, path: str, source: str, found: str) -> None:
+    result = _check(tmp_path, {path: source})
+    assert result.returncode == 1, result.stdout
+    assert f"{path}{found}" in result.stdout
+    assert "Architecture violation (check 6)" in result.stderr

@@ -1,4 +1,4 @@
-"""`ComponentReport` declares the three PF-M1a payload fields (contracts/health.md H3).
+"""`ComponentReport` declares the three PF-M1a payload fields (contracts/health.md H3), and CM-M1's.
 
 They must be declared: the frozen model silently drops an undeclared keyword (D-TG-32), which would
 give a health payload with no scheduler, queue or gateway data in it, looking green throughout.
@@ -10,7 +10,7 @@ import pytest
 from app.application.health_service import ComponentReport, ComponentState, aggregate
 
 
-@pytest.mark.parametrize("field", ["scheduler", "queues", "gateway_state"])
+@pytest.mark.parametrize("field", ["scheduler", "queues", "gateway_state", "messaging"])
 def test_field_is_declared_and_kept(field: str) -> None:
     payload = {"example": 1}
     report = ComponentReport(status=ComponentState.OK, required=False, **{field: payload})
@@ -19,7 +19,7 @@ def test_field_is_declared_and_kept(field: str) -> None:
     assert report.model_dump()[field] == payload
 
 
-@pytest.mark.parametrize("field", ["scheduler", "queues", "gateway_state"])
+@pytest.mark.parametrize("field", ["scheduler", "queues", "gateway_state", "messaging"])
 def test_field_defaults_to_none(field: str) -> None:
     report = ComponentReport(status=ComponentState.OK, required=True)
 

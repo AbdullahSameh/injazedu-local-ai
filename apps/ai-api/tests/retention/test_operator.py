@@ -12,6 +12,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DBAPIError
 
 from tests.retention.conftest import SeedUpdate
+from tests.retention.test_migration_0014 import CLASSES
 
 PAYLOADS = "telegram_update_payloads"
 ARCHIVE = "telegram_message_text"
@@ -31,9 +32,10 @@ def _payload(conn: Connection) -> dict[str, object]:
 def test_status_and_dry_run_are_read_only(conn: Connection) -> None:
     conn.execute(text("SET TRANSACTION READ ONLY"))
     rows = operator.status(conn)
-    assert [r["key"] for r in rows] == ["telegram_member_names", ARCHIVE, PAYLOADS]
+    # Amended by CM-M1 (2026-12-26), 020 FR-1233: six more classes, and one of them purges.
+    assert [r["key"] for r in rows] == sorted(CLASSES)
     assert not any(r["runnable"] for r in rows)
-    assert [r["enabled"] for r in rows] == [True, True, False]
+    assert {r["key"] for r in rows if not r["enabled"]} == {"inbound_event_bodies", PAYLOADS}
     assert all(r["approval"] == r["confirmation"] == "none" for r in rows)
     row = rows[-1]
     assert row["action"] == "purge" and row["table_name"] == "telegram_updates"
@@ -163,7 +165,8 @@ def test_runtime_roles_only_read_the_registry(
     role_engine: Callable[[str], Engine], role: str, statement: str
 ) -> None:
     with role_engine(role).connect() as conn:
-        assert len(operator.status(conn)) == 3
+        # Amended by CM-M1 (2026-12-26), 020 FR-1233: six more classes.
+        assert len(operator.status(conn)) == 9
         with pytest.raises(DBAPIError) as exc:
             conn.execute(text(statement), {"key": PAYLOADS})
         assert isinstance(exc.value.orig, errors.InsufficientPrivilege)

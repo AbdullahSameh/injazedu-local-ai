@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 
 import dramatiq
 from fastapi import FastAPI
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.health import SERVICE_VERSION
 from app.api.v1.health import router as health_router
+from app.application.communication import health as messaging_health
 from app.application.health_recorder import recording
 from app.application.health_service import ComponentReport, ComponentState
 from app.application.moderation import ingestion_probe
@@ -31,6 +33,13 @@ async def _telegram_ingestion_probe(engine: AsyncEngine, settings: Settings) -> 
         detail=result.detail,
         ingestion=result.ingestion,
     )
+
+
+async def _messaging_probe(engine: AsyncEngine) -> ComponentReport:
+    """CM-M1. Wrapped here for the same reason (specs/020 contracts/messaging-core.md B1)."""
+    counts = await messaging_health.check(engine)
+    status = ComponentState.DEGRADED if counts.needs_attention else ComponentState.OK
+    return ComponentReport(status=status, required=False, messaging=asdict(counts))
 
 
 @asynccontextmanager
@@ -64,6 +73,7 @@ def create_app() -> FastAPI:
     # D-TG-31: always wired, regardless of credential — an absent credential is one of the four
     # states the block itself must distinguish (G6), not a reason to omit the block.
     app.state.ingestion_probe = lambda: _telegram_ingestion_probe(app.state.engine, settings)
+    app.state.messaging_probe = lambda: _messaging_probe(app.state.engine)
 
     app.include_router(health_router)
     app.include_router(diagnostics_router)

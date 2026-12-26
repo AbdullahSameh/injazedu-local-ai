@@ -14,6 +14,7 @@ PY_HELPER = "apps/ai-api/app/application/platform/tenancy.py"
 PHP_SET = "apps/ai-control/app/Http/Middleware/SetTenantDatabaseContext.php"
 PHP_ASSERT = "apps/ai-control/app/Http/Middleware/AssertNoTenantDatabaseContext.php"
 NEW_TASKS = "apps/ai-api/app/workers/tasks/conversations/route.py"
+CHANNEL_TASKS = "apps/ai-api/app/workers/tasks/channels.py"
 
 SET_SQL = "SQL = \"SELECT set_config('app.tenant_id', :t, true)\"\n"
 PHP_SET_SQL = "<?php\nDB::select('SELECT set_config(?, ?, false)', ['app.tenant_id', '1']);\n"
@@ -64,6 +65,11 @@ def test_check_sh_runs_check5() -> None:
             id="legacy-actors",
         ),
         pytest.param({NEW_TASKS: "def helper(conversation_id: int) -> None: ..."}, id="no-actor"),
+        pytest.param(
+            # Amended by CM-M1 (2026-12-26), 020 EC-7: the one task that finds the organisation.
+            {CHANNEL_TASKS: _actor("dispatch_channel_work()")},
+            id="the-dispatcher",
+        ),
     ],
 )
 def test_allowed(tmp_path: Path, files: dict[str, str]) -> None:
@@ -121,6 +127,18 @@ def test_allowed(tmp_path: Path, files: dict[str, str]) -> None:
             f"{NEW_TASKS}:5: route",
             "does not take tenant_id as its first parameter",
             id="bare-actor-without-parameters",
+        ),
+        pytest.param(
+            {CHANNEL_TASKS: _actor("send_outbound(outbound_id: int)")},
+            f"{CHANNEL_TASKS}:5: send_outbound",
+            "does not take tenant_id as its first parameter",
+            id="beside-the-dispatcher",
+        ),
+        pytest.param(
+            {NEW_TASKS: _actor("dispatch_channel_work()")},
+            f"{NEW_TASKS}:5: dispatch_channel_work",
+            "does not take tenant_id as its first parameter",
+            id="the-dispatchers-name-elsewhere",
         ),
         pytest.param(
             {"apps/ai-api/app/workers/tasks/digest.py": _actor("send(*, tenant_id: int)")},

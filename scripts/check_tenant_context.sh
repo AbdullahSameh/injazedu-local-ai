@@ -39,7 +39,8 @@ else
 fi
 
 # Rule c (C4): a Dramatiq actor outside the legacy modules takes tenant_id as its first parameter.
-# The legacy list is what exists at revision 0015 and only shrinks (PF-M7).
+# The legacy list is what exists at revision 0015 and only shrinks (PF-M7). CM-M1 added one
+# exception, by file and name.
 if ! python3 -I - "$PY_APP/workers/tasks" <<'PYEOF'
 import ast
 import sys
@@ -47,6 +48,8 @@ from pathlib import Path
 
 tasks = Path(sys.argv[1])
 LEGACY = {tasks / "moderation", tasks / "retention.py", tasks / "diagnostics.py"}
+# CM-M1 (specs/020 EC-7): the one task that finds the organisation, and hands the work out with it.
+FINDS_THE_TENANT = {(tasks / "channels.py", "dispatch_channel_work")}
 
 
 def is_legacy(path: Path) -> bool:
@@ -66,6 +69,8 @@ for path in sorted(tasks.rglob("*.py")) if tasks.is_dir() else []:
         continue
     for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(map(is_actor, node.decorator_list)):
+            if (path, node.name) in FINDS_THE_TENANT:
+                continue
             params = [*node.args.posonlyargs, *node.args.args]
             if not params or params[0].arg != "tenant_id":
                 bad.append(f"{path}:{node.lineno}: {node.name}")

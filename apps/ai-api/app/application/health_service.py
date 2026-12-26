@@ -48,6 +48,8 @@ class ComponentReport(BaseModel):
     queues: dict[str, Any] | None = None
     # `gateway_state`'s only: open breakers and lane holders with their ages.
     gateway_state: dict[str, Any] | None = None
+    # `messaging`'s only (CM-M1, specs/020 contracts/messaging-core.md H2): counts and ages.
+    messaging: dict[str, Any] | None = None
 
 
 class HealthReport(BaseModel):

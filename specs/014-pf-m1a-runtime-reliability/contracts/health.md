@@ -37,6 +37,9 @@ the aggregation rule and `/health/live` are unchanged.
 
 ### `queues` (optional)
 
+*Amended by CM-M1 (2026-12-26): two more queues, `channel_inbound` and `channel_outbound`, and a further optional component,
+`messaging`, with counts and ages only (020 `contracts/messaging-core.md` H).*
+
 ```json
 {
   "status": "degraded",

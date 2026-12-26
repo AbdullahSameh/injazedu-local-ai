@@ -24,10 +24,17 @@ logger = logging.getLogger(__name__)
 
 HEARTBEAT_KEY_PREFIX = "ai:worker:heartbeat"
 
-# Every queue a worker service consumes (PF-M1a D-PF-10): `ai-worker` takes `default`, and
-# `ai-classifier` takes the two model queues. `/health`'s `queues` component reports exactly these.
-# `tests/health/test_declared_queues.py` fails when an actor uses a queue not listed here.
-DECLARED_QUEUES: tuple[str, ...] = ("default", "moderation_attention", "moderation_classify")
+# Every queue a worker service consumes (PF-M1a D-PF-10): `ai-worker` takes `default` and CM-M1's
+# two channel queues, and `ai-classifier` takes the two model queues. `/health`'s `queues` component
+# reports exactly these. `tests/health/test_declared_queues.py` fails when an actor uses a queue not
+# listed here.
+DECLARED_QUEUES: tuple[str, ...] = (
+    "default",
+    "channel_inbound",
+    "channel_outbound",
+    "moderation_attention",
+    "moderation_classify",
+)
 
 
 class HeartbeatMiddleware(Middleware):

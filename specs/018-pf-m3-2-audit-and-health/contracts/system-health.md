@@ -9,6 +9,7 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
 
 - **H1** The parts, in the order of the screen: `database`, `redis`, `worker`, `classifier`, `scheduler`, `queues`,
   `model`, `telegram`.
+  *Amended by CM-M1 (2026-12-26): a ninth part, `messaging`, last. Its rule and words are 020 `contracts/messaging-core.md` H.*
 - **H2** The words, from best to worst: `working`, `unknown`, `attention`, `stopped`. The top line is the worst word of all
   parts. `unknown` means that the part could not be checked, and says nothing about whether it runs (EC-2).
 - **H3** One rule per part, first match wins. "Limit" is `HEALTH_QUEUE_OLDEST_DEGRADED_S` (15 minutes by default).
@@ -49,6 +50,8 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
 - **H4** A note is an object with `code`, plus whole numbers, and at most `queue` or `job` with a fixed name. Anything
   else is refused before it is written.
   *Amended by DE-M1a (2026-12-25): `label_rounds` is a second fixed job name.*
+  *Amended by CM-M1 (2026-12-26): a third job, `channel_dispatch`, two more queues, `channel_inbound` and `channel_outbound`, and
+  five more codes. The `worker` part answers for three queues, and is stopped when one of them has no process.*
 
 ## R — The recorder
 

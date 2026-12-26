@@ -12,6 +12,7 @@ import logging
 import os
 import time
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import asdict
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +20,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from app.application import health_recorder
+from app.application.communication.health import MessagingCounts
 from app.application.health_parts import PARTS, QUEUES, Verdict
 from app.application.health_recorder import HealthRecorder, recording
 from app.application.health_service import ComponentReport, ComponentState
@@ -99,6 +101,9 @@ class Stubs:
                 status=OK, required=False, gateway_state={"open_breakers": [], "lanes": {}}
             ),
             "telegram_ingestion": ComponentReport(status=OK, required=False, ingestion=BOT),
+            "messaging": ComponentReport(
+                status=OK, required=False, messaging=asdict(MessagingCounts())
+            ),
             "heartbeats": {name: frozenset({"one"}) for name in QUEUES},
         }
 
@@ -143,6 +148,7 @@ def _state(engine: Any, stubs: Stubs) -> SimpleNamespace:
         engine=engine,
         redis=None,
         ingestion_probe=stubs.check("telegram_ingestion"),
+        messaging_probe=stubs.check("messaging"),
     )
 
 

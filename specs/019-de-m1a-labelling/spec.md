@@ -2,8 +2,8 @@
 
 **Feature Branch**: `de-m1a/labelling` (suggested; the operator creates it)
 **Created**: 2026-12-25
-**Status**: Approved by the operator with EC-1…EC-13, and live in production since 2026-12-25 (`75e8d1b`). The labelling guide and G16 are
-still to be approved, before the first round.
+**Status**: Approved by the operator with EC-1…EC-13, and live in production since 2026-12-25 (`75e8d1b`). The labelling guide and G16 were
+approved the same day. The first round is postponed by the operator.
 **Input**: "Start DE-M1a" (operator, 2026-12-25). The sources are:
 - the plan of record, `docs/plan/intelligence/ai-decision-engine-plan.md` §13 (DE-M1a, and DE-M0-E1), with §6.1, §6.2,
   §7.2, §8 and §9;
@@ -88,7 +88,8 @@ Each fills a gap in the plan, or settles two places that disagree. **All wait fo
 ### Waiting for the operator (none blocks the build)
 
 - **G16, the meaning of "harm if missed".** The proposal is in the guide, §4. It blocks the first round, not the milestone.
-- **The guide** (DE-M0-O3), and **who labels and how many a week** (DE-M0-O2).
+  *Approved 2026-12-25.*
+- **The guide** (DE-M0-O3; *approved 2026-12-25*), and **who labels and how many a week** (DE-M0-O2; open until the first round).
 
 ## User Scenarios & Testing *(mandatory)*
 

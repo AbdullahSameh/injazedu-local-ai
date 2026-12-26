@@ -10,6 +10,8 @@
   entry is a code change in the milestone that owns the job (PF-M6b first).
   **2026-12-14 (FR-705)** PF-M6b adds `retention_daily` every 86,400 seconds.
   **2026-12-25 (019 FR-1103)** DE-M1a adds `label_rounds` every 60 seconds.
+  **2026-12-26 (020 FR-1202)** CM-M1 adds `channel_dispatch` every 5 seconds. Its `send` sends nothing while the last one
+  still waits (a Redis mark of 60 seconds).
 - **S3** The scheduler's only store is Redis. It never opens a database connection, never runs a job body and never
   writes domain data.
 

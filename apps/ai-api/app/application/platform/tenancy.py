@@ -9,7 +9,9 @@ from sqlalchemy import Connection, RowMapping, text
 from app.domain.platform.tenancy import TenantId
 
 TENANT_SETTING = "app.tenant_id"
-_SUBJECT_TABLES = frozenset({"tenant_memberships", "tenant_role_permissions", "audit_events"})
+_SUBJECT_TABLES = frozenset(
+    {"tenant_memberships", "tenant_role_permissions", "audit_events", "outbound_messages"}
+)
 _logger = logging.getLogger(__name__)
 
 

@@ -23,18 +23,49 @@ _RETENTION_DROPS = (
 )
 
 
+# CM-M1. The functions first: a drop by name alone works, because each name is used once.
+_MESSAGING_DROPS = (
+    *(
+        f"DROP FUNCTION IF EXISTS {name}"
+        for name in (
+            "record_consent",
+            "remove_label",
+            "apply_label",
+            "add_note",
+            "apply_status",
+            "accept_outbound",
+            "enqueue_outbound",
+            "set_conversation_status",
+            "take_conversation",
+            "assign_conversation",
+            "ensure_open_conversation",
+            "resolve_channel_account",
+        )
+    ),
+    "DROP TABLE IF EXISTS inbound_events, channel_accounts, contacts, contact_identities, "
+    "contact_consents, channel_threads, conversations, conversation_events, messages, "
+    "message_attachments, outbound_messages, message_status_events, policy_decisions, "
+    "message_templates, labels, conversation_labels, quick_replies, conversation_notes CASCADE",
+    *(
+        f"DROP FUNCTION IF EXISTS {name}"
+        for name in ("delivery_rank", "contact_identity_hash", "assert_member", "assert_tenant")
+    ),
+)
+
+
 def drop_retention_objects(conn: Connection) -> None:
     for statement in _RETENTION_DROPS:
         conn.execute(text(statement))
 
 
 def drop_tenancy_objects(conn: Connection) -> None:
-    """Drop PF-M3's objects, PF-M3.1's (0016), PF-M3.2's (0017) and DE-M1a's (0018) before `users`,
-    which they reference.
+    """Drop PF-M3's objects, PF-M3.1's (0016), PF-M3.2's (0017), DE-M1a's (0018) and CM-M1's (0019)
+    before `users`, which they reference.
 
     The triggers go with their tables, so the trigger functions are dropped after them.
     """
     for statement in (
+        *_MESSAGING_DROPS,
         "DROP VIEW IF EXISTS decision_label_results",
         "DROP TABLE IF EXISTS decision_labels",
         "DROP TABLE IF EXISTS label_samples",

@@ -202,9 +202,11 @@ unfinished task.
 - [X] T1141 **(operator)** Approve the page (DE-M1a-O1), commit, merge and deploy alone (quickstart §2). The agent then runs §2.3's
   read-only checks and records them. **Done 2026-12-25:** `75e8d1b` (PR #32), checks in `research.md` §4.5.
 - [X] T1142 Update the status in `CLAUDE.md`, the runbook §2, the decision plan and `spec.md`.
-- [ ] T1143 **(operator)** The first round: G16 and the guide, the labellers, 100 + 100 (quickstart §3; DE-M0-O2…O4). It does not
+- [X] T1143 **(operator)** The first round: G16 and the guide, the labellers, 100 + 100 (quickstart §3; DE-M0-O2…O4). It does not
   hold up
   CM-M1.
+  **Closed by the operator (2026-12-25) without a round:** the guide and G16 are approved, and labelling is postponed so that the
+  WhatsApp work starts now. The round and the labellers' names stay open as DE-M0-O4 and DE-M0-O2; DE-M1b needs the round.
 
 ---
 

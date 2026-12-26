@@ -181,20 +181,26 @@ def test_an_invalid_registry_exits_1_naming_the_job(
     assert "Traceback" not in err
 
 
-def test_registry_enqueues_both_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_registry_enqueues_its_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
     # Amended by PF-M6b (2026-12-14, FR-705, J7). PF-M1a's registry was empty.
     # Amended by DE-M1a (2026-12-25, sampling J1): `label_rounds` is the second job.
+    # Amended by CM-M1 (2026-12-26, 020 Core D1): `channel_dispatch` is the third. Its mark in Redis
+    # is tested in tests/communication/test_dispatch_inbound.py.
     jobs = scheduler_main.build_registry()
     assert [(job.name, job.interval_s) for job in jobs] == [
         ("retention_daily", 86_400),
         ("label_rounds", 60),
+        ("channel_dispatch", 5),
     ]
     validate_registry(jobs, 5)
 
+    from app.workers.tasks.channels import request_dispatch
     from app.workers.tasks.labelling import draw_label_rounds
     from app.workers.tasks.retention import run_retention
 
-    for job, actor, args in zip(jobs, (run_retention, draw_label_rounds), ((), (1,)), strict=True):
+    assert jobs[2].send is request_dispatch
+    actors = ((run_retention, ()), (draw_label_rounds, (1,)))
+    for job, (actor, args) in zip(jobs[:2], actors, strict=True):
         broker = StubBroker()
         broker.declare_actor(actor)
         monkeypatch.setattr(actor, "broker", broker)

@@ -28,6 +28,7 @@ PARTS: tuple[str, ...] = (
     "queues",
     "model",
     "telegram",
+    "messaging",
 )
 
 WORKING = "working"
@@ -40,8 +41,14 @@ STATES: tuple[str, ...] = (WORKING, UNKNOWN, ATTENTION, STOPPED)
 
 # H4: the only names a note may hold. `test_health_parts.py` compares them with `DECLARED_QUEUES`
 # and with the scheduler's registry.
-QUEUES: tuple[str, ...] = ("default", "moderation_attention", "moderation_classify")
-JOBS: tuple[str, ...] = ("retention_daily", "label_rounds")
+QUEUES: tuple[str, ...] = (
+    "default",
+    "channel_inbound",
+    "channel_outbound",
+    "moderation_attention",
+    "moderation_classify",
+)
+JOBS: tuple[str, ...] = ("retention_daily", "label_rounds", "channel_dispatch")
 
 # H3, H4: every note code, with exactly the fields it carries.
 NOTE_FIELDS: dict[str, tuple[str, ...]] = {
@@ -69,10 +76,16 @@ NOTE_FIELDS: dict[str, tuple[str, ...]] = {
     "last_poll": ("age_s",),
     "not_admin": ("count",),
     "updates_waiting": ("count", "oldest_s"),
+    # CM-M1 (specs/020 contracts/messaging-core.md H2).
+    "events_waiting": ("count", "oldest_s"),
+    "events_failed": ("count",),
+    "events_unroutable": ("count",),
+    "sends_waiting": ("count", "oldest_s"),
+    "sends_unconfirmed": ("count",),
 }
 
 # The queues each worker part answers for (`--queues` in infra/docker-compose.yml).
-_WORKER_QUEUES = ("default",)
+_WORKER_QUEUES = ("default", "channel_inbound", "channel_outbound")
 _CLASSIFIER_QUEUES = ("moderation_attention", "moderation_classify")
 
 # EC-8: the bot is stopped once it has not asked Telegram for this long. It is the limit 014
@@ -142,6 +155,7 @@ def judge(
         **through_redis,
         "model": _model(components["model_runtime"], components["gateway_state"]),
         "telegram": _telegram(components.get("telegram_ingestion"), updates_oldest_limit_s),
+        "messaging": _messaging(components.get("messaging")),
     }
 
 
@@ -257,6 +271,27 @@ def _telegram(report: ComponentReport | None, updates_oldest_limit_s: int) -> Ve
     if not_admin or oldest_s > updates_oldest_limit_s:
         return Verdict(ATTENTION, tuple(notes))
     return Verdict(WORKING, tuple(notes))
+
+
+def _messaging(report: ComponentReport | None) -> Verdict:
+    """CM-M1 (specs/020 contracts/messaging-core.md H2)."""
+    if report is None or report.messaging is None:
+        return _CHECK_FAILED
+    found = report.messaging
+    notes = [
+        note(code, count=found[code], oldest_s=found[oldest])
+        if oldest
+        else note(code, count=found[code])
+        for code, oldest in (
+            ("events_waiting", "events_oldest_s"),
+            ("events_failed", None),
+            ("events_unroutable", None),
+            ("sends_waiting", "sends_oldest_s"),
+            ("sends_unconfirmed", None),
+        )
+        if found[code]
+    ]
+    return Verdict(WORKING if report.status == ComponentState.OK else ATTENTION, tuple(notes))
 
 
 def settle(shown: Verdict | None, previous: Verdict | None, now: Verdict) -> Verdict:

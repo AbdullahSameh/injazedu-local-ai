@@ -736,7 +736,7 @@ Agents accept, edit or ignore, and those are recorded as outcomes. **No customer
 - **DE-M0-O1** Keep reasoned dismissals going whenever the queue is in use ("Member discussion" and the others).
   They are outcome signals for the strata, not labels.
 - **DE-M0-O2** Name the labellers from the moderation team, and agree how many bursts each can label per week.
-- **DE-M0-O3** Approve the labelling guide and the `harm_if_missed` definition (G16).
+- **DE-M0-O3** Approve the labelling guide and the `harm_if_missed` definition (G16). *Done 2026-12-25.*
 - **DE-M0-O4** Once DE-M1a is live, label the first round: 100 rule-opened and 100 rule-declined bursts, with 20 of
   each double-labelled, and adjudicate the disagreements.
 
@@ -751,7 +751,7 @@ Agents accept, edit or ignore, and those are recorded as outcomes. **No customer
 ### DE-M1a — Labelling page and sampler (early, timeboxed)
 
 > **Status (2026-12-25):** live in production (`75e8d1b`), as `specs/019-de-m1a-labelling/`, revision `0018`. E1–E5 are done. The
-> first round is open, and so is the approval of the guide and G16 before it.
+> guide and G16 are approved. The first round (DE-M0-O2, O4) is postponed by the operator: the WhatsApp work comes first.
 
 **Needs:** PF-M3 (`tenant_id` conventions). **Timing:** before CM-M1, **timeboxed** (proposed ≤ 5 working days).
 If it would take longer, or would delay a pilot milestone, it pauses and resumes after CM-M4 starts (your
@@ -1070,7 +1070,7 @@ card; arm 4 needs KB-M2.
 **Open decisions**
 - G10: DM targets per automated decision.
 - G11: how long the blind period lasts.
-- G16: the dangerous-miss definition.
+- G16: the dangerous-miss definition. *Decided 2026-12-25:* the labelling guide §4.
 - G17: the decision deadline D.
 - G18: the must-open list.
 - The intent catalogue.
