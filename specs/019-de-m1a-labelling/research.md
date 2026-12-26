@@ -197,3 +197,9 @@ dump is there unchanged: 7,160 items, 539 incidents, 646 acts, 18,976 prediction
 8 memberships and 4 roles. New since the dump: that one message, its prediction, and the Admin role's two permissions.
 
 Not checked: the agent did not open the panel in production, and no question or incident has opened since the deploy.
+
+### 4.6 Closing (T1143, 2026-12-25)
+
+The operator approved the guide, version 1, and G16, and closed T1143 **without a round**: nobody labels in production for now, and the
+WhatsApp work comes first. The operator will read the guide again when labelling starts (`quickstart.md` §3). Until then production has
+no round and no label. The first round stays open in the decision plan (DE-M0-O2, DE-M0-O4), and DE-M1b waits for it.

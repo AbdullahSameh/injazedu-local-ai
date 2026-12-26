@@ -1,7 +1,7 @@
 # Labelling guide · دليل الوسم
 
-**Version 1, draft of 2026-12-25 (DE-M0-E1).** It waits for the operator's approval (DE-M0-O3), with §4, the meaning of "harm if
-missed" (G16). The page shows §1–§5 in the panel's language. A changed text is a new version, and a round keeps the version it
+**Version 1, approved by the operator on 2026-12-25 (DE-M0-E1, DE-M0-O3),** with §4, the meaning of "harm if missed" (G16). The
+operator reads it again before the first round. The page shows §1–§5 in the panel's language. A changed text is a new version, and a round keeps the version it
 was labelled with. All examples are made up.
 
 It follows Policy D′ (`docs/plan/telegram/tg-m5-3-attention-v2-addendum.md` §3).
