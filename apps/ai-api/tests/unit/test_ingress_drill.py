@@ -104,19 +104,50 @@ def test_a_steady_load(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(ingress_drill, "load", lambda minutes: [(10, 0.5), (50, minutes)])
+    monkeypatch.setattr(ingress_drill, "pauses", lambda: itertools.repeat(0.0))
     drill.steady(1)
     assert len(set(target.seen)) == 55 == drill.stored
     assert not drill._report.failed
     out = capsys.readouterr().out
-    assert "pass  all stored (A1): 50/50" in out
+    assert "pass  nothing lost (A1): 50/50, 0 had to be sent again" in out
 
-    # Only the last step counts, and one lost delivery is enough.
-    lost = iter([200] * 20 + [503])
-    target.answer = lambda *_: next(lost, 200)
+    # A refused delivery is sent again, as a provider does.
+    refused = iter([200] * 20 + [503, 503])
+    target.answer = lambda *_: next(refused, 200)
+    drill.steady(1)
+    assert not drill._report.failed
+    assert "pass  nothing lost (A1): 50/50, 2 had to be sent again" in capsys.readouterr().out
+    assert drill.stored == 2 * 55
+
+    # Only the last step counts, and one that is never stored is enough.
+    drill._numbers = itertools.count(1000)
+    target.answer = lambda method, body, signature: 503 if b'"n": 1020,' in body else 200
     drill.steady(1)
     assert drill._report.failed
-    assert "FAIL  all stored (A1): 49/50" in capsys.readouterr().out
-    assert drill.stored == 55 + 54
+    assert "FAIL  nothing lost (A1): 49/50, 1 had to be sent again" in capsys.readouterr().out
+    assert drill.stored == 3 * 55 - 1
+
+
+@pytest.mark.parametrize(
+    ("times", "failed"),
+    [
+        ([0.1] * 98 + [1.0, 5.0], []),
+        ([0.1] * 98 + [1.1, 1.1], ["99 % within 1 second (A1)"]),
+        ([0.1] * 99 + [5.1], ["every answer within 5 seconds (A1)"]),
+    ],
+)
+def test_the_times_that_pass(
+    drill: Drill,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    times: list[float],
+    failed: list[str],
+) -> None:
+    monkeypatch.setattr(ingress_drill, "load", lambda minutes: [(100, 1)])
+    monkeypatch.setattr(drill, "_at_rate", lambda rate, seconds: (times, []))
+    drill.steady(1)
+    out = capsys.readouterr().out
+    assert [line[8:].split(":")[0] for line in out.splitlines() if "  FAIL  " in line] == failed
 
 
 def test_the_load_stops_at_once(
@@ -142,6 +173,8 @@ def test_large_bodies_must_be_refused(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(ingress_drill.time, "sleep", lambda _: None)
+    # 40 times 4 MB at once is more than the network buffers of macOS always hold.
+    monkeypatch.setattr(ingress_drill, "MAX_BODY_BYTES", 20_000)
     target.answer = lambda method, body, signature: 401 if len(body) > 9999 else 200
     drill.large()
     assert not drill._report.failed

@@ -1523,6 +1523,9 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
 **Acceptance**
 - **PF-M4-A1 (a)** Synthetic signed payloads at 20 r/s for 10 minutes on the VPS: p99 acknowledgement < 300 ms and
   0 lost.
+  **Amended by PF-M4a (2026-12-27)**, approved by the operator. 99 % within 1 second, every answer within 5 seconds, and nothing lost. A
+  delivery that got 503 and is stored when it is sent again is not lost. 300 ms was our own choice, and the server's shared host pauses it
+  at the start of a minute (021 `research.md` F90, §4.12). Meta names no time for WhatsApp, and 5 seconds for Messenger.
 - **PF-M4-A2 (a)** An invalid signature returns 401 with 0 rows; a body over 4 MB returns 413.
 - **PF-M4-A3 (a)** With the database down → 503, then recovery with no loss. With Redis down → events persist and
   are processed after recovery.

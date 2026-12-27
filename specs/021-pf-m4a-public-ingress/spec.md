@@ -321,8 +321,9 @@ other organisation.
 
 ## Success Criteria *(mandatory)*
 
-- **SC-1301** On the server, through the public address: 20 deliveries a second for 10 minutes; 99 of 100 are answered within 300 ms, and
-  each is stored exactly once (A1).
+- **SC-1301** On the server, through the public address: 20 deliveries a second for 10 minutes; 99 of 100 are answered within 1 second and
+  every one within 5, and nothing is lost: each is stored exactly once, at the first try or when it is sent again (A1). *Amended on
+  2026-12-27 with the operator's approval; it was 300 ms, and all at the first try (D-PF-117).*
 - **SC-1302** With the service stopped for 3 minutes during deliveries that are sent again as Meta does, none is missing (ISS-50).
 - **SC-1303** No call without a right signature, and none over 4 MB, leaves a row (A2, ISS-29).
 - **SC-1304** With the database down, every answer is 503 within 5 seconds, and after the recovery each delivery is stored once (A3).

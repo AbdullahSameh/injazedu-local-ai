@@ -489,29 +489,49 @@ class Drill:
         for rate, seconds in load(minutes):
             self._report.say(f"== part 2: {rate} a second for {seconds:g} seconds")
             self._guard.count(True)
-            statuses, times = self._at_rate(rate, seconds)
+            times, refused = self._at_rate(rate, seconds)
             self._guard.count(False)
+            lost = self._send_again(refused)
         # Only the last step counts.
-        good, sent = statuses.count(200), int(rate * seconds)
+        sent = int(rate * seconds)
         p50, p99, longest = (percentile(times, percent) * 1000 for percent in (50, 99, 100))
         self._report.say(
             f"  answers: 50 % within {p50:.0f} ms, 99 % within {p99:.0f} ms,"
             f" longest {longest:.0f} ms"
         )
-        self._report.criterion("all stored (A1)", good == sent, f"{good}/{sent}")
-        self._report.criterion("99 % within 300 ms (A1)", p99 < 300, f"{p99:.0f} ms")
+        found = f"{sent - lost}/{sent}, {len(refused)} had to be sent again"
+        self._report.criterion("nothing lost (A1)", lost == 0, found)
+        # Our choice (D-PF-117). Meta names no time for WhatsApp, and 5 seconds for Messenger.
+        self._report.criterion("99 % within 1 second (A1)", p99 <= 1000, f"{p99:.0f} ms")
+        self._report.criterion(
+            "every answer within 5 seconds (A1)", longest <= 5000, f"{longest:.0f} ms"
+        )
 
-    def _at_rate(self, rate: int, seconds: float) -> tuple[list[int], list[float]]:
-        statuses: list[int] = []
+    def _send_again(self, bodies: list[bytes]) -> int:
+        """As a provider does. How many were never stored."""
+        for pause in itertools.islice(pauses(), 5):
+            if not bodies:
+                break
+            time.sleep(pause)
+            self._guard.check()
+            still = [body for body in bodies if self.deliver(body) != 200]
+            self.stored += len(bodies) - len(still)
+            bodies = still
+        return len(bodies)
+
+    def _at_rate(self, rate: int, seconds: float) -> tuple[list[float], list[bytes]]:
+        """How long each answer took, and the deliveries that did not get 200."""
         times: list[float] = []
+        refused: list[bytes] = []
 
         def one(due: float, body: bytes) -> None:
             status = self.deliver(body)
             # From the moment it was due, so waiting behind a slow answer counts too.
             took = time.monotonic() - due
             self._guard.add(status == 200, took)
-            statuses.append(status)
             times.append(took)
+            if status != 200:
+                refused.append(body)
 
         start, total = time.monotonic(), int(rate * seconds)
         with ThreadPoolExecutor(40) as pool:
@@ -520,9 +540,9 @@ class Drill:
                 time.sleep(max(due - time.monotonic(), 0))
                 self._guard.check()
                 pool.submit(one, due, self.body(3_000_000 if n == total // 2 else 0))
-        self.stored += statuses.count(200)
+        self.stored += total - len(refused)
         self._guard.check()
-        return statuses, times
+        return times, refused
 
     # T3.3
 

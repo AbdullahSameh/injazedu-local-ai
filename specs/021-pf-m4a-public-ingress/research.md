@@ -1,6 +1,6 @@
 # Research: PF-M4a — The public webhook address and the media store
 
-**Date**: 2026-12-26 · **Spec**: [spec.md](spec.md) · **Decisions**: D-PF-96…D-PF-116 · **Findings**: F75…F89, continuing 020's
+**Date**: 2026-12-26 · **Spec**: [spec.md](spec.md) · **Decisions**: D-PF-96…D-PF-117 · **Findings**: F75…F90, continuing 020's
 F60–F74.
 
 Read in our code, on Meta's own pages and, read-only, on the server on 2026-12-26. Database probes ran on `injaz_ai_test` in one
@@ -102,6 +102,12 @@ the same address without a lookup, in the same seconds, stayed under 0.5 s. Aske
 1–18 ms. The random names of this measurement may have made it worse. A provider asks its own name service, so this does not touch deliveries.
 CM-M2's own calls to Meta start with a lookup here, and must allow for one of 5 seconds. → D-PF-116
 
+**F90 — The server's host pauses it at the start of a minute** (read-only, 2026-12-27, 19:44–19:51 UTC, without any load). The server is a virtual
+machine (KVM) on a shared host. In the first 8 seconds of a minute all six of its processors stop at the same moment for 30–143 ms, several
+times, and a disk write takes about 80 ms instead of 0.5. Between seconds 12 and 59 this happened once in the same time. Nothing of ours, and
+no job of the other projects, starts at those moments, and the processors are 2–10 % busy then. So it comes from outside this server. The kernel
+does not report it as stolen time, so no graph on the server shows it.
+
 ## 2. Decisions
 
 | ID | Decision | Rejected | Why |
@@ -127,6 +133,7 @@ CM-M2's own calls to Meta start with a lookup here, and must allow for one of 5 
 | D-PF-114 | **The guard runs in the drill's own process** and reads the kernel's counters | `docker stats` in the shell; a monitoring service | F87. One place decides, and the sender stops at once. PF-M0 brings monitoring |
 | D-PF-115 | Wrong signatures and unreadable deliveries: **two counters, no warning** yet | A warning now | The operator, 2026-12-27. The rule needs real traffic: CM-M2-E9 |
 | D-PF-116 | **The drill looks the public name up once,** before it changes anything | A higher limit for the slowest answers | F89. The drill opens a new connection for every call, so one slow lookup held up all of them. The limits of the guard stay as they are |
+| D-PF-117 | **A1 asks for 1 second (99 %) and 5 seconds (all),** and a refused delivery counts as lost only if it is never stored | 300 ms, all at the first try; a server with processors of its own | F90. The operator, 2026-12-27. 300 ms was our choice; a provider waits longer and sends again |
 
 ## 3. Risks
 
@@ -297,3 +304,38 @@ unchanged. From outside, 18:37 UTC:
 
 **Open:** in the same measurement 1.2 % of the direct connections took over 0.3 s (longest 0.84 s), with no busy processor in the minute that was
 watched. A1 asks for 99 % within 0.3 s, so that line may be close.
+
+### 4.12 Production: the second drill (T1342; 2026-12-27, 19:05–19:21 UTC, script `0d821f3`)
+
+**All four parts ran, and two lines of A1 failed.** D-PF-116 worked: the guard did not stop it.
+
+| | Result |
+|---|---|
+| One call of each kind (A2) | all 14 as wanted |
+| A1, 20 a second for 10 minutes | **FAIL:** 11991 of 12000 got 200 at the first try; 50 % within 24 ms, **99 % within 864 ms** (wanted 300), longest 2.5 s |
+| 40 calls at once with 4 MB | 40 × 401; a good delivery right after got 200 |
+| The service stopped for 180 s (ISS-50) | 300 of 300 stored, after at most 12 tries; 185 had to be sent again |
+| The database | 12743 rows for 12743 deliveries that got 200 |
+| A7, memory | the service 86 MB of 192; the server kept 4.5 GB |
+| The guard | highest values: processor 29.5 %, disk 23.8 %; `/health` and `/up` always good |
+
+**Why A1 failed,** from nginx's log of the 12296 small deliveries answered with 200:
+
+| Second of the minute | Deliveries | Over 0.3 s | 50 % | 99 % |
+|---|---|---|---|---|
+| 0–11 | 2507 | 6.74 % | 18 ms | 794 ms |
+| 12–59 | 9789 | 0.05 % | 9 ms | 113 ms |
+
+That is F90. The nine others got 503: in two such pauses (19:10:04 and 19:10:09) more than 20 calls waited at once, which is our own limit (W5).
+Meta sends such a delivery again, and part 4 shows that nothing is lost then. Part 2 did not send again, so it counted them as not stored.
+
+**Whose limit is it?** 300 ms is ours. Meta names no time for WhatsApp, and 5 seconds for Messenger (F76).
+
+**The logs:** the planted token is not in `injazedu-ai-hooks.log`. nginx's two general logs need the operator's sudo.
+**Afterwards:** no delivery, no drill database, no secret, no channel open; all ten parts of System health working.
+
+**Decided (operator, 2026-12-27):** A1 is now 99 % within 1 second, every answer within 5 seconds, and nothing lost (D-PF-117). This drill meets
+the times (864 ms and 2.5 s), and is accepted as passed. The nine refused deliveries were not sent again in it; that such a delivery arrives
+is taken from part 4, where 185 did. From now on part 2 sends them again itself. No new run is needed.
+
+**Still open in T1342:** the operator's search for the token in nginx's two general logs.
