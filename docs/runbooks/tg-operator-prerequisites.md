@@ -164,6 +164,8 @@ Pick one:
 Nothing here is architectural. No DNS record, no TLS certificate, no `setWebhook` call, no firewall
 change — going live is a token, a host, and a set of `is_monitored` flags.
 
+**Amended by PF-M4a (2026-12-27)**. Still true for Telegram. The DNS record and the certificate of `hooks.injazedu.co` are for WhatsApp.
+
 ```
 [ ] live bot created; added as ADMIN to every group to be monitored
 [ ] make tg-doctor  → getMe ok · webhook NOT set · allowed_updates correct

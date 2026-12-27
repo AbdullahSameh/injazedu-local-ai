@@ -27,6 +27,7 @@ from app.application.health_service import ComponentReport, ComponentState
 from app.application.probes import broker as broker_probe
 from app.application.probes import database as database_probe
 from app.application.probes import gateway_state as gateway_state_probe
+from app.application.probes import ingress as ingress_probe
 from app.application.probes import model_runtime as model_runtime_probe
 from app.application.probes import queues as queues_probe
 from app.application.probes import scheduler as scheduler_probe
@@ -101,6 +102,14 @@ class Stubs:
                 status=OK, required=False, gateway_state={"open_breakers": [], "lanes": {}}
             ),
             "telegram_ingestion": ComponentReport(status=OK, required=False, ingestion=BOT),
+            "ingress": ComponentReport(
+                status=OK,
+                required=False,
+                ingress={
+                    "answers": True, "can_store": True, "channels_open": 0,
+                    "signatures_refused_1h": 0, "unreadable_1h": 0, "last_delivery_age_s": None,
+                },
+            ),  # fmt: skip
             "messaging": ComponentReport(
                 status=OK, required=False, messaging=asdict(MessagingCounts())
             ),
@@ -130,6 +139,7 @@ def stubs(monkeypatch: pytest.MonkeyPatch) -> Stubs:
         (model_runtime_probe, "model_runtime"),
         (queues_probe, "queues"),
         (gateway_state_probe, "gateway_state"),
+        (ingress_probe, "ingress"),
     ):
         monkeypatch.setattr(module, "check", stubs.check(name))
     monkeypatch.setattr(health_recorder, "processes_by_queue", stubs.check("heartbeats"))

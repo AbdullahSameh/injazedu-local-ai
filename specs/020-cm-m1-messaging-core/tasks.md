@@ -198,12 +198,15 @@ unfinished task.
   `resolve_channel_account` and the retention counts; 014 S2 and `health.md`; 015's registry; 016 C4; 018 H1, H3, H4. Update
   `docs/runbooks/production-deployment.md` §1's queues of `ai-worker`.
 - [X] T1243 Run `make check`; record the counts and the page queries in `research.md` §4.
-- [ ] T1244 Development smoke, quickstart §0–§1; record it in `research.md` §4. The operator does steps 2 and 5.
-  **2026-12-26:** the agent's part (steps 1, 3 and 4) is done (`research.md` §4.3). Steps 2 and 5 wait for the operator.
-- [ ] T1245 **(operator)** Commit and merge.
-- [ ] T1246 **(operator)** Deploy alone, with nothing switched on (quickstart §2). The agent then runs §2.3's read-only checks,
+- [X] T1244 Development smoke, quickstart §0–§1; record it in `research.md` §4. The operator does steps 2 and 5.
+  **2026-12-26:** the agent's part (steps 1, 3 and 4) is done (`research.md` §4.3). The operator saw Messaging as
+  Working in both languages (step 2), and then merged.
+- [X] T1245 **(operator)** Commit and merge.
+- [X] T1246 **(operator)** Deploy alone, with nothing switched on (quickstart §2). The agent then runs §2.3's read-only checks,
   and again the next day (SC-1214), and records them.
-- [ ] T1247 Update the status in `CLAUDE.md`, the runbook §2, the omnichannel plan and `spec.md`.
+  **2026-12-26:** deployed as `4140e59` (PR #34); the first checks are good (`research.md` §4.4). **2026-12-27:** the next day's check is
+  good too.
+- [X] T1247 Update the status in `CLAUDE.md`, the runbook §2, the omnichannel plan and `spec.md`.
 
 ---
 

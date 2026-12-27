@@ -1,15 +1,30 @@
-"""Storing a delivery (FR-1201; specs/020 contracts/messaging-core.md I)."""
+"""Storing a delivery (FR-1201; specs/020 contracts/messaging-core.md I).
+
+Amended by PF-M4a (2026-12-27): every case runs as the public service's login too, which may only
+add (FR-1305; specs/021 contracts/ingress.md D2).
+"""
 
 from __future__ import annotations
 
 import json
+import threading
 from hashlib import sha256
 
 import pytest
 from app.application.communication.inbox import record_inbound
 from app.domain.communication.events import UnreadableBody
+from sqlalchemy import Engine
 
 from tests.communication.conftest import World
+
+pytestmark = pytest.mark.usefixtures("storing")
+
+
+@pytest.fixture(params=["app_engine", "ingress_engine"])
+def storing(request: pytest.FixtureRequest, world: World) -> Engine:
+    """The login that stores."""
+    world.app = request.getfixturevalue(request.param)
+    return world.app
 
 
 def _record(world: World, raw: bytes, provider: str = "whatsapp_cloud") -> bool:
@@ -57,3 +72,29 @@ def test_a_long_message_is_stored_whole(world: World) -> None:
     content = "س" * 60_000
     assert _record(world, json.dumps({"text": content}).encode())
     assert world.one("SELECT body ->> 'text' FROM inbound_events") == content
+
+
+def test_two_copies_at_the_same_moment_give_one_row(world: World) -> None:
+    """The second waits for the first one's end, whatever that is."""
+    raw, answers = b'{"twice": 1}', []
+
+    def second() -> None:
+        answers.append(_record(world, raw))
+
+    for kept in (False, True):
+        with world.app.connect() as conn:
+            assert record_inbound(conn, "whatsapp_cloud", raw)
+            other = threading.Thread(target=second)
+            other.start()
+            other.join(0.3)
+            assert other.is_alive()
+            if kept:
+                conn.commit()
+            else:
+                conn.rollback()
+            other.join(10)
+        assert world.count("inbound_events") == 1
+        if not kept:
+            assert answers == [True]
+            world.rows("DELETE FROM inbound_events")
+    assert answers == [True, False]

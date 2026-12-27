@@ -66,6 +66,17 @@ QUIET = {
 }
 
 
+# PF-M4a: what the webhook service's probe holds while no channel is open.
+INGRESS = {
+    "answers": True,
+    "can_store": True,
+    "channels_open": 0,
+    "signatures_refused_1h": 0,
+    "unreadable_1h": 0,
+    "last_delivery_age_s": None,
+}
+
+
 def _report(status: ComponentState = OK, **blocks: Any) -> ComponentReport:
     return ComponentReport(status=status, required=False, **blocks)
 
@@ -94,6 +105,7 @@ def _judge(
         "queues": _report(queues={name: IDLE for name in QUEUES}),
         "gateway_state": _report(gateway_state=_gateway()),
         "telegram_ingestion": _report(ingestion=BOT),
+        "ingress": _report(ingress=INGRESS),
         "messaging": _report(messaging=QUIET),
     }
     report = HealthReport(
@@ -155,7 +167,7 @@ def test_while_redis_is_down_its_four_parts_are_unknown_and_never_stopped() -> N
     for part in THROUGH_REDIS:
         assert verdicts[part] == Verdict(UNKNOWN, (note("redis_unreachable"),)), part
     # The other three do not go through Redis, so they are still judged.
-    for part in ("database", "model", "telegram", "messaging"):
+    for part in ("database", "model", "telegram", "ingress", "messaging"):
         assert verdicts[part].state == WORKING, part
 
 
@@ -182,6 +194,7 @@ def test_the_redis_down_verdict_keeps_the_other_parts_own_words() -> None:
         ("scheduler", "scheduler"),
         ("queues", "queues"),
         ("telegram", "telegram_ingestion"),
+        ("ingress", "ingress"),
         ("messaging", "messaging"),
     ],
 )

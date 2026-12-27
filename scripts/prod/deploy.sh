@@ -8,7 +8,7 @@
 # 3. Starts Postgres and Redis. If migrations are pending, lists them, dumps the database to
 #    ../dumps first (unless it is still empty), and asks before applying them —
 #    CONFIRM_MIGRATIONS=yes answers for you. Nothing here ever migrates down.
-# 4. Starts the stack and waits for the API's /health and the panel's /up.
+# 4. Starts the stack and waits for the API's /health, the panel's /up and the webhook service.
 #
 # Rollback: the last line prints the command that redeploys the previous revision; restore the
 # dump only if a migration ran (runbook §9).
@@ -73,6 +73,13 @@ main() {
   "$dc" up -d --remove-orphans
   wait_http "http://127.0.0.1:$(env_value API_HOST_PORT)/health" 180
   wait_http "http://127.0.0.1:$(env_value CONTROL_HOST_PORT)/up" 120
+  # PF-M4a. A rollback may name a revision from before this service.
+  local services ingress_port
+  services="$("$dc" config --services)"
+  if grep -qx ai-ingress <<< "$services"; then
+    ingress_port="$(env_value INGRESS_HOST_PORT || true)"
+    wait_http "http://127.0.0.1:${ingress_port:-18090}/health" 60
+  fi
   "$dc" ps
   echo "== deployed ${now:0:12}. Rollback: scripts/prod/deploy.sh ${prev}"
 }

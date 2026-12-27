@@ -38,6 +38,16 @@ return [
             'report' => false,
         ],
 
+        // PF-M4a (specs/021 contracts/media-store.md K2): customers' files, on the volume `media-data`, which is
+        // read-only here. They have no address of their own: `DownloadAttachment` is the only way to one.
+        'media' => [
+            'driver' => 'local',
+            'root' => '/media',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

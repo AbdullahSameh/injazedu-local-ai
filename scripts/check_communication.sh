@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Check 6 — the messaging code keeps its boundaries and logs nobody's words
-# (CM-M1-E7, FR-1234; specs/020 contracts/messaging-core.md B1–B6). `scripts/check.sh` runs it.
+# (CM-M1-E7, FR-1234; specs/020 contracts/messaging-core.md B1–B6), and the public webhook service
+# loads almost nothing and logs less (PF-M4a; specs/021 contracts/ingress.md B7, B8).
+# `scripts/check.sh` runs it.
 #
 # Usage: check_communication.sh [ROOT]. ROOT defaults to the repository; the probes in
 # apps/ai-api/tests/communication/test_check6.py point it at a planted tree.
@@ -44,6 +46,19 @@ LEVELS = {"debug", "info", "warning", "error", "critical", "exception", "log"}
 # B5.
 IMPURE = {"sqlalchemy", "redis", "httpx", "dramatiq", "time", "random", "asyncio", "os", "secrets"}
 
+# B7. The public service, and every module of ours that it loads, may name only these.
+INGRESS = API / "ingress_main.py"
+INGRESS_LOADS = {
+    "app.application.communication.inbox", "app.domain.communication.events",
+    "app.infrastructure.logging", "app.providers.channels.meta_webhook",
+}
+INGRESS_LIBRARIES = {"sqlalchemy", "starlette", "uvicorn"}
+# B8. What a caller sends, and what proves who they are.
+INGRESS_PRIVATE = PRIVATE | {
+    "query", "query_params", "headers", "path", "scope", "receive", "claimed", "mac", "challenge",
+    "secret", "secrets", "app_secret", "verify_token", "token", "signature", "database_url",
+}
+
 problems = []
 
 
@@ -65,7 +80,30 @@ def imports(tree):
             yield from ((node.lineno, f"{node.module}.{alias.name}") for alias in node.names)
 
 
-def private_names(call):
+def module_file(name):
+    """The file of a module of ours. None for a package, or a name inside a module."""
+    path = API.parent / (name.replace(".", "/") + ".py")
+    return path if path.is_file() else None
+
+
+def loaded_by_the_ingress():
+    """B7: the files, each once, starting from the service. A package's own file counts too."""
+    waiting, seen = [INGRESS], []
+    while waiting:
+        path = waiting.pop()
+        if path in seen or not path.is_file():
+            continue
+        seen.append(path)
+        waiting += [folder / "__init__.py" for folder in path.parents if within(folder, (API,))]
+        waiting.append(API / "__init__.py")
+        waiting += [
+            found for _, name in imports(ast.parse(path.read_text()))
+            if under(name, ("app",)) and (found := module_file(name))
+        ]
+    return seen
+
+
+def private_names(call, private=PRIVATE):
     """What a logging call mentions. The class of an error may be named: type(exc).__name__."""
     allowed = {
         id(part)
@@ -76,15 +114,15 @@ def private_names(call):
     for node in ast.walk(call):
         if id(node) in allowed:
             continue
-        if isinstance(node, ast.Name) and (node.id in PRIVATE or node.id in ("exc", "error", "e")):
+        if isinstance(node, ast.Name) and (node.id in private or node.id in ("exc", "error", "e")):
             yield node.id
-        elif isinstance(node, ast.Attribute) and node.attr in PRIVATE:
+        elif isinstance(node, ast.Attribute) and node.attr in private:
             yield node.attr
-        elif isinstance(node, ast.keyword) and node.arg in PRIVATE:
+        elif isinstance(node, ast.keyword) and node.arg in private:
             yield node.arg
         elif isinstance(node, ast.Dict):
             yield from (
-                k.value for k in node.keys if isinstance(k, ast.Constant) and k.value in PRIVATE
+                k.value for k in node.keys if isinstance(k, ast.Constant) and k.value in private
             )
 
 
@@ -120,6 +158,33 @@ for path in sorted(API.rglob("*.py")) if API.is_dir() else []:
                     and node.func.attr in ("now", "today", "utcnow"):
                 problems.append(f"{path}:{node.lineno}: B5: a clock in the pure part")
 
+if INGRESS.is_file():
+    for path in loaded_by_the_ingress():
+        tree = ast.parse(path.read_text(), filename=str(path))
+        for line, name in imports(tree):
+            top = name.split(".")[0]
+            ours = under(name, ("app",))
+            if ours and not under(name, INGRESS_LOADS):
+                # `from app.x import y` also yields app.x, which is a folder on the way to y.
+                if any(allowed.startswith(name + ".") for allowed in INGRESS_LOADS) \
+                        and not module_file(name):
+                    continue
+                problems.append(f"{path}:{line}: B7: the public service loads {name}")
+            elif not ours and top not in INGRESS_LIBRARIES | set(sys.stdlib_module_names):
+                problems.append(f"{path}:{line}: B7: the public service loads {name}")
+        if path.name in ("ingress_main.py", "meta_webhook.py"):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                        and node.func.attr in LEVELS and isinstance(node.func.value, ast.Name) \
+                        and "logg" in node.func.value.id:
+                    if node.func.attr == "exception":
+                        problems.append(f"{path}:{node.lineno}: B8: logger.exception logs an error's text")
+                    for name in sorted(set(private_names(node, INGRESS_PRIVATE))):
+                        problems.append(f"{path}:{node.lineno}: B8: a log call mentions {name}")
+                elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                        and node.func.id == "print":
+                    problems.append(f"{path}:{node.lineno}: B8: print() bypasses the quiet log")
+
 for path in sorted(PANEL.rglob("*.php")) if PANEL.is_dir() else []:
     for number, text in enumerate(path.read_text().splitlines(), 1):
         if SERVERS.search(text):
@@ -130,8 +195,10 @@ for problem in dict.fromkeys(problems):
 if problems:
     print(
         "Architecture violation (check 6): see specs/020-cm-m1-messaging-core/contracts/"
-        "messaging-core.md B1–B6.", file=sys.stderr,
+        "messaging-core.md B1–B6 and specs/021-pf-m4a-public-ingress/contracts/ingress.md B7, B8.",
+        file=sys.stderr,
     )
     sys.exit(1)
 print("  OK: the messaging code keeps its boundaries, and its log calls name no private value")
+print("  OK: the public webhook service loads only its short list")
 PYEOF

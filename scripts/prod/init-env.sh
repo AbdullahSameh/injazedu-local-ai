@@ -29,6 +29,7 @@ fills = {
     "CHANGE_ME_MIGRATOR": secrets.token_hex(24),
     "CHANGE_ME_APP": secrets.token_hex(24),
     "CHANGE_ME_CONTROL": secrets.token_hex(24),
+    "CHANGE_ME_INGRESS": secrets.token_hex(24),
 }
 for placeholder, value in fills.items():
     text = re.sub(rf"\b{placeholder}\b", value, text)

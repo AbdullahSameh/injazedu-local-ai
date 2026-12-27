@@ -1311,6 +1311,8 @@ TG-M6 U4, which edits the excerpt out of a sent alert at 90 days.
   spec. `scripts/scan_secrets.sh` already fails on credential-shaped values in tracked files; TG-M0
   adds the token's shape (`\d{8,10}:[A-Za-z0-9_-]{35}`) to it.
 - No inbound port, no tunnel, no public DNS (D‑TG‑01).
+  **Amended by PF-M4a (2026-12-27)**. Telegram stays polled. The webhook address `hooks.injazedu.co` is for other channels and has
+  no Telegram route.
 - The FastAPI moderation endpoints (TG-M9, for n8n) require a shared secret header
   (`X-Moderation-Token`) and bind to the compose network — this is the **first** authentication on
   the FastAPI surface and must not be skipped just because the existing routes have none.

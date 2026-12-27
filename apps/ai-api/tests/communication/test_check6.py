@@ -94,3 +94,64 @@ def test_refused(tmp_path: Path, path: str, source: str, found: str) -> None:
     assert result.returncode == 1, result.stdout
     assert f"{path}{found}" in result.stdout
     assert "Architecture violation (check 6)" in result.stderr
+
+
+# --- PF-M4a (2026-12-27): the public webhook service (specs/021 contracts/ingress.md B7, B8) ---
+
+INGRESS = f"{APP}/ingress_main.py"
+INBOX = f"{APP}/application/communication/inbox.py"
+WEBHOOK = f"{APP}/providers/channels/meta_webhook.py"
+LOADS_INBOX = "from app.application.communication.inbox import record_inbound\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {INGRESS: "import asyncio\nimport uvicorn\nfrom starlette.requests import Request\n"},
+        {INGRESS: LOADS_INBOX, INBOX: "import json\nfrom sqlalchemy import text\n"},
+        {INGRESS: LOG + "logger.error('not stored (%s)', type(exc).__name__)\n"},
+        # The same import is fine where the service does not reach it.
+        {INGRESS: LOADS_INBOX, INBOX: "", f"{APP}/main.py": "import redis\nimport httpx\n"},
+    ],
+    ids=["libraries", "the inbox", "the class of an error", "somebody else"],
+)
+def test_the_public_service_may(tmp_path: Path, files: dict[str, str]) -> None:
+    result = _check(tmp_path, files)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("files", "found"),
+    [
+        ({INGRESS: "import redis\n"}, f"{INGRESS}:1: B7"),
+        ({INGRESS: "def f():\n    import httpx\n"}, f"{INGRESS}:2: B7"),
+        ({INGRESS: "from app.infrastructure.config import load_settings\n"}, f"{INGRESS}:1: B7"),
+        ({INGRESS: "from app.application import gateway\n"}, f"{INGRESS}:1: B7"),
+        ({INGRESS: "import app.application.moderation.text\n"}, f"{INGRESS}:1: B7"),
+        # Through a module that it may load, and through a package's own file.
+        ({INGRESS: LOADS_INBOX, INBOX: "import dramatiq\n"}, f"{INBOX}:1: B7"),
+        (
+            {INGRESS: LOADS_INBOX, INBOX: "from app.infrastructure.db import make_engine\n"},
+            f"{INBOX}:1: B7",
+        ),
+        (
+            {INGRESS: LOADS_INBOX, INBOX: "", f"{APP}/application/__init__.py": "import httpx\n"},
+            f"{APP}/application/__init__.py:1: B7",
+        ),
+        ({INGRESS: LOG + "logger.info('at %s', request.scope['path'])\n"}, f"{INGRESS}:3: B8"),
+        ({INGRESS: LOG + "logger.info('with %s', app_secret)\n"}, f"{INGRESS}:3: B8"),
+        ({INGRESS: LOG + "logger.exception('failed')\n"}, f"{INGRESS}:3: B8"),
+        ({INGRESS: "print('x')\n"}, f"{INGRESS}:1: B8"),
+        (
+            {
+                INGRESS: "from app.providers.channels.meta_webhook import signer\n",
+                WEBHOOK: LOG + "logger.info(headers)\n",
+            },
+            f"{WEBHOOK}:3: B8",
+        ),
+    ],
+)
+def test_the_public_service_may_not(tmp_path: Path, files: dict[str, str], found: str) -> None:
+    result = _check(tmp_path, files)
+    assert result.returncode == 1, result.stdout
+    assert found in result.stdout

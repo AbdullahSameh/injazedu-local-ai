@@ -248,6 +248,8 @@ login; no student-facing AI feature in v1.
 3. Every LLM/embedding call goes through the Model Gateway. **No `import ollama` outside `providers/`.**
 4. **Alembic owns the Postgres schema.** Filament connects with a role that has DML but **no DDL**, and its `php artisan migrate` is never run against this database.
 5. The AI service only ever makes **outbound** connections. No inbound port is required in v1.
+   **Amended by PF-M4a (2026-12-27)**. Two inbound surfaces exist: the staff panel, and the signed webhook address
+   `hooks.injazedu.co` (`specs/021-pf-m4a-public-ingress/`). Everything else stays outbound-only. This also holds for §7.1 and D1.
 6. Retrieval is always **scoped** by `document_version_id` (and usually by section/standard) — never a global search over 40 books.
 7. n8n orchestrates; it never contains AI business logic or prompt text.
 8. Every stored artefact records `prompt_version_id` + `model_profile_id` + `document_version_id`.

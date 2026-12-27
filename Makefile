@@ -83,6 +83,16 @@ retention-role: ## Prepare the PF-M6b function owner in both development databas
 			< infra/postgres/retention-role.sql; \
 	done
 
+.PHONY: ingress-role
+ingress-role: ## Create the login of the public webhook service in both development databases (PF-M4a)
+	$(refuse_in_production)
+	@DC="$(COMPOSE)" scripts/ingress_role.sh "$$(grep '^POSTGRES_DB=' .env | cut -d= -f2)" injaz_ai_test
+
+.PHONY: check-ingress-logs
+check-ingress-logs: ## Prove that no secret reaches a log of the public webhook service, whatever fails (PF-M4a contract Q)
+	$(refuse_in_production)
+	@scripts/check_ingress_logs.sh
+
 .PHONY: retention-status retention-dry-run retention-approve retention-confirm retention-enable retention-pause
 _RETENTION_CLI = $(COMPOSE) --profile tools run --rm -T migrate python -m app.scripts.retention
 

@@ -86,6 +86,11 @@ def control_engine(head: None) -> Iterator[Engine]:
 
 
 @pytest.fixture(scope="module")
+def ingress_engine(head: None) -> Iterator[Engine]:
+    yield from _engine("ai_ingress")
+
+
+@pytest.fixture(scope="module")
 def migrator_engine(head: None) -> Iterator[Engine]:
     engine = create_engine(role_url("ai_migrator"))
     _empty(engine)  # Whatever a run that was stopped left behind.

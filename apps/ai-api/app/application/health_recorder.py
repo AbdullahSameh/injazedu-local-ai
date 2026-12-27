@@ -46,7 +46,7 @@ class HealthRecorder:
     async def record_once(self) -> None:
         settings = self._state.settings
         report = await run_health_check(
-            build_probes(self._state, model_timeout_s=PROBE_TIMEOUT_S), timeout_s=PROBE_TIMEOUT_S
+            build_probes(self._state, http_timeout_s=PROBE_TIMEOUT_S), timeout_s=PROBE_TIMEOUT_S
         )
         found = judge(
             report,

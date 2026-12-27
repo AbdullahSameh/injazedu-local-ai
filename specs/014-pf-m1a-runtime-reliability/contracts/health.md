@@ -40,6 +40,8 @@ the aggregation rule and `/health/live` are unchanged.
 *Amended by CM-M1 (2026-12-26): two more queues, `channel_inbound` and `channel_outbound`, and a further optional component,
 `messaging`, with counts and ages only (020 `contracts/messaging-core.md` H).*
 
+*Amended by PF-M4a (2026-12-27): one more optional component, `ingress`: the public webhook service (021 `contracts/ingress.md` H).*
+
 ```json
 {
   "status": "degraded",

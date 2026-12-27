@@ -734,6 +734,10 @@ the nginx host.
   shows the account's status, never a token. *Amended 2026-12-08:* the credentials form moved to PF-M4b
   (PF-M4-E9).
 - **CM-M2-E8** Contract tests from documented payloads.
+- **CM-M2-E9** *Added 2026-12-27 by the operator, with PF-M4a (its EC-7 and EC-9).* A warning for a broken signature setup. PF-M4a only counts
+  wrong signatures, because anyone can send one. Once a real channel is connected, an unusual number of them **together with** missing valid
+  deliveries, on an account that normally receives, turns "Webhook address" to Needs attention and tells a super admin. Signed deliveries that
+  cannot be read have a counter of their own, and are part of the same decision. The limits come from the pilot's real traffic.
 
 **Operator**
 - **CM-M2-O1** Add the test recipients.
@@ -753,6 +757,8 @@ the nginx host.
 - **CM-M2-A6** An invalid token pauses the account within 1 minute and alerts.
 - **CM-M2-A7** An outbound file outside the type and size allowlist is refused in the composer and again by the
   sender, before any API call (⚠ Meta's per-type limits verified at CM-M2).
+- **CM-M2-A8** *Added 2026-12-27.* With a wrong app secret on a connected account, the warning of E9 appears; with wrong signatures from
+  strangers and normal deliveries, it does not.
 
 **Rollback.** Set `sending_enabled = false`; unsubscribe the webhook fields; the data stays.
 
