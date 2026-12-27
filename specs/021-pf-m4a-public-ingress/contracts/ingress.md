@@ -149,7 +149,8 @@ The unit tests repeat Q4 to Q6 inside `make check`. There is no service for exce
   once, before anything is changed (D-PF-116). In order:
   1. one call per row of W1's table that can be made from outside, and W2;
   2. 5 a second for 30 seconds, 10 a second for 30 seconds, then 20 a second for 10 minutes; one of them has 3 MB. Only the 10 minutes count
-     for A1;
+     for A1: 99 % within 1 second, every answer within 5 seconds, and nothing lost. After each step the refused ones are sent again, with
+     growing pauses and at most 5 times; what is stored then is not lost (D-PF-117, 2026-12-27);
   3. 40 calls at once with 4 MB and a wrong signature;
   4. 1 a second for 5 minutes, with the service stopped for 3 of them; an answer other than 200 is tried again with growing pauses.
 - **T4** The guard (G) runs before part 1 and during every part. It prints the counts, the 50th and 99th percentile, the longest answer, the memory of the service, the lowest, highest and mean

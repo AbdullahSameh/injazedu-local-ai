@@ -26,7 +26,7 @@ its own temporary database.
 **Target Platform**: Docker Compose on the existing VPS. **Operator steps:** a DNS record, the login's script before the deploy, the nginx
 script with sudo, the drill.
 **Project Type**: web services, workers and an admin panel (modular monolith)
-**Performance Goals**: 99 of 100 answers within 300 ms at 20 a second; every answer within 5 seconds.
+**Performance Goals**: 99 of 100 answers within 1 second at 20 a second (300 ms until 2026-12-27, D-PF-117); every answer within 5 seconds.
 **Constraints**:
 - Postgres is not restarted; the drill stops by itself (operator, 2026-12-27);
 - 200 only after the commit; no body, secret or query in any log;
