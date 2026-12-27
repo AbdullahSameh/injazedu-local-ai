@@ -18,15 +18,19 @@ use App\Filament\Resources\TelegramChats\Pages\ListTelegramChats;
 use App\Filament\Resources\Members\Pages\ListMembers;
 use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Models\AuditEvent;
+use App\Models\MessageAttachment;
 use App\Models\TenantRole;
 use App\Models\User;
 use App\Support\Audit;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleComponents\Checksum;
+use Tests\Feature\Concerns\AllowAttachmentsForTests;
+use Tests\Feature\Concerns\SeedsAttachments;
 use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
@@ -52,10 +56,13 @@ use Tests\TestCase;
  * organisation, its person or its events shows none of them.
  *
  * Extended by DE-M1a (2026-12-25), FR-1134: the labelling screens are in PAGES.
+ *
+ * Extended by PF-M4a (2026-12-27), FR-1320: the other organisation's file, by its number, in both addresses.
  */
 class LeakageApplicationTest extends TestCase
 {
     use DatabaseTransactions;
+    use SeedsAttachments;
     use SeedsLabelRounds;
     use UsesTenancyFixtures;
 
@@ -251,6 +258,23 @@ class LeakageApplicationTest extends TestCase
         }
 
         $this->assertEquals($before, $this->tenancyRows());
+    }
+
+    public function test_a_file_of_the_other_tenant_is_not_found(): void
+    {
+        $this->ownerOfTenantOne();
+        $this->setRolePermission($this->tenant(), 'owner', $this->probeKey(), true);
+        Gate::policy(MessageAttachment::class, AllowAttachmentsForTests::class);
+        $second = $this->tenant('leakage-two');
+        $this->emptyAttachments();
+        $own = $this->attachment($this->tenant(), 'our own file');
+        $other = $this->attachment($second, 'leak probe');
+
+        // The same address gives the tenant's own file, so the absence below means something.
+        $this->assertSame('our own file', $this->get("/admin/injazedu/attachments/{$own}")->assertOk()->streamedContent());
+        $this->get("/admin/injazedu/attachments/{$other}")->assertNotFound()->assertDontSee('leak probe');
+        $this->get("/admin/leakage-two/attachments/{$other}")->assertNotFound()->assertDontSee('leak probe');
+        $this->get("/admin/leakage-two/attachments/{$own}")->assertNotFound();
     }
 
     public function test_the_tenant_menu_lists_only_the_members_active_tenants(): void

@@ -48,6 +48,9 @@ class ComponentReport(BaseModel):
     queues: dict[str, Any] | None = None
     # `gateway_state`'s only: open breakers and lane holders with their ages.
     gateway_state: dict[str, Any] | None = None
+    # `ingress`'s only (PF-M4a, specs/021 contracts/ingress.md H1): whether it answers and can
+    # store, open channels, what it refused in the last hour, and the newest delivery's age.
+    ingress: dict[str, Any] | None = None
     # `messaging`'s only (CM-M1, specs/020 contracts/messaging-core.md H2): counts and ages.
     messaging: dict[str, Any] | None = None
 

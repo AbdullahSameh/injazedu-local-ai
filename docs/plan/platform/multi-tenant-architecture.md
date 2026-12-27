@@ -207,6 +207,8 @@ CREATE INDEX ix_conversations_tenant_status ON conversations (tenant_id, status,
    and time zone. A trigger refuses a real organisation until row-level security exists.
    **Amended by CM-M1 (2026-12-26)**. Narrowing counts as a REVOKE: `0019` takes UPDATE on `inbound_events` and `outbound_messages`
    from `ai_app` and gives back a few columns of it, as `0014` did for `telegram_updates`. No login gains a right.
+   **Amended by PF-M4a (2026-12-27)**. One more: `ai_ingress`, the login of the public webhook service, may insert four columns of
+   `inbound_events`, and nothing else (`0020`).
 4. Every view over tenant tables is created `WITH (security_invoker = true)` (finding S12).
 5. Shared transitions are SQL functions (R-8), `SECURITY INVOKER` so RLS applies. Each takes `p_tenant_id` and
    asserts it equals the context. *Amended 2026-12-08:* the only `SECURITY DEFINER` functions are routing (§6.3)

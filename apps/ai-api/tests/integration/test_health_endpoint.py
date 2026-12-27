@@ -40,6 +40,8 @@ _ALL_COMPONENTS = {
     "gateway_state",
     # CM-M1 (2026-12-26), 020 Core H2.
     "messaging",
+    # PF-M4a (2026-12-27), 021 Ingress H1.
+    "ingress",
 }
 
 
@@ -339,6 +341,7 @@ async def test_the_answer_keeps_its_keys_and_their_order(
         "model_runtime",
         "queues",
         "gateway_state",
+        "ingress",
         "telegram_ingestion",
         "messaging",
     ]
@@ -353,5 +356,6 @@ async def test_the_answer_keeps_its_keys_and_their_order(
             "scheduler",
             "queues",
             "gateway_state",
+            "ingress",
             "messaging",
         ], name

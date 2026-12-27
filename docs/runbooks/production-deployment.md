@@ -16,7 +16,8 @@ nginx and certbot. Only LLM inference may later move to a GPU host (§10).
 
 ```
 Internet ─443─▶ host nginx ─┬─ ai-control.injazedu.co ─▶ 127.0.0.1:18080 ─▶ ai-control (FrankenPHP)
-                            └─ ai.injazedu.co: GET /health/live only ─▶ 127.0.0.1:18000 ─▶ ai-api
+                            ├─ ai.injazedu.co: GET /health/live only ─▶ 127.0.0.1:18000 ─▶ ai-api
+                            └─ hooks.injazedu.co: /webhooks/whatsapp_cloud only ─▶ 127.0.0.1:18090 ─▶ ai-ingress
 Compose project "injazedu-local-ai", network 172.31.240.0/24 — nothing else published:
   postgres (pgvector 0.8.6, pg16)   redis (AOF)   ai-worker   ai-classifier   ai-telegram
   ollama (0.40.4, CPU) ◀── reached through model_profiles.base_url
@@ -31,11 +32,17 @@ Compose project "injazedu-local-ai", network 172.31.240.0/24 — nothing else pu
 | `ai-worker` | Dramatiq `default`, `channel_inbound` and `channel_outbound` queues | unless-stopped | 768m |
 | `ai-classifier` | `moderation_attention` + `moderation_classify`, 1 thread | unless-stopped | 384m |
 | `ai-telegram` | `getUpdates` poller; **token blank until go-live**, so it exits 0 | **on-failure** | 256m |
+| `ai-ingress` | Receives channels' signed deliveries and stores them, as a login that can do nothing else (PF-M4a). Closed while no secret is set | unless-stopped | 192m |
 | `ai-control` | Laravel/Filament (`Dockerfile.prod`), volume `control-storage` | unless-stopped | 512m |
+
+The volume `media-data` holds customers' files: written by `ai-worker`, read by `ai-control`, empty until CM-M2.
 
 Laravel never calls FastAPI; both share Postgres. Telegram is polled, so nothing outside calls the
 API. The production override is `infra/docker-compose.prod.yml`; its header lists everything it
 changes against the base file.
+
+**Amended by PF-M4a (2026-12-27)**. Still true of `ai-api`. Providers' webhooks go to `hooks.injazedu.co`, which `ai-ingress`
+answers. `ai-ingress` needs Postgres alone: no Redis, no model, and no setting but its own database address.
 
 ## 2. Layout and environment
 
@@ -43,6 +50,9 @@ changes against the base file.
 /var/www/injazedu-ai/
 ├── repo/          git checkout (detached at the deployed commit); .env lives here (mode 600)
 ├── fixtures/      real labelled messages for smoke/qualify (0700, files 0600) — never in Git
+├── secrets/       channels' secrets (0700, files 0600), written only by scripts/prod/set-secret.sh
+│   ├── ingress/   the app secret and the verify token; ai-ingress reads them at every call
+│   └── sender/    the access token, for ai-worker from CM-M2 on
 └── dumps/         pg_dump files written before each migration (§9)
 ```
 
@@ -54,6 +64,8 @@ changes against the base file.
   does not re-read `.env`.
 - **Role passwords are fixed at the volume's first start.** Rotating one means `ALTER ROLE … PASSWORD`
   in `psql` plus the `.env` edit (both the `*_PASSWORD` and the `*_DATABASE_URL`).
+- **`ai_ingress` is the exception:** change `AI_INGRESS_PASSWORD` and `INGRESS_DATABASE_URL` in `.env`, run
+  `scripts/prod/ingress-role.sh`, then `scripts/prod/dc up -d ai-ingress`. No restart of Postgres.
 
 **Values production sets differently from development:**
 
@@ -62,6 +74,7 @@ changes against the base file.
 | `DEPLOYMENT_ENV` | `production` | |
 | `OLLAMA_BASE_URL` | `http://ollama:11434` | Feeds the `/health` probe only |
 | `API_HOST_PORT` / `CONTROL_HOST_PORT` | 18000 / 18080 | |
+| `INGRESS_HOST_PORT` | 18090 | nginx's file names it too. `scripts/prod/ingress-role.sh` adds this line, `AI_INGRESS_PASSWORD` and `INGRESS_DATABASE_URL` |
 | `WORKER_PROCESSES` | 1 | |
 | `MODERATION_PROMPT_VERSION` | `classify_v2` | |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | blank | See §5 |
@@ -84,8 +97,16 @@ changes. You read it, then run it yourself and type the sudo password in your ow
 |---|---|---|
 | `scripts/prod/sudo/00-readonly-report.sh` | Before deploying, and any time | **Nothing.** Prints ufw, `nginx -t`, journal size and top writers (counts only), unattended-upgrades runs, and certificate names and expiry |
 | `scripts/prod/sudo/01-bootstrap.sh` | Once | `/var/www/injazedu-ai/{repo,dumps,fixtures}`, a 4 GiB `/swapfile` plus its fstab line, `vm.swappiness=10` |
-| `scripts/prod/sudo/02-nginx-certbot.sh` | Once DNS resolves (§4) | Three new nginx files plus two symlinks, `nginx -t` (rolls back on failure), reload, `certbot --nginx --redirect --hsts` per domain |
+| `scripts/prod/sudo/02-nginx-certbot.sh` | Once DNS resolves (§4), and again when a release adds a site | Five nginx files plus three symlinks, never over an existing one; `nginx -t` (rolls back on failure), reload, `certbot --nginx` per domain |
 | `scripts/prod/sudo/03-maintenance-journald.sh` | Maintenance window only (§13) | Dry run by default; `--apply` caps the journal at 1 GiB |
+
+**Without sudo,** also run by the operator (PF-M4a):
+
+| Script | When | Changes |
+|---|---|---|
+| `scripts/prod/ingress-role.sh` | Before the first deploy that holds `0020`, and on a new server | Creates the login `ai_ingress` on the running database, three lines in `.env`, and the folder `secrets/`. Postgres keeps running |
+| `scripts/prod/set-secret.sh <channel> <name>` | When a channel is connected (CM-M2) | One secret file. Asks for the value without showing it. No restart |
+| `scripts/prod/ingress-drill.sh` | Once after PF-M4a's deploy, in a quiet hour, before any secret is set | Nothing in the end. For about 19 minutes the service has a database and secrets of its own. A guard stops it when the server gets busy |
 
 Scripts 00 and 01 run before the repository is on the server, so copy them from the Mac first:
 
@@ -107,6 +128,7 @@ In Cloudflare, zone `injazedu.co`:
 |---|---|---|---|---|
 | A | `ai` | `84.46.248.13` | **DNS only** (grey) | Auto |
 | A | `ai-control` | `84.46.248.13` | **DNS only** (grey) | Auto |
+| A | `hooks` | `84.46.248.13` | **DNS only** (grey) | Auto |
 
 - Add no AAAA record for now.
 - Check with `dig +short @1.1.1.1 ai.injazedu.co` before running script 02.
@@ -116,7 +138,7 @@ In Cloudflare, zone `injazedu.co`:
   hostnames first, or you get a redirect loop. The real client address would then arrive in
   `CF-Connecting-IP`, and nginx would need a `real_ip` configuration for it.
 
-**What the two sites do:**
+**What the three sites do:**
 - **ai-control:** proxies everything to the panel and redirects `/` to `/admin`.
   - Every `X-Forwarded-*` header is set by nginx, overwriting the client's. The panel trusts these
     headers only from the network gateway (`TRUSTED_PROXIES=172.31.240.1`,
@@ -126,6 +148,11 @@ In Cloudflare, zone `injazedu.co`:
   - Security headers; HSTS added by certbot.
 - **ai:** only `GET /health/live`. Everything else returns 404 (`/health`, `/docs`, `/openapi.json`,
   `/v1/*`). The full `/health` is for the host only: `curl -s http://127.0.0.1:18000/health`.
+- **hooks:** only `/webhooks/whatsapp_cloud`, at most 4 MB, 50 calls a second (burst 200) per address. Everything else returns 404.
+  - Its access log, `/var/log/nginx/injazedu-ai-hooks.log`, names no query and no other path, because the first call of a provider
+    has our verify token in the query. For the same reason it has **no error log** and its own redirect from plain HTTP
+    (certbot runs with `--no-redirect` for it). Do not add `$request`, `$args` or an `error_log` to its file.
+  - `make check-ingress-logs` (development) proves it with planted words. Run it after every change of these two files.
 
 ## 5. First deployment
 
@@ -135,6 +162,9 @@ On the server, as `sambo`, after §3 scripts 00 and 01:
 git clone git@github.com:AbdullahSameh/injazedu-local-ai.git /var/www/injazedu-ai/repo
 cd /var/www/injazedu-ai/repo
 scripts/prod/init-env.sh                       # .env, mode 600, random secrets, nothing printed
+scripts/prod/dc up -d postgres                 # the two logins below need it, and the migrations need them
+scripts/prod/retention-role.sh
+scripts/prod/ingress-role.sh
 CONFIRM_MIGRATIONS=yes scripts/prod/deploy.sh <pushed-commit-sha>
 ```
 
@@ -201,7 +231,10 @@ curl -s http://127.0.0.1:18000/health | python3 -m json.tool
 ```
 The `/health` output has three required components: database, broker and worker heartbeat.
 
-Since PF-M3.2 the panel shows the same without the server: **Platform › System health** (super admins). It lists eight parts,
+**The webhook service** (`ai-ingress`) has its own report, for the host only: `curl -s http://127.0.0.1:18090/health`. `can_store`
+must be true. It never changes the API's `/health`.
+
+Since PF-M3.2 the panel shows the same without the server: **Platform › System health** (super admins). It lists ten parts,
 each with a word, since when, and why, and is stricter than `/health`: a bot that stopped itself, or a stopped
 `ai-classifier` beside a running `ai-worker`, shows there while `/health` stays `ok`. "No report since …" means that
 `ai-api` is not writing: look at its logs, and check that `HEALTH_RECORD_INTERVAL_S` is not 0.
@@ -384,7 +417,8 @@ scripts/prod/dc up -d
 ```
 
 **Import onto a new server:**
-1. First deployment (§5) **without** `deploy.sh`'s migration step: start only `postgres`.
+1. First deployment (§5) **without** `deploy.sh`'s migration step: start only `postgres`, then run `retention-role.sh` and
+   `ingress-role.sh`, because the dump's grants name both logins.
 2. `pg_restore -d injaz_ai` the dump; owners and grants come with it, because initdb created the roles.
 3. Then `deploy.sh`, which finds the database already at head.
 
@@ -516,6 +550,9 @@ scripts/prod/dc --profile tools run --rm migrate python -m app.scripts.attention
 | `php artisan migrate`, `migrate:fresh`, `db:wipe` | Alembic owns the schema; the destructive ones are blocked by the app |
 | Publishing a port on `0.0.0.0` | Docker bypasses ufw |
 
+The one exception to "no test database": `scripts/prod/ingress-drill.sh` creates `injaz_ai_drill_test` for itself and drops it. If it is
+ever left behind, running the script again removes it first.
+
 ## 13. Maintenance window (needs the operator's approval)
 
 **Package updates and their effects on the running sites:**
@@ -555,6 +592,9 @@ oldest entries, so archive first.
 | Ollama is killed (OOM) | `docker inspect -f '{{.State.OOMKilled}}' $(scripts/prod/dc ps -q ollama)`. Check that only one model is loaded, then check `OLLAMA_MEM_LIMIT` |
 | Very slow answers (under 1 token/s) | `scripts/prod/dc logs ollama \| grep n_threads`: it must equal the number of CPUs in `OLLAMA_CPUSET` (§8) |
 | Slow answers | `docker stats` for CPU steal and saturation; §7's latency query. CPU inference is the limit, and §10 is the way out |
+| The webhook address answers 404 | Closed, on purpose: a secret of the channel is missing (`secrets/ingress/<channel>/`), or the path is wrong |
+| The webhook address answers 401 | The app secret here and in the Meta app differ. System health counts them. After changing it in Meta, run `set-secret.sh` |
+| The webhook address answers 502, 503 or 504 | `ai-ingress` is stopped, or cannot store: its logs and its `/health` (§7). Nothing is lost, the provider sends again |
 | Certificate renewal fails | `sudo certbot renew --dry-run`. If the Cloudflare proxy was switched on, see §4 |
 | 409 conflicts in the `ai-telegram` logs | Another poller uses the token (§11) |
 | `ai-telegram` exited 0 with "another capture process already holds the poll lease" | A poller died without releasing `ai:tg:poll:lease` (killed, OOM). It lapses within 30 s (`redis-cli PTTL ai:tg:poll:lease` returns -2); then `scripts/prod/dc up -d ai-telegram`. Since 2026-10-21 a `docker stop` releases it, so deploys no longer cause this |

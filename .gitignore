@@ -6,6 +6,8 @@ injazedu/
 !.env.example
 !.env.testing.example
 !.env.production.example
+# PF-M4a: the channels' secrets in development. On the server they lie outside the checkout.
+.secrets/
 
 # Python
 __pycache__/

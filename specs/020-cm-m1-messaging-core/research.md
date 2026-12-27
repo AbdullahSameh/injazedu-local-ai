@@ -191,5 +191,33 @@ Done by the agent:
 - No service logged a warning or an error.
 - `queues` is `degraded` in development because of old failed tasks of the test suites (43 and 2171), as in 018 `research.md` §4.3.
 
-**Waiting for the operator:** steps 2 and 5, in the browser.
+**The operator (2026-12-26):** Messaging says Working in both languages (step 2). They asked about the failed test tasks under Queues,
+which are now P6 in `docs/plan/side/test-issue.md`. Step 5 has no report of its own; they merged after it.
+
+### 4.4 Production (T1246, 2026-12-26)
+
+Deployed alone by the operator as `4140e59` (PR #34), `0018 → 0019`, at about 16:33 UTC, after the dump
+`…T163248Z-before-75e8d1b4957a`. The agent then read production, read-only, from 16:33 to 16:36 UTC:
+
+| Check | Result |
+|---|---|
+| Revision | `0019`, 18 new tables, all of them empty |
+| `/health` | `ok`, every component `ok`, `messaging` included |
+| System health | all nine parts `working` |
+| Scheduler | 3 jobs; `channel_dispatch` goes out every 5 seconds |
+| Worker | serves `default`, `channel_inbound` and `channel_outbound`; 88 MB of 768 MB |
+| Queues | five, nothing waits, no failed task |
+| Privileges | the panel cannot read a delivery or change a reply; the worker can change a reply's state and not its text |
+| Retention | nine classes, none approved; the two purge classes are off; no purge; `purge_content` has its pinned hash |
+| Logs | no warning or error in any of the six services |
+| Live traffic | the first Telegram update after the deploy (16:35:11, a `chat_member`) was processed in 0.5 s. **No message had come yet, so a prediction after the deploy was not seen** |
+
+**The next day (2026-12-27, 00:53–01:05 UTC, read-only): good (SC-1214).**
+- `retention_daily` started at 00:00 UTC and counted all nine classes without an error. Nothing is approved, and nothing was purged.
+- `inbound_events`, `channel_accounts`, `outbound_messages` and `contacts` are still empty. All nine parts of System health are `working`, `/health`
+  is `ok`, no failed task waits, and no Telegram update is unprocessed.
+- 20 Telegram messages came after the deploy, and 11 predictions were made for them.
+- **Found on the way, not from CM-M1:** three moderation tasks ended in a database deadlock on 2026-12-26 (`sweep_unjudged_bursts` twice,
+  `evaluate_attention` once). Dramatiq tried them again and they went through. Postgres's log has such deadlocks on every day since
+  2026-11-11, between 1 and 36 a day. Recorded in `docs/plan/side/moderation-deadlocks.md`.
 

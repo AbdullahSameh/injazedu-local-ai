@@ -45,6 +45,11 @@ def control_conn(at_head: None) -> Iterator[Connection]:
     yield from _connection("ai_control")
 
 
+@pytest.fixture
+def ingress_conn(at_head: None) -> Iterator[Connection]:
+    yield from _connection("ai_ingress")
+
+
 def add_user(conn: Connection, name: str) -> int:
     return conn.execute(
         text("""

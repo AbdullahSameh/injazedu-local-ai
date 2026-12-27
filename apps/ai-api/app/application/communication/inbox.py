@@ -1,4 +1,8 @@
-"""The one way a delivery is stored (CM-M1, PF-M4-E2; specs/020 contracts/messaging-core.md I)."""
+"""The one way a delivery is stored (CM-M1, PF-M4-E2; specs/020 contracts/messaging-core.md I).
+
+The public webhook service runs this as `ai_ingress`, which may add a row and read nothing. So the
+statement names no conflict target and returns no column (PF-M4a, specs/021 research F75).
+"""
 
 from __future__ import annotations
 
@@ -23,15 +27,15 @@ def record_inbound(conn: Connection, provider: Provider, raw_body: bytes) -> boo
         body = json.dumps(_storable(json.loads(raw_body)), allow_nan=False)
     except (ValueError, RecursionError):
         raise UnreadableBody from None
-    stored = conn.scalar(
+    result = conn.execute(
         text("""
         INSERT INTO inbound_events (provider, body_sha256, body, signature_ok)
         VALUES (:provider, :sha256, CAST(:body AS jsonb), true)
-        ON CONFLICT ON CONSTRAINT uq_inbound_event_body DO NOTHING RETURNING id
+        ON CONFLICT DO NOTHING
         """),
         {"provider": provider, "sha256": sha256(raw_body).hexdigest(), "body": body},
     )
-    return stored is not None
+    return result.rowcount == 1
 
 
 def _storable(value: Any) -> Any:

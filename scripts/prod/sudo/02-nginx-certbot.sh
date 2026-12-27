@@ -1,27 +1,32 @@
 #!/usr/bin/env bash
-# Publishes the two sites through the host's existing nginx and gets their certificates. Run by the
-# operator from the deployed checkout, once both DNS records point at this server
+# Publishes the three sites through the host's existing nginx and gets their certificates. Run by the
+# operator from the deployed checkout, once all DNS records point at this server
 # (docs/runbooks/production-deployment.md §3, §4):
 #
 #   ssh -t sambo@84.46.248.13 'cd /var/www/injazedu-ai/repo && sudo bash scripts/prod/sudo/02-nginx-certbot.sh'
 #
 # It changes exactly this, and nothing else:
-#   1. adds three files, copied from infra/nginx/ — never overwriting an existing one:
+#   1. adds five files, copied from infra/nginx/ — never overwriting an existing one:
 #        /etc/nginx/conf.d/injazedu-ai-limits.conf          (rate-limit zones only)
+#        /etc/nginx/conf.d/injazedu-ai-hooks.conf           (PF-M4a: a zone and a log format)
 #        /etc/nginx/sites-available/ai-control.injazedu.co
 #        /etc/nginx/sites-available/ai.injazedu.co
-#   2. links the two sites into /etc/nginx/sites-enabled/;
+#        /etc/nginx/sites-available/hooks.injazedu.co       (PF-M4a)
+#   2. links the three sites into /etc/nginx/sites-enabled/;
 #   3. runs `nginx -t` — on failure it removes what steps 1-2 added and stops, before any reload;
 #      then `systemctl reload nginx` (graceful: the other sites keep serving);
 #   4. `certbot --nginx --redirect --hsts` once per domain: adds that domain's certificate and
 #      renewal config, and edits only that domain's site file (TLS listener, HTTP->HTTPS redirect,
 #      HSTS without includeSubDomains). The existing timer renews them with the others.
+#      hooks.injazedu.co gets --no-redirect instead: its file has its own redirect and HSTS, because
+#      certbot's redirect repeats and logs the query, where a provider puts our verify token.
+# Run again after a release that adds a site, it adds that site and leaves the others unchanged.
 # The other sites' files are never read or written.
 set -euo pipefail
 
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 1; }
 cd "$(dirname "$0")/../../.."
-domains=(ai-control.injazedu.co ai.injazedu.co)
+domains=(ai-control.injazedu.co ai.injazedu.co hooks.injazedu.co)
 
 echo "== preflight: DNS points here"
 local_ips="$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1)"
@@ -39,6 +44,8 @@ curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:18080/up && echo "  panel: 
   || echo "  panel: not answering on 127.0.0.1:18080 (certificates still work; check the stack)"
 curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:18000/health/live && echo "  api: ok" \
   || echo "  api: not answering on 127.0.0.1:18000 (certificates still work; check the stack)"
+curl -fsS -o /dev/null --max-time 6 http://127.0.0.1:18090/health && echo "  webhooks: ok" \
+  || echo "  webhooks: not ready on 127.0.0.1:18090 (certificates still work; check the stack)"
 
 added=()
 place() {
@@ -64,6 +71,7 @@ link() {
 
 echo "== 1-2. nginx files"
 place infra/nginx/injazedu-ai-limits.conf /etc/nginx/conf.d/injazedu-ai-limits.conf
+place infra/nginx/injazedu-ai-hooks.conf /etc/nginx/conf.d/injazedu-ai-hooks.conf
 for d in "${domains[@]}"; do
   place "infra/nginx/${d}.conf" "/etc/nginx/sites-available/${d}"
   link "/etc/nginx/sites-available/${d}" "/etc/nginx/sites-enabled/${d}"
@@ -82,7 +90,9 @@ for d in "${domains[@]}"; do
   if [ -d "/etc/letsencrypt/live/${d}" ]; then
     echo "  ${d}: certificate exists; left unchanged"
   else
-    certbot --nginx --cert-name "$d" -d "$d" --redirect --hsts
+    options=(--redirect --hsts)
+    [ "$d" != hooks.injazedu.co ] || options=(--no-redirect)
+    certbot --nginx --cert-name "$d" -d "$d" "${options[@]}"
   fi
 done
 

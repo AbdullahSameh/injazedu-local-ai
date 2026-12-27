@@ -5,6 +5,8 @@ description = "InjazEdu Local AI — API and worker service"
 requires-python = "==3.12.*"
 dependencies = [
     "fastapi>=0.115",
+    # PF-M4a: the public webhook service uses it alone. FastAPI has always brought it.
+    "starlette>=0.40",
     "uvicorn[standard]>=0.32",
     "dramatiq[redis]>=1.17",
     "redis>=5.0",

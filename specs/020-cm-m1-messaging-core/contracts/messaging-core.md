@@ -41,6 +41,8 @@ class ChannelAdapter(Protocol):
 
 - **I1** `record_inbound(conn, provider, raw_body)` is the one way in. It takes the SHA-256 of the bytes, decodes the JSON,
   removes `\u0000`, inserts, and ignores a repeated one. It returns whether the row is new.
+  *Amended by PF-M4a (2026-12-27): the statement is `INSERT … ON CONFLICT DO NOTHING`, without a conflict target and without
+  `RETURNING`, because `ai_ingress` may not read (021 F75). "New" is the number of rows inserted. The behaviour is the same.*
 - **I2** It is called only after the signature was found valid. PF-M4a's ingress calls it; in CM-M1 only tests do.
 
 ## D — The dispatcher
@@ -146,6 +148,8 @@ class ChannelAdapter(Protocol):
 - **B5** `app/domain/communication` has no clock, no database and no network.
 - **B6** No exception leaves the three tasks: Dramatiq would log its text, and the database's text repeats stored values (F72).
   They log the kind of the error and the ids.
+
+*Amended by PF-M4a (2026-12-27): two more rules, B7 and B8, for the public webhook service (021 `contracts/ingress.md` B).*
 
 ## H — Health
 

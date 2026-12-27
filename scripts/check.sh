@@ -29,8 +29,9 @@ _from_file() {
 : "${REDIS_URL:=redis://localhost:6379/0}"
 : "${AI_APP_PASSWORD:=$(_from_file AI_APP_PASSWORD .env)}"
 : "${AI_CONTROL_PASSWORD:=$(_from_file AI_CONTROL_PASSWORD .env)}"
+: "${AI_INGRESS_PASSWORD:=$(_from_file AI_INGRESS_PASSWORD .env)}"
 : "${TEST_DATABASE_URL:=$(_from_file TEST_DATABASE_URL .env.testing)}"
-export DATABASE_URL REDIS_URL AI_APP_PASSWORD AI_CONTROL_PASSWORD TEST_DATABASE_URL
+export DATABASE_URL REDIS_URL AI_APP_PASSWORD AI_CONTROL_PASSWORD AI_INGRESS_PASSWORD TEST_DATABASE_URL
 
 echo "== ruff =="
 (cd apps/ai-api && uv run ruff check .)
@@ -49,6 +50,8 @@ echo "== architecture (SC-001, SC-005) =="
 #   - app/scripts/smoke_moderation.py          — TG-M5's live-model smoke test's own reachability
 #                                                 pre-check, mirroring smoke_llm.py (tasks.md T041)
 _ARCH_IMPORT_ALLOWLIST='apps/ai-api/app/application/probes/model_runtime\.py'
+# PF-M4a (D-PF-107): it asks our own webhook service for its state, inside the Docker network. No model.
+_ARCH_IMPORT_ALLOWLIST="${_ARCH_IMPORT_ALLOWLIST}|apps/ai-api/app/application/probes/ingress\.py"
 _ARCH_IMPORT_ALLOWLIST="${_ARCH_IMPORT_ALLOWLIST}|apps/ai-api/app/scripts/smoke_llm\.py"
 _ARCH_IMPORT_ALLOWLIST="${_ARCH_IMPORT_ALLOWLIST}|apps/ai-api/app/scripts/check_profiles_pulled\.py"
 _ARCH_IMPORT_ALLOWLIST="${_ARCH_IMPORT_ALLOWLIST}|apps/ai-api/app/scripts/smoke_moderation\.py"

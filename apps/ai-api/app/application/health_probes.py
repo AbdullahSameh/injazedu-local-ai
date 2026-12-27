@@ -14,6 +14,7 @@ from app.application.health_service import ComponentReport, ProbeSpec
 from app.application.probes import broker as broker_probe
 from app.application.probes import database as database_probe
 from app.application.probes import gateway_state as gateway_state_probe
+from app.application.probes import ingress as ingress_probe
 from app.application.probes import model_runtime as model_runtime_probe
 from app.application.probes import queues as queues_probe
 from app.application.probes import scheduler as scheduler_probe
@@ -33,18 +34,23 @@ def optional_probes(state: Any) -> list[ProbeSpec]:
     return probes
 
 
-def build_probes(state: Any, *, model_timeout_s: float | None = None) -> list[ProbeSpec]:
-    """Every probe, in `/health`'s order. `model_timeout_s` raises the model probe's own HTTP limit
-    for the recorder; `/health` leaves it at the probe's default."""
+def build_probes(state: Any, *, http_timeout_s: float | None = None) -> list[ProbeSpec]:
+    """Every probe, in `/health`'s order. `http_timeout_s` raises the HTTP limits of the model's and
+    the webhook service's probes for the recorder; `/health` leaves them at their defaults."""
     settings = state.settings
     engine = state.engine
     redis_client = state.redis
 
     def model_runtime() -> Awaitable[ComponentReport]:
         arguments = (settings.ollama_base_url, engine, settings.gateway_capture_payloads)
-        if model_timeout_s is None:
+        if http_timeout_s is None:
             return model_runtime_probe.check(*arguments)
-        return model_runtime_probe.check(*arguments, timeout_s=model_timeout_s)
+        return model_runtime_probe.check(*arguments, timeout_s=http_timeout_s)
+
+    def ingress() -> Awaitable[ComponentReport]:
+        if http_timeout_s is None:
+            return ingress_probe.check(engine)
+        return ingress_probe.check(engine, timeout_s=http_timeout_s)
 
     return [
         ProbeSpec("database", database_probe.REQUIRED, lambda: database_probe.check(engine)),
@@ -75,5 +81,7 @@ def build_probes(state: Any, *, model_timeout_s: float | None = None) -> list[Pr
                 redis_client, engine, call_timeout_s=settings.gateway_call_timeout_s
             ),
         ),
+        # PF-M4a, optional: the public webhook service (specs/021 contracts/ingress.md H1, H2).
+        ProbeSpec("ingress", ingress_probe.REQUIRED, ingress),
         *optional_probes(state),
     ]

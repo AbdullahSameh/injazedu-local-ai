@@ -3,7 +3,8 @@
 **Feature Branch**: `cm-m1/messaging-core` (suggested; the operator creates it)
 **Created**: 2026-12-25
 **Status**: Approved by the operator on 2026-12-26 (CM-M1-O1, CM-M1-O2, EC-1…EC-15), with EC-3 changed as they asked: no consent
-steps beyond what Meta and the law require. Built and verified in development; not deployed.
+steps beyond what Meta and the law require. Live in production since 2026-12-26 (`4140e59`, PR #34); closed
+2026-12-27, after the check of the first night.
 **Input**: "Start the milestone" (operator, 2026-12-25). The sources are:
 - the plan of record, `docs/plan/communication/omnichannel-communication-plan.md` §15 (CM-M1), with §3–§7 and §12–§14;
 - the master plan's §5.5 (R-1…R-12), §6 (reliability) and §14.4 (PF-M4-E2 and E4, delivered here);

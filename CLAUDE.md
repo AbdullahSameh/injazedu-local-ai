@@ -1,10 +1,36 @@
 <!-- SPECKIT START -->
-Active feature: **CM-M1 — The messaging core, with a fake channel** (`specs/020-cm-m1-messaging-core/`), suggested branch
+Active feature: **PF-M4a — The public webhook address and the media store** (`specs/021-pf-m4a-public-ingress/`), suggested branch
+`pf-m4a/public-ingress` (the operator creates it). Step 6 of the platform order, before CM-M2.
+
+> **Status (2026-12-27): built and tested in development (T1301–T1337, T1345–T1347); not committed, not deployed.** Evidence in
+> `research.md` §4. The operator approved it on 2026-12-27 with five points (EC-5…EC-9). **The production deploy needs an approval of
+> its own** (T1338–T1344, T1348 are the operator's); CM-M1's next-day check (T1246) is good.
+> - `scripts/check_communication.sh` has two more rules: B7 (what the service may load) and B8 (what its log calls may name).
+> - `make check-ingress-logs` proves with the real image, nginx and Postgres that no secret reaches a log. Run it after every change of
+>   the service, its two nginx files or its role.
+> - `make ingress-role` creates the login on the running Postgres; `0020` refuses without it. Postgres is never restarted for it.
+> - Start containers from a clean shell: exported test variables (`REDIS_URL`, …) win over `.env`.
+
+Read first for PF-M4a:
+- `spec.md`: FR-1301…FR-1332, SC-1301…SC-1315. The plan of record is the master plan's §14.4 (E1, E3, E6, E7, E8).
+- `plan.md` (six steps, one deploy), `research.md` (F75–F88, D-PF-96…D-PF-115), `data-model.md` (revision `0020`, one GRANT),
+  `tasks.md` (T1301–T1348) and `quickstart.md`.
+- `contracts/ingress.md` (W, V, D, S, X, Q, H, T, G, B, N, L) and `contracts/media-store.md` (K, P, R, N, L).
+
+In one line: **a small public service stores signed deliveries and can do nothing else; files are kept apart per organisation; both stay
+closed until CM-M2 and CM-M3.**
+- **200 only after the commit;** any failure is 503, because Meta sends again for up to 7 days.
+- **`ai_ingress` may only add** four columns of `inbound_events`, so `record_inbound()` may use neither `RETURNING` nor a conflict target.
+- **A channel is open only while its secret files exist.** The service does not load `Settings` and never uses Redis.
+- **nginx keeps no error log for this hostname,** and its access log names no query: the verify token is in the query (F77, F85).
+- **The drill on the server has a guard** (contract G) that stops it at fixed limits. They can only be made stricter.
+- **The download route says no to everyone** until CM-M3 gives `MessageAttachmentPolicy::download` its permission.
+
+Previous active feature: **CM-M1 — The messaging core, with a fake channel** (`specs/020-cm-m1-messaging-core/`), suggested branch
 `cm-m1/messaging-core` (the operator creates it). Step 5 of the platform order, the first WhatsApp step.
 
-> **Status (2026-12-26): built and verified in development; not committed, not deployed.** T1201–T1243 are done; evidence in
-> `research.md` §4. Open: the operator's look at System health (T1244), commit and merge (T1245), the deploy, alone and with nothing
-> switched on (T1246), and the closing notes (T1247).
+> **Status (2026-12-26): live in production.** Merged as `4140e59` (PR #34) and deployed alone (`0018 → 0019`), with nothing switched
+> on. T1201–T1247 are done; evidence in `research.md` §4. The check after the first nightly count was good (§4.4).
 > - The operator approved the data model, the wording of P1–P14, the stop and start words and EC-1…EC-15 on 2026-12-26, and changed
 >   EC-3: **no consent steps beyond what Meta and the law require.** An agent replies freely within 24 hours; a follow-up of the
 >   customer's own request needs no recorded consent; marketing always does (`research.md` F74).

@@ -42,7 +42,10 @@ class SystemHealthPageTest extends TestCase
         return trim(preg_replace('~\s+~u', ' ', html_entity_decode(strip_tags(preg_replace('~<(script|style)\b.*?</\1>~s', '', $html)), ENT_QUOTES)));
     }
 
-    /** Amended by CM-M1 (2026-12-26, 020 FR-1235): the ninth part, Messaging, with its notes. */
+    /**
+     * Amended by CM-M1 (2026-12-26, 020 FR-1235): the part Messaging, with its notes. Amended by PF-M4a (2026-12-27,
+     * 021 FR-1323): the part Webhook address, with its notes.
+     */
     public function test_the_parts_are_listed_in_their_order_with_their_words(): void
     {
         $this->healthReport([
@@ -52,6 +55,12 @@ class SystemHealthPageTest extends TestCase
                 ['code' => 'tasks_failed', 'queue' => 'default', 'count' => 3],
                 ['code' => 'tasks_waiting', 'queue' => 'moderation_classify', 'count' => 5, 'oldest_s' => 1200],
             ]],
+            'ingress' => ['working', [
+                ['code' => 'channels_open', 'count' => 1],
+                ['code' => 'signatures_refused', 'count' => 12],
+                ['code' => 'unreadable_refused', 'count' => 2],
+                ['code' => 'last_delivery', 'age_s' => 300],
+            ]],
             'messaging' => ['attention', [
                 ['code' => 'events_waiting', 'count' => 4, 'oldest_s' => 180],
                 ['code' => 'sends_unconfirmed', 'count' => 1],
@@ -59,12 +68,16 @@ class SystemHealthPageTest extends TestCase
         ]);
 
         $page = $this->page()
-            ->assertSeeInOrder(['Database', 'Redis', 'Worker', 'AI classifier', 'Scheduler', 'Queues', 'AI model', 'Telegram bot', 'Messaging'])
+            ->assertSeeInOrder(['Database', 'Redis', 'Worker', 'AI classifier', 'Scheduler', 'Queues', 'AI model', 'Telegram bot', 'Webhook address', 'Messaging'])
             ->assertCanSeeTableRecords(SystemHealthPart::all())
             ->assertSee('No process is running. Alerts, question checks and daily jobs are waiting.')
             ->assertSee('This part could not be checked.')
             ->assertSee('Main queue: failed tasks kept for review: 3')
             ->assertSee('Classification: waiting: 5, oldest 20m')
+            ->assertSee('Channels open: 1')
+            ->assertSee('Refused in the last hour because the signature was wrong: 12')
+            ->assertSee('Refused in the last hour although the signature was right, because it could not be read: 2')
+            ->assertSee('Last delivery stored 5 minutes ago')
             ->assertSee('Channel messages waiting to be processed: 4, oldest 3m')
             ->assertSee('Replies not confirmed in the last 24 hours: 1');
         foreach (['database' => 'Working', 'worker' => 'Stopped', 'scheduler' => 'Unknown', 'queues' => 'Needs attention'] as $part => $word) {
@@ -116,7 +129,7 @@ class SystemHealthPageTest extends TestCase
         $this->healthReport();
         $this->healthPart('backups', 'stopped', age: 30);
 
-        $this->page()->assertCountTableRecords(9)->assertDontSee('backups')->assertDontSee('Stopped');
+        $this->page()->assertCountTableRecords(10)->assertDontSee('backups')->assertDontSee('Stopped');
     }
 
     public function test_a_part_or_code_this_panel_does_not_know_is_shown_as_its_code(): void

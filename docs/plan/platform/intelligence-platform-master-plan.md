@@ -1491,6 +1491,8 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
     engine here and purged from PF-M6a (R-11's approved exception; ISS-54).
   - **Amended by CM-M1 (2026-12-26)**: a `state` column (`pending`, `processed`, `failed`, `unroutable`). Built in revision `0019`.
 - **PF-M4-E3 (a)** A role `ai_ingress` with INSERT only on `inbound_events`, plus sequence usage.
+  **Amended by PF-M4a (2026-12-27)**. INSERT on four columns only, and no sequence right: an identity column needs none. The login
+  is created on the running database by a script, so Postgres is not restarted (revision `0020` holds its one GRANT).
 - **PF-M4-E4 (a)** A dispatcher job in `ai-scheduler`. Every 1 s it re-dispatches rows that are not processed and
   were not dispatched within T, using `FOR UPDATE SKIP LOCKED`, and stops at the attempt cap.
   **Amended by CM-M1 (2026-12-26)**, EC-6: every 5 s, the scheduler's own round. T is 60 s and the cap is 5. The scheduler only sends the task
@@ -1500,6 +1502,7 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
 - **PF-M4-E6 (a)** A media-store port with a local-volume implementation: content-addressed, tenant-prefixed paths
   and an authorised download route in the panel. Media files are a data class (R-11): CM-M2 registers their rule, kept with the
   conversation (multi-tenant §10.1 row 7); CM-M3 adds the sensitive-documents class (row 7a, OCD-22).
+  **Amended by PF-M4a (2026-12-27)**. The download route says no to everyone until CM-M3 gives it the permission of its inbox.
 - **PF-M4-E7 (a)** An nginx template `infra/nginx/hooks.injazedu.co.conf`:
   - a path allowlist;
   - a 4 MB body limit;

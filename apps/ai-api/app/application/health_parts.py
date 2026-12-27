@@ -28,6 +28,7 @@ PARTS: tuple[str, ...] = (
     "queues",
     "model",
     "telegram",
+    "ingress",
     "messaging",
 )
 
@@ -76,6 +77,14 @@ NOTE_FIELDS: dict[str, tuple[str, ...]] = {
     "last_poll": ("age_s",),
     "not_admin": ("count",),
     "updates_waiting": ("count", "oldest_s"),
+    # PF-M4a (specs/021 contracts/ingress.md H1).
+    "ingress_gone": (),
+    "ingress_cannot_store": (),
+    "channels_open": ("count",),
+    "no_channel_open": (),
+    "signatures_refused": ("count",),
+    "unreadable_refused": ("count",),
+    "last_delivery": ("age_s",),
     # CM-M1 (specs/020 contracts/messaging-core.md H2).
     "events_waiting": ("count", "oldest_s"),
     "events_failed": ("count",),
@@ -155,6 +164,7 @@ def judge(
         **through_redis,
         "model": _model(components["model_runtime"], components["gateway_state"]),
         "telegram": _telegram(components.get("telegram_ingestion"), updates_oldest_limit_s),
+        "ingress": _ingress(components.get("ingress")),
         "messaging": _messaging(components.get("messaging")),
     }
 
@@ -270,6 +280,27 @@ def _telegram(report: ComponentReport | None, updates_oldest_limit_s: int) -> Ve
     notes.append(last_poll)
     if not_admin or oldest_s > updates_oldest_limit_s:
         return Verdict(ATTENTION, tuple(notes))
+    return Verdict(WORKING, tuple(notes))
+
+
+def _ingress(report: ComponentReport | None) -> Verdict:
+    """PF-M4a (specs/021 contracts/ingress.md H1). The two counters are told and never judged: a
+    stranger can send wrong signatures, so their number says nothing about the service."""
+    if report is None or report.ingress is None:
+        return _CHECK_FAILED
+    found = report.ingress
+    if not found["answers"]:
+        return Verdict(STOPPED, (note("ingress_gone"),))
+    if not found["can_store"]:
+        return Verdict(STOPPED, (note("ingress_cannot_store"),))
+    channels = found["channels_open"]
+    notes = [note("channels_open", count=channels) if channels else note("no_channel_open")]
+    if found["signatures_refused_1h"]:
+        notes.append(note("signatures_refused", count=found["signatures_refused_1h"]))
+    if found["unreadable_1h"]:
+        notes.append(note("unreadable_refused", count=found["unreadable_1h"]))
+    if found["last_delivery_age_s"] is not None:
+        notes.append(note("last_delivery", age_s=found["last_delivery_age_s"]))
     return Verdict(WORKING, tuple(notes))
 
 

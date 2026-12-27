@@ -7,6 +7,7 @@ use App\Filament\Auth\EmailCodeMethod;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\MySignInSecurity;
 use App\Filament\Auth\SetUpAuthenticator;
+use App\Http\Controllers\DownloadAttachment;
 use App\Http\Controllers\RedirectOldAddress;
 use App\Http\Controllers\SwitchPanelLocale;
 use App\Http\Middleware\AssertNoTenantDatabaseContext;
@@ -93,6 +94,12 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('/locale/{locale}', SwitchPanelLocale::class)
                     ->whereIn('locale', array_keys(PanelLocale::SUPPORTED))
                     ->name('locale');
+            })
+            // PF-M4a (specs/021 contracts/media-store.md R1). `MessageAttachmentPolicy` says no to everyone until CM-M3.
+            ->authenticatedTenantRoutes(function (): void {
+                Route::get('/attachments/{attachment}', DownloadAttachment::class)
+                    ->where('attachment', '[0-9]{1,18}')
+                    ->name('attachments.download');
             })
             // Offers the language not in use, named in its own script; posted like Filament's
             // own logout item.

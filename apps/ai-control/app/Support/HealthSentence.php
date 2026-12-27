@@ -39,6 +39,7 @@ final class HealthSentence
         'queues' => 'Queues',
         'model' => 'AI model',
         'telegram' => 'Telegram bot',
+        'ingress' => 'Webhook address',
         'messaging' => 'Messaging',
     ];
 
@@ -81,6 +82,13 @@ final class HealthSentence
         'last_poll' => 'Last asked Telegram :ago',
         'not_admin' => 'Groups where the bot is not an administrator: :count',
         'updates_waiting' => 'Messages waiting to be processed: :count, oldest :duration',
+        'ingress_gone' => 'It does not answer. The channels keep their messages and send them again.',
+        'ingress_cannot_store' => 'It cannot store what arrives. The channels will send it again later.',
+        'channels_open' => 'Channels open: :count',
+        'no_channel_open' => 'No channel is open yet.',
+        'signatures_refused' => 'Refused in the last hour because the signature was wrong: :count',
+        'unreadable_refused' => 'Refused in the last hour although the signature was right, because it could not be read: :count',
+        'last_delivery' => 'Last delivery stored :ago',
         'events_waiting' => 'Channel messages waiting to be processed: :count, oldest :duration',
         'events_failed' => 'Channel messages that could not be processed: :count',
         'events_unroutable' => 'Channel messages for a number that is not registered here: :count',
