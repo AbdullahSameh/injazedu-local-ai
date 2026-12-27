@@ -183,12 +183,12 @@ task.
 
 ## Phase 8: The operator's steps
 
-- [ ] T1338 **(operator, O1)** Create the DNS record.
-- [ ] T1339 **(operator)** Commit and merge.
-- [ ] T1340 **(operator)** After T1246 has passed: the login's script, then deploy alone (quickstart §2, steps 3 and 4). The agent
+- [X] T1338 **(operator, O1)** Create the DNS record.
+- [X] T1339 **(operator)** Commit and merge.
+- [X] T1340 **(operator)** After T1246 has passed: the login's script, then deploy alone (quickstart §2, steps 3 and 4). The agent
   runs the read-only checks, and sees that the service cannot be reached from outside (FR-1316).
-- [ ] T1348 The agent compares the start time of Postgres before and after the deploy (FR-1332, SC-1314).
-- [ ] T1341 **(operator, O2)** Open the address (step 5). The agent checks the certificate, the redirect and the 404s from outside
+- [X] T1348 The agent compares the start time of Postgres before and after the deploy (FR-1332, SC-1314).
+- [X] T1341 **(operator, O2)** Open the address (step 5). The agent checks the certificate, the redirect and the 404s from outside
   (SC-1310).
 - [ ] T1342 **(operator)** Run the drill (step 6; A1, A2, A7, SC-1301, SC-1302, SC-1308). The agent records it.
 - [ ] T1343 The next day, the agent reads production again (SC-1313).

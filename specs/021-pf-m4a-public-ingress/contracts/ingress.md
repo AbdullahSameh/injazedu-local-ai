@@ -145,7 +145,8 @@ The unit tests repeat Q4 to Q6 inside `make check`. There is no service for exce
 - **T2** It creates the database `injaz_ai_drill_test` with a copy of the empty table `inbound_events` and its rights, writes two random
   secrets into a temporary folder, and starts `ai-ingress` with both. Its ending, also after an error or Ctrl-C, starts the service with
   its normal settings, drops that database and deletes that folder.
-- **T3** The sender calls the public address, over HTTPS, with synthetic signed deliveries, and signs with code of its own. In order:
+- **T3** The sender calls the public address, over HTTPS, with synthetic signed deliveries, and signs with code of its own. The name is looked up
+  once, before anything is changed (D-PF-116). In order:
   1. one call per row of W1's table that can be made from outside, and W2;
   2. 5 a second for 30 seconds, 10 a second for 30 seconds, then 20 a second for 10 minutes; one of them has 3 MB. Only the 10 minutes count
      for A1;

@@ -20,8 +20,8 @@ cd "$(dirname "$0")/../.."
 
 DC="${DC:-scripts/prod/dc}"
 database=injaz_ai_drill_test container=injazedu-ingress-drill
-arguments=("$@")
-[[ " $* " == *" --url "* ]] || arguments+=(--url https://hooks.injazedu.co)
+public=hooks.injazedu.co
+arguments=("$@") known=()
 
 env_value() { grep "^$1=" .env | head -n 1 | cut -d= -f2- || true; }
 psql() { $DC exec -T postgres psql -qAt -v ON_ERROR_STOP=1 -U "$(env_value POSTGRES_USER)" "$@"; }
@@ -48,6 +48,13 @@ if grep -q '^DEPLOYMENT_ENV=production' .env; then secrets="$(dirname "$PWD")/se
 [ -z "$(find "$secrets" -type f)" ] || refuse "a secret of a channel is set: the address is in use"
 [[ "$(service_says)" == *'"can_store":true,"channels_open":0'* ]] || refuse "the webhook service is not ready, or a channel is open"
 [ -z "$(docker ps -aq --filter "name=^${container}\$")" ] || refuse "a drill is already running"
+if [[ " $* " != *" --url "* ]]; then
+  # Looked up once. The drill opens a new connection for every call, and the server's name service now
+  # and then needs 5 seconds, which would count as a slow answer of ours (research F89).
+  address="$(getent ahostsv4 "$public" | awk 'NR == 1 { print $1 }')" || true
+  [ -n "$address" ] || refuse "the address of ${public} was not found"
+  arguments+=(--url "https://${public}") known=(--add-host "${public}:${address}")
+fi
 
 work="$(mktemp -d)"
 ended="" job=""
@@ -111,7 +118,7 @@ drill() {
   docker run --rm --init --name "$container" --network "$network" --cpus 1 --memory 256m \
     --read-only --cap-drop ALL --cap-add DAC_READ_SEARCH --security-opt no-new-privileges:true \
     -v /sys/fs/cgroup:/host/cgroup:ro -v "$work/secrets:/run/secrets/ingress:ro" \
-    -e "INGRESS_ID=$service" -e "MODEL_ID=$model" \
+    -e "INGRESS_ID=$service" -e "MODEL_ID=$model" ${known[@]+"${known[@]}"} \
     "$(docker inspect -f '{{.Image}}' "$service")" python -m app.scripts.ingress_drill "${arguments[@]}" \
     | while IFS= read -r line; do
         case "$line" in

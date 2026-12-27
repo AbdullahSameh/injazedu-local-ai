@@ -39,11 +39,15 @@ esac
 DOCKER = """#!/usr/bin/env bash
 cd "$(dirname "$0")"
 case "$1 $*" in
-  run*) echo $$ > running; echo "== part 1"; exec sleep 60 ;;
+  run*) echo "$*" > arguments; echo $$ > running; echo "== part 1"; exec sleep 60 ;;
   rm*) kill "$(cat running)"; rm running ;;
   inspect*Config.Env*) cat settings ;;
   inspect*) echo x ;;
 esac
+"""
+GETENT = """#!/usr/bin/env bash
+[ -e "$(dirname "$0")/no-lookup" ] && exit 2
+echo "192.0.2.7       STREAM $2"
 """
 CURL = """#!/usr/bin/env bash
 cd "$(dirname "$0")"
@@ -87,6 +91,8 @@ def _kill(pid: int, _: Terminal) -> None:
 
 def _own_terminal() -> None:
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    # A test run started with `&` ignores Ctrl-C, and bash cannot change that for itself.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 
 @pytest.fixture
@@ -94,6 +100,51 @@ def terminal() -> Iterator[Terminal]:
     terminal = Terminal()
     yield terminal
     terminal.close()
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> Path:
+    (tmp_path / "scripts/prod").mkdir(parents=True)
+    shutil.copy(SCRIPT, tmp_path / "scripts/prod")
+    (tmp_path / ".secrets").mkdir()
+    (tmp_path / "work").mkdir()
+    (tmp_path / ".env").write_text(
+        f"POSTGRES_USER=postgres\nPOSTGRES_DB=injaz_ai\nINGRESS_DATABASE_URL={OWN}\n"
+    )
+    (tmp_path / "settings").write_text(f"DATABASE_URL={OWN}\nown\n")
+    commands = {"compose": COMPOSE, "docker": DOCKER, "curl": CURL, "getent": GETENT}
+    for name, text in commands.items():
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o755)
+    return tmp_path
+
+
+def _start(server: Path, terminal: Terminal, *arguments: str) -> subprocess.Popen[bytes]:
+    drill = subprocess.Popen(
+        ["bash", server / "scripts/prod/ingress-drill.sh", *arguments],
+        env={
+            "PATH": f"{server}:{os.environ['PATH']}",
+            "DC": str(server / "compose"),
+            "TMPDIR": str(server / "work"),
+        },
+        stdin=terminal.its,
+        stdout=terminal.its,
+        stderr=terminal.its,
+        start_new_session=True,
+        preexec_fn=_own_terminal,
+    )
+    os.close(terminal.its)
+    return drill
+
+
+def _wait_until_it_runs(server: Path) -> None:
+    for _ in range(100):
+        if (server / "running").exists():
+            break
+        time.sleep(0.1)
+    assert (server / "db").exists()
+    assert "drill" in (server / "settings").read_text()
+    time.sleep(0.2)
 
 
 @pytest.mark.parametrize(
@@ -105,47 +156,47 @@ def terminal() -> Iterator[Terminal]:
     ],
 )
 def test_everything_is_as_before(
-    tmp_path: Path, terminal: Terminal, end: Callable[[int, Terminal], None], status: int
+    server: Path, terminal: Terminal, end: Callable[[int, Terminal], None], status: int
 ) -> None:
-    (tmp_path / "scripts/prod").mkdir(parents=True)
-    shutil.copy(SCRIPT, tmp_path / "scripts/prod")
-    (tmp_path / ".secrets").mkdir()
-    (tmp_path / "work").mkdir()
-    (tmp_path / ".env").write_text(
-        f"POSTGRES_USER=postgres\nPOSTGRES_DB=injaz_ai\nINGRESS_DATABASE_URL={OWN}\n"
-    )
-    (tmp_path / "settings").write_text(f"DATABASE_URL={OWN}\nown\n")
-    for name, text in {"compose": COMPOSE, "docker": DOCKER, "curl": CURL}.items():
-        (tmp_path / name).write_text(text)
-        (tmp_path / name).chmod(0o755)
-
-    drill = subprocess.Popen(
-        ["bash", tmp_path / "scripts/prod/ingress-drill.sh"],
-        env={
-            "PATH": f"{tmp_path}:{os.environ['PATH']}",
-            "DC": str(tmp_path / "compose"),
-            "TMPDIR": str(tmp_path / "work"),
-        },
-        stdin=terminal.its,
-        stdout=terminal.its,
-        stderr=terminal.its,
-        start_new_session=True,
-        preexec_fn=_own_terminal,
-    )
-    os.close(terminal.its)
+    drill = _start(server, terminal)
     try:
-        for _ in range(100):
-            if (tmp_path / "running").exists():
-                break
-            time.sleep(0.1)
-        assert (tmp_path / "db").exists()
-        assert "drill" in (tmp_path / "settings").read_text()
-        time.sleep(0.2)
+        _wait_until_it_runs(server)
         end(drill.pid, terminal)
         assert drill.wait(timeout=20) == status
     finally:
         drill.kill()
 
-    assert (tmp_path / "settings").read_text() == f"DATABASE_URL={OWN}\nown\n"
-    assert not (tmp_path / "db").exists()
-    assert not list((tmp_path / "work").iterdir())
+    assert (server / "settings").read_text() == f"DATABASE_URL={OWN}\nown\n"
+    assert not (server / "db").exists()
+    assert not list((server / "work").iterdir())
+
+
+@pytest.mark.parametrize(
+    ("arguments", "known"),
+    [
+        pytest.param((), True, id="the public address"),
+        pytest.param(("--url", "http://ai-ingress:8080"), False, id="another address"),
+    ],
+)
+def test_the_name_is_looked_up_once(
+    server: Path, terminal: Terminal, arguments: tuple[str, ...], known: bool
+) -> None:
+    """T3: a slow name service is not a slow answer of ours (research F89)."""
+    drill = _start(server, terminal, *arguments)
+    try:
+        _wait_until_it_runs(server)
+        given = (server / "arguments").read_text()
+        assert ("--add-host hooks.injazedu.co:192.0.2.7 " in given) is known
+        assert ("--add-host" in given) is known
+        _kill(drill.pid, terminal)
+        drill.wait(timeout=20)
+    finally:
+        drill.kill()
+
+
+def test_a_name_that_is_not_found_changes_nothing(server: Path, terminal: Terminal) -> None:
+    (server / "no-lookup").touch()
+    drill = _start(server, terminal)
+    assert drill.wait(timeout=20) == 2
+    assert not (server / "db").exists()
+    assert not (server / "running").exists()

@@ -2,9 +2,9 @@
 Active feature: **PF-M4a — The public webhook address and the media store** (`specs/021-pf-m4a-public-ingress/`), suggested branch
 `pf-m4a/public-ingress` (the operator creates it). Step 6 of the platform order, before CM-M2.
 
-> **Status (2026-12-27): built and tested in development (T1301–T1337, T1345–T1347); not committed, not deployed.** Evidence in
-> `research.md` §4. The operator approved it on 2026-12-27 with five points (EC-5…EC-9). **The production deploy needs an approval of
-> its own** (T1338–T1344, T1348 are the operator's); CM-M1's next-day check (T1246) is good.
+> **Status (2026-12-27): live in production, with no channel open.** Merged as `c385296` (PR #35) and deployed alone (`0019 → 0020`);
+> `https://hooks.injazedu.co` answers. Evidence in `research.md` §4. **Open:** the drill (T1342) was stopped by its guard, because of slow name
+> lookups on the server (F89, D-PF-116), and must pass before any real secret is set; then T1343 and T1344.
 > - `scripts/check_communication.sh` has two more rules: B7 (what the service may load) and B8 (what its log calls may name).
 > - `make check-ingress-logs` proves with the real image, nginx and Postgres that no secret reaches a log. Run it after every change of
 >   the service, its two nginx files or its role.
@@ -13,7 +13,7 @@ Active feature: **PF-M4a — The public webhook address and the media store** (`
 
 Read first for PF-M4a:
 - `spec.md`: FR-1301…FR-1332, SC-1301…SC-1315. The plan of record is the master plan's §14.4 (E1, E3, E6, E7, E8).
-- `plan.md` (six steps, one deploy), `research.md` (F75–F88, D-PF-96…D-PF-115), `data-model.md` (revision `0020`, one GRANT),
+- `plan.md` (six steps, one deploy), `research.md` (F75–F89, D-PF-96…D-PF-116), `data-model.md` (revision `0020`, one GRANT),
   `tasks.md` (T1301–T1348) and `quickstart.md`.
 - `contracts/ingress.md` (W, V, D, S, X, Q, H, T, G, B, N, L) and `contracts/media-store.md` (K, P, R, N, L).
 

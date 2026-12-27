@@ -1,6 +1,6 @@
 # Research: PF-M4a — The public webhook address and the media store
 
-**Date**: 2026-12-26 · **Spec**: [spec.md](spec.md) · **Decisions**: D-PF-96…D-PF-115 · **Findings**: F75…F88, continuing 020's
+**Date**: 2026-12-26 · **Spec**: [spec.md](spec.md) · **Decisions**: D-PF-96…D-PF-116 · **Findings**: F75…F89, continuing 020's
 F60–F74.
 
 Read in our code, on Meta's own pages and, read-only, on the server on 2026-12-26. Database probes ran on `injaz_ai_test` in one
@@ -96,6 +96,12 @@ answer. `/proc` and the kernel's counters per container can be read without extr
 only reason for a restart was that the compose file would have given the password to the Postgres container, and Compose recreates a container
 when its settings change. → D-PF-106
 
+**F89 — The server's name service stalls now and then** (2026-12-27, after the first drill). Measured from a container on the server, 5 a second
+for 5 minutes: of 1500 lookups that no cache could answer, 55 took over 0.3 s, and those of 18:50:22–18:50:26 UTC took 5.1 s each. Connections to
+the same address without a lookup, in the same seconds, stayed under 0.5 s. Asked directly, the two name servers of the host answer within
+1–18 ms. The random names of this measurement may have made it worse. A provider asks its own name service, so this does not touch deliveries.
+CM-M2's own calls to Meta start with a lookup here, and must allow for one of 5 seconds. → D-PF-116
+
 ## 2. Decisions
 
 | ID | Decision | Rejected | Why |
@@ -120,6 +126,7 @@ when its settings change. → D-PF-106
 | D-PF-113 | **The role logs tersely,** set by the superuser | Trusting that no row is ever refused | F86. It costs nothing, and only this login is affected |
 | D-PF-114 | **The guard runs in the drill's own process** and reads the kernel's counters | `docker stats` in the shell; a monitoring service | F87. One place decides, and the sender stops at once. PF-M0 brings monitoring |
 | D-PF-115 | Wrong signatures and unreadable deliveries: **two counters, no warning** yet | A warning now | The operator, 2026-12-27. The rule needs real traffic: CM-M2-E9 |
+| D-PF-116 | **The drill looks the public name up once,** before it changes anything | A higher limit for the slowest answers | F89. The drill opens a new connection for every call, so one slow lookup held up all of them. The limits of the guard stay as they are |
 
 ## 3. Risks
 
@@ -255,3 +262,38 @@ database, folder and container were gone.
 - Its Compose configuration has the same hash before and after this change, in development and in production, so a deploy has no reason to
   recreate it.
 - The smoke of §4.6 stopped it later, on purpose.
+
+### 4.10 Production: the deploy (T1338–T1340, T1348; 2026-12-27)
+
+Merged as `c385296` (PR #35), and deployed alone by the operator at 18:15 UTC. Read afterwards without changing anything, at 18:32 UTC:
+
+- **Revision `0020`;** the dump before it is `injaz_ai-20261227T181423Z-before-c385296906aa.dump` (6.9 MB). Its label names the new revision, because the new
+  revision was checked out for the login's script first.
+- **Postgres was not restarted (SC-1314):** its start time is `2026-11-26T11:26:13.821443962Z`, as before the deploy. Redis and the model too.
+- **The login:** it may sign in, has no attribute and no membership, logs tersely, and may insert four columns of `inbound_events`. It can read,
+  change or delete nothing, and run no definer function.
+- **The service:** can store, no channel open, a POST gets 404; user 1000, read-only file system, no capabilities, 52 MB of 192. Its only setting
+  of ours is `DATABASE_URL`. It listens on 127.0.0.1 only, and port 18090 is closed from outside.
+- **All ten parts of System health are working,** and "Webhook address" says that no channel is open. `/health` is `ok`.
+- **Moderation goes on:** an update of 18:28 was stored and classified one second later. No container restarted, and no log has a warning.
+- 0 deliveries, 0 accounts, 0 secrets. 4.8 GB of memory available, as before (F87: 4.7).
+
+### 4.11 Production: the address, and the first drill (T1341, T1342; 2026-12-27)
+
+**The address is open (T1341).** The operator ran the nginx script; the two other sites, their limits file and their certificates were left
+unchanged. From outside, 18:37 UTC:
+- the certificate is for `hooks.injazedu.co`, by Let's Encrypt, until 2027-03-27; HSTS is sent;
+- `/`, `/health` and the webhook path (GET and POST) give 404, because no channel is open;
+- plain HTTP with a token in the query gives 301 to `https://hooks.injazedu.co/`, without the query.
+
+**The first drill did not pass.** Part 1 did, with all 14 lines. The guard stopped part 2 in its first step, at 5 a second: the slowest answer took
+4.0 s, over 2.
+- **The server was not busy** (processor 10 %, disk 2 %, 4.7 GB available) and nothing was lost: 142 answers of 200.
+- **The service was not slow.** nginx's log has 0.12 s as the longest call, for the one with 3 MB, and 0.05 s for the next.
+- **The time passed before nginx.** From 19:35:34 to 19:35:38 (server time) no call arrived, and then 22 in one second. F89 is the explanation that
+  fits. The stall itself was not caught in the act, so the next drill is the proof.
+- **The ending worked:** normal settings, no channel open, no drill database, no secret, all ten parts of System health working.
+- **Fixed:** D-PF-116. The limits were not changed.
+
+**Open:** in the same measurement 1.2 % of the direct connections took over 0.3 s (longest 0.84 s), with no busy processor in the minute that was
+watched. A1 asks for 99 % within 0.3 s, so that line may be close.
