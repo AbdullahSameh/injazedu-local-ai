@@ -1,11 +1,48 @@
 <!-- SPECKIT START -->
-Active feature: **PF-M4a — The public webhook address and the media store** (`specs/021-pf-m4a-public-ingress/`), suggested branch
+Active feature: **PF-M4b — Channels, Meta apps and encrypted secrets** (`specs/022-pf-m4b-channels-and-secrets/`), branch
+`pf-m4b/channels-and-secrets` (created by the operator). Step 6b of the platform order, before CM-M2. The order changed on 2026-12-27 (master plan
+§4.7): PF-M4b, CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), PF-M5, then a second organisation (Labbik).
+
+> **Status (2026-12-28): built and tested in development; not merged, not deployed.** T1401–T1472 and T1480–T1488 are done. Evidence in
+> `research.md` §8, the independent review and its fixes in §8.4; the operator's three questions in §9, permanent ownership and its review in §10.
+> - **Open, all the operator's:** T1474–T1477 (commit and merge, deploy, the nginx step, the short drill). `quickstart.md` §2.
+> - Labbik has its own Meta business, so its own Meta app (G23). No Telegram moderation for it now (G24).
+> - **A confirmed account belongs to its organisation for ever** (D-PF-161): triggers refuse any change of its organisation, ID and confirmation, and its
+>   deletion, for every login. It is suspended and resumed. After a mistake: `quickstart.md` §8, by hand. An own app is locked the same way (D-PF-162).
+> - **A part is one place of a delivery** (business account and number), with one part in the whole system (D-PF-153…155).
+> - **No global rule for an ID that nobody has checked:** an App ID is unique among the apps that are on and the platform's, a WhatsApp number's ID
+>   only within its organisation (D-PF-159). A super admin confirms the account ID that was shown to them (D-PF-160).
+> - **An organisation with its own app can sign anything,** so a delivery has limits and is sorted in a step of its own (D-PF-157). CM-M2 must add
+>   limits per app, and Meta's own check of the account, before receiving is unlocked: communication plan, "What CM-M2 finds in PF-M4b".
+> - `make vault-keys CMD="prepare|create|status|rotate <reader>|new <reader>"` in development; `scripts/prod/vault-keys.sh` on the server.
+> - Python's communication tests empty the vault's tables; `make check` seeds them again for PHP.
+> - **Rollback:** downgrade to `0020` with the current image first (`quickstart.md` §4). Refused once an app, account or delivery exists.
+
+Read first for PF-M4b:
+- `spec.md`: FR-1401…FR-1446, SC-1401…SC-1415, EC-1…EC-14. The plan of record is the master plan's §14.4 (E5, E9…E16) and §4.7.
+- `plan.md` (eight steps, one deploy), `research.md` (F91–F119, D-PF-118…D-PF-162), `data-model.md` (revision `0021`, all rights), `tasks.md`
+  and `quickstart.md`.
+- `contracts/vault.md` (K, S, O, C, E, R, B, N, L), `contracts/webhook-addresses.md` (A, W, V, D, T, H, X, Q, G, B, N, L),
+  `contracts/deliveries.md` (P, F, D, C, T, U, N, L) and `contracts/channels-panel.md` (P, A, C, S, R, H, T, N, L), with every English and
+  Arabic string.
+
+In one line: **an owner connects their WhatsApp in the panel, through a shared Meta app or their own; a secret goes in and never comes out; and
+each organisation gets only its own part of a delivery.**
+- **The panel seals, one service opens.** `App\Support\Vault` and `app/infrastructure/vault.py` are the only places. The panel has no key and may only
+  add a sealed value.
+- **The signature proves the app, not the organisation.** A part counts only if its account is connected to the app that signed it
+  (`resolve_delivery_part`).
+- **An account counts only when it is confirmed and not suspended,** and its numbers follow it through a foreign key (`in_use`, `account_in_use`).
+- **Receiving and sending are locked by rights in the database** until CM-M2. No call to Meta in this milestone.
+- **A typed secret is in no answer, state, session, cache, log, error or history.** The verify token is shown once.
+
+Previous active feature: **PF-M4a — The public webhook address and the media store** (`specs/021-pf-m4a-public-ingress/`), suggested branch
 `pf-m4a/public-ingress` (the operator creates it). Step 6 of the platform order, before CM-M2.
 
-> **Status (2026-12-27): live in production, with no channel open.** Merged as `c385296` (PR #35) and deployed alone (`0019 → 0020`);
+> **Status (2026-12-28): live in production, with no channel open; closed.** Merged as `c385296` (PR #35) and deployed alone (`0019 → 0020`);
 > `https://hooks.injazedu.co` answers. Evidence in `research.md` §4. The second drill
 > passed the target that the operator approved on 2026-12-27: 99 % within 1 second, all within 5, nothing lost (D-PF-117, `research.md`
-> §4.12). **Open:** the search for its token in nginx's general logs (T1342), then T1343 and T1344. The real secrets (O3) come with CM-M2.
+> §4.12). T1301–T1348 are done; the search in nginx's logs and the next-day check were good (§4.13). The real secrets (O3) come with CM-M2.
 > - `scripts/check_communication.sh` has two more rules: B7 (what the service may load) and B8 (what its log calls may name).
 > - `make check-ingress-logs` proves with the real image, nginx and Postgres that no secret reaches a log. Run it after every change of
 >   the service, its two nginx files or its role.

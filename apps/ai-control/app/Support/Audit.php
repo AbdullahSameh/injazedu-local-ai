@@ -19,9 +19,14 @@ final class Audit
 
     private const MEMBERSHIP = ['user_id' => 'id', 'role_id' => 'id'];
 
+    private const CONNECTION = ['account_id' => 'id', 'app_id' => 'id'];
+
+    private const SECRET = ['kind' => 'secret_kind', 'app_id' => 'id', 'fingerprint' => 'fingerprint'];
+
     /**
      * Kinds: bool, id (a positive integer), level (0–3), status, panel, feature, method, scope, keys (a list of
-     * registered permission keys), number (a positive whole number that is not an id). A key may be left out.
+     * registered permission keys), number (a positive whole number that is not an id), fingerprint (8 hex digits of a
+     * secret's hash), secret_kind, reader. A key may be left out.
      */
     private const SCHEMAS = [
         'sign_in.succeeded' => self::PANEL,
@@ -60,6 +65,37 @@ final class Audit
         // DE-M1a (FR-1128): the round's number, and nothing about its group or its messages.
         'label_round.started' => ['number' => 'number'],
         'label_round.closed' => ['number' => 'number'],
+        // PF-M4b (022 contracts/channels-panel.md H): our own ids and yes or no. Never an ID of Meta, a name or an address.
+        'meta_app.added' => ['fingerprint' => 'fingerprint'],
+        'meta_app.renamed' => [],
+        'meta_app.switched' => ['enabled' => 'bool'],
+        'meta_app.given' => [],
+        'meta_app.withdrawn' => [],
+        'whatsapp_account.added' => ['app_id' => 'id', 'confirmed' => 'bool'],
+        'whatsapp_account.changed' => ['renamed' => 'bool', 'waba_id' => 'bool'],
+        'whatsapp_account.confirmed' => [],
+        'whatsapp_account.suspended' => [],
+        'whatsapp_account.resumed' => [],
+        'whatsapp_connection.added' => self::CONNECTION,
+        'whatsapp_connection.token_changed' => [...self::CONNECTION, 'fingerprint' => 'fingerprint'],
+        'whatsapp_connection.sending_chosen' => self::CONNECTION,
+        'whatsapp_connection.ended' => self::CONNECTION,
+        'channel_number.added' => ['account_id' => 'id'],
+        'channel_number.changed' => ['renamed' => 'bool', 'external_id' => 'bool', 'account_id' => 'id', 'timezone' => 'bool'],
+        'channel_number.paused' => [],
+        'channel_number.resumed' => [],
+        'channel_number.disconnected' => [],
+        'channel_number.connected' => [],
+        'webhook_address.switched' => ['app_id' => 'id', 'enabled' => 'bool'],
+        'webhook_address.rechecked' => ['app_id' => 'id'],
+        'secret.set' => self::SECRET,
+        'secret.replaced' => [...self::SECRET, 'former' => 'fingerprint', 'leaked' => 'bool'],
+        'secret.former_ended' => self::SECRET,
+        'secret.revoked' => self::SECRET,
+        // Written by the key script (contracts/vault.md K3), never by the panel.
+        'vault_key.created' => ['reader' => 'reader'],
+        'vault_key.rotated' => ['reader' => 'reader'],
+        'vault_key.renewed' => ['reader' => 'reader'],
     ];
 
     private const STATUSES = ['active', 'suspended'];
@@ -67,6 +103,10 @@ final class Audit
     private const METHODS = ['email_code', 'app'];
 
     private const SCOPES = ['platform', 'own', 'super_admins'];
+
+    private const SECRET_KINDS = ['app_secret', 'verify_token', 'access_token'];
+
+    private const READERS = ['ingress', 'worker'];
 
     /** @return list<string> every action that may be written */
     public static function actions(): array
@@ -92,6 +132,9 @@ final class Audit
             'scope' => in_array($value, self::SCOPES, true),
             'feature' => is_string($value) && in_array($value, self::registered('audit.feature_keys', 'features'), true),
             'keys' => self::validKeys($value),
+            'fingerprint' => is_string($value) && preg_match('/\A[0-9a-f]{8}\z/', $value) === 1,
+            'secret_kind' => in_array($value, self::SECRET_KINDS, true),
+            'reader' => in_array($value, self::READERS, true),
             default => false,
         };
     }

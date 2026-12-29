@@ -10,6 +10,7 @@ use App\Support\AuditNames;
 use App\Support\AuditSentence;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
 
@@ -21,6 +22,7 @@ class AuditSentenceTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsAuditEvents;
+    use SeedsChannels;
     use UsesTenancyFixtures;
 
     private User $person;
@@ -29,12 +31,18 @@ class AuditSentenceTest extends TestCase
 
     private TenantRole $role;
 
+    /** @var array{0: int, 1: int, 2: int} a Meta app, a WhatsApp account and a number */
+    private array $channel;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->person = $this->person('Leila Haddad');
         $this->other = $this->person('سامي');
         $this->role = TenantRole::forceCreate(['tenant_id' => $this->tenant()->getKey(), 'name' => 'مراجعون']);
+        $app = $this->app_($this->tenant(), $admin = $this->superAdmin(), 'تطبيقنا');
+        $account = $this->account($admin, $this->tenant(), $app, 'Main account');
+        $this->channel = [$app->id, $account->id, $this->number($admin, $this->tenant(), $account, 'القبول')->id];
     }
 
     /**
@@ -53,6 +61,7 @@ class AuditSentenceTest extends TestCase
         $role = $this->role->id;
         $admin = $this->startingRole($this->tenant(), 'admin')->id;
         $feature = 'telegram_moderation';
+        [$app, $account, $number] = $this->channel;
 
         return [
             ['sign_in.succeeded', $u, 'Signed in', 'تسجيل دخول'],
@@ -109,6 +118,45 @@ class AuditSentenceTest extends TestCase
             ['label_round.started', [...$o, 'number' => 4], 'Started label round 4', 'بدء جولة الوسم 4'],
             ['label_round.started', $o, 'Started label round —', 'بدء جولة الوسم —'],
             ['label_round.closed', [...$o, 'number' => 4], 'Closed label round 4', 'إغلاق جولة الوسم 4'],
+            // Amended by PF-M4b (2026-12-28), FR-1439: ":m" is a Meta app, ":w" a WhatsApp account, ":n" a number, ":f" and ":g" fingerprints.
+            ['meta_app.added', [...$o, 'subject' => ['meta_app', $app], 'fingerprint' => '0a1b2c3d'], 'Added the Meta app :m, app secret :f', 'إضافة تطبيق Meta :m، سر التطبيق :f'],
+            ['meta_app.renamed', [...$o, 'subject' => ['meta_app', $app]], 'Renamed the Meta app :m', 'تغيير اسم تطبيق Meta :m'],
+            ['meta_app.switched', [...$o, 'subject' => ['meta_app', $app], 'enabled' => true], 'Switched on the Meta app :m', 'تفعيل تطبيق Meta :m'],
+            ['meta_app.switched', [...$o, 'subject' => ['meta_app', $app], 'enabled' => false], 'Switched off the Meta app :m', 'إيقاف تطبيق Meta :m'],
+            ['meta_app.switched', [...$o, 'subject' => ['meta_app', $app]], 'Switched the Meta app :m on or off', 'تفعيل أو إيقاف تطبيق Meta :m'],
+            ['meta_app.given', [...$o, 'subject' => ['meta_app', $app]], 'Given the Meta app :m', 'منح المنظمة تطبيق Meta :m'],
+            ['meta_app.withdrawn', [...$o, 'subject' => ['meta_app', $app]], 'Withdrew the Meta app :m', 'سحب تطبيق Meta :m'],
+            ['whatsapp_account.added', [...$o, 'subject' => ['whatsapp_account', $account], 'app_id' => $app, 'confirmed' => false], 'Added the WhatsApp account :w', 'إضافة حساب واتساب :w'],
+            ['whatsapp_account.added', [...$o, 'subject' => ['whatsapp_account', $account], 'app_id' => $app, 'confirmed' => true], 'Added and confirmed the WhatsApp account :w', 'إضافة حساب واتساب :w وتأكيده'],
+            ['whatsapp_account.changed', [...$o, 'subject' => ['whatsapp_account', $account], 'renamed' => true, 'waba_id' => false], 'Changed the WhatsApp account :w', 'تغيير حساب واتساب :w'],
+            ['whatsapp_account.changed', [...$o, 'subject' => ['whatsapp_account', $account], 'renamed' => false, 'waba_id' => true], 'Changed the WhatsApp account :w, its ID included', 'تغيير حساب واتساب :w، بما في ذلك معرّفه'],
+            ['whatsapp_account.confirmed', [...$o, 'subject' => ['whatsapp_account', $account]], 'Confirmed the WhatsApp account :w', 'تأكيد حساب واتساب :w'],
+            ['whatsapp_account.suspended', [...$o, 'subject' => ['whatsapp_account', $account]], 'Suspended the WhatsApp account :w', 'إيقاف حساب واتساب :w'],
+            ['whatsapp_account.resumed', [...$o, 'subject' => ['whatsapp_account', $account]], 'Resumed the WhatsApp account :w', 'استئناف حساب واتساب :w'],
+            ['whatsapp_connection.added', [...$o, 'account_id' => $account, 'app_id' => $app], 'Connected the WhatsApp account :w through :m', 'ربط حساب واتساب :w عبر :m'],
+            ['whatsapp_connection.token_changed', [...$o, 'account_id' => $account, 'app_id' => $app, 'fingerprint' => '0a1b2c3d'], 'Chose the access token :f for :w', 'اختيار رمز الوصول :f للحساب :w'],
+            ['whatsapp_connection.token_changed', [...$o, 'account_id' => $account, 'app_id' => $app], 'Removed the access token of :w', 'إزالة رمز الوصول من الحساب :w'],
+            ['whatsapp_connection.sending_chosen', [...$o, 'account_id' => $account, 'app_id' => $app], ':w now sends through :m', 'يرسل :w الآن عبر :m'],
+            ['whatsapp_connection.ended', [...$o, 'account_id' => $account, 'app_id' => $app], 'Ended the connection of :w through :m', 'إنهاء ربط :w عبر :m'],
+            ['channel_number.added', [...$o, 'subject' => ['channel_number', $number], 'account_id' => $account], 'Added the number :n', 'إضافة الرقم :n'],
+            ['channel_number.changed', [...$o, 'subject' => ['channel_number', $number], 'renamed' => true], 'Changed the number :n', 'تغيير الرقم :n'],
+            ['channel_number.paused', [...$o, 'subject' => ['channel_number', $number]], 'Paused sending from :n', 'إيقاف الإرسال مؤقتاً من :n'],
+            ['channel_number.resumed', [...$o, 'subject' => ['channel_number', $number]], 'Resumed sending from :n', 'استئناف الإرسال من :n'],
+            ['channel_number.disconnected', [...$o, 'subject' => ['channel_number', $number]], 'Disconnected the number :n', 'فصل الرقم :n'],
+            ['channel_number.connected', [...$o, 'subject' => ['channel_number', $number]], 'Connected the number :n again', 'إعادة ربط الرقم :n'],
+            ['webhook_address.switched', [...$o, 'app_id' => $app, 'enabled' => true], 'Switched on the webhook address of :m', 'تفعيل عنوان الاستقبال للتطبيق :m'],
+            ['webhook_address.switched', [...$o, 'app_id' => $app, 'enabled' => false], 'Switched off the webhook address of :m', 'إيقاف عنوان الاستقبال للتطبيق :m'],
+            ['webhook_address.switched', [...$o, 'app_id' => $app], 'Switched the webhook address of :m on or off', 'تفعيل أو إيقاف عنوان الاستقبال للتطبيق :m'],
+            ['webhook_address.rechecked', [...$o, 'app_id' => $app], 'Asked to look for the owners of kept messages again, for :m', 'طلب البحث من جديد عن أصحاب الرسائل المحفوظة للتطبيق :m'],
+            ['secret.set', [...$o, 'kind' => 'app_secret', 'app_id' => $app, 'fingerprint' => '0a1b2c3d'], 'Set app secret :f for :m', 'ضبط سر التطبيق :f للتطبيق :m'],
+            ['secret.set', [...$o, 'kind' => 'verify_token', 'app_id' => $app, 'fingerprint' => '0a1b2c3d'], 'Set verify token :f for :m', 'ضبط رمز التحقق :f للتطبيق :m'],
+            ['secret.replaced', [...$o, 'kind' => 'access_token', 'app_id' => $app, 'fingerprint' => '0a1b2c3d', 'former' => 'ffffffff', 'leaked' => false], 'Replaced access token :g with :f, for :m', 'استبدال رمز الوصول :g بـ:f للتطبيق :m'],
+            ['secret.replaced', [...$o, 'kind' => 'app_secret', 'app_id' => $app, 'fingerprint' => '0a1b2c3d', 'former' => 'ffffffff', 'leaked' => true], 'Replaced app secret :g with :f, for :m, because it leaked', 'استبدال سر التطبيق :g بـ:f للتطبيق :m بسبب تسرّبه'],
+            ['secret.former_ended', [...$o, 'kind' => 'app_secret', 'app_id' => $app, 'fingerprint' => '0a1b2c3d'], 'Ended the former app secret :f of :m', 'إنهاء سر التطبيق السابق :f للتطبيق :m'],
+            ['secret.revoked', [...$o, 'kind' => 'access_token', 'app_id' => $app, 'fingerprint' => '0a1b2c3d'], 'Revoked access token :f of :m', 'إلغاء رمز الوصول :f للتطبيق :m'],
+            ['vault_key.created', ['reader' => 'ingress'], 'Created the key of the public webhook service', 'إنشاء مفتاح خدمة الاستقبال العامة'],
+            ['vault_key.rotated', ['reader' => 'worker'], 'Replaced the key of the worker and encrypted every secret again', 'استبدال مفتاح خدمة التنفيذ وإعادة تشفير كل القيم السرية'],
+            ['vault_key.renewed', ['reader' => 'worker'], 'Made a new key for the worker. Its secrets must be entered again.', 'إنشاء مفتاح جديد لـخدمة التنفيذ. يجب إدخال قيمه السرية من جديد.'],
         ];
     }
 
@@ -158,10 +206,11 @@ class AuditSentenceTest extends TestCase
         $this->assertSame([], AuditSentence::actionsOf('made_up'));
 
         // Amended by DE-M1a (2026-12-25), FR-1128: Labelling is the eighth.
-        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling'], array_values(AuditSentence::GROUPS));
+        // Amended by PF-M4b (2026-12-28), FR-1439: Channels is the ninth.
+        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling', 'Channels'], array_values(AuditSentence::GROUPS));
         $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(
-            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول', 'وسم الرسائل'],
+            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول', 'وسم الرسائل', 'القنوات'],
             array_map(fn (string $label): string => $arabic[$label], array_values(AuditSentence::GROUPS)),
         );
     }
@@ -181,6 +230,11 @@ class AuditSentenceTest extends TestCase
                     ':r' => "\u{2068}مراجعون\u{2069}",
                     ':a' => "\u{2068}".__('Admin')."\u{2069}",
                     ':o' => "\u{2068}{$this->tenant()->name}\u{2069}",
+                    ':m' => "\u{2068}تطبيقنا\u{2069}",
+                    ':w' => "\u{2068}Main account\u{2069}",
+                    ':n' => "\u{2068}القبول\u{2069}",
+                    ':f' => "\u{2068}0a1b2c3d\u{2069}",
+                    ':g' => "\u{2068}ffffffff\u{2069}",
                 ]), $this->sentence($event), "{$action} in {$locale}");
             }
             app()->setLocale('en');

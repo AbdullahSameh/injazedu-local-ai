@@ -18,6 +18,9 @@ from collections.abc import Mapping, Set
 from sqlalchemy import Connection, text
 
 # MTD-04: platform-level tables, never tenant-owned.
+# Amended by PF-M4b (2026-12-28), data-model §1…§3: a Meta app may serve several organisations, a
+# stranger's call to a webhook address names none, and the vault's keys and sealed values are read
+# only by the two services that hold a private key.
 PLATFORM_TABLES = frozenset(
     {
         "alembic_version",
@@ -25,6 +28,7 @@ PLATFORM_TABLES = frozenset(
         "capability_roles",
         "features",
         "inbound_events",
+        "meta_apps",
         "model_profiles",
         "model_runs",
         "platform_security_settings",
@@ -33,6 +37,11 @@ PLATFORM_TABLES = frozenset(
         "system_health",
         "tenants",
         "users",
+        "vault_checks",
+        "vault_keys",
+        "vault_sealed",
+        "webhook_address_status",
+        "webhook_addresses",
     }
 )
 
@@ -80,11 +89,22 @@ APPEND_ONLY_TABLES = frozenset(
 # Rule 2's only exceptions: unique keys across all organisations, each with its reason (CM-M1
 # D-CM-15). A new one is a reviewed entry here.
 GLOBAL_KEYS: Mapping[str, str] = {
-    "uq_channel_account_route": "MTD-03: one account belongs to one organisation in the system.",
+    "uq_channel_account_route": (
+        "MTD-03: one account belongs to one organisation in the system. On WhatsApp (PF-M4b) it is"
+        " uq_whatsapp_account_confirmed."
+    ),
+    # PF-M4b (2026-12-28).
+    "uq_whatsapp_account_confirmed": (
+        "FR-1406, MTD-03, D-PF-161: a confirmed WhatsApp account is one organisation's for ever."
+    ),
+    "uq_inbound_event_part": (
+        "D-PF-154: a place of a delivery goes to one organisation, and to it once."
+    ),
 }
 
 # `tenant_id` may be NULL (a platform act) but must still reference `tenants`.
-TENANT_OR_PLATFORM_TABLES = frozenset({"audit_events"})
+# Amended by PF-M4b (2026-12-28): the secrets of a platform app belong to no organisation.
+TENANT_OR_PLATFORM_TABLES = frozenset({"audit_events", "vault_secrets"})
 
 # Rule 8: text-like or JSON columns kept without a retention class, each with its reason. A new
 # exception is a reviewed entry here, as a purge is a reviewed row in `retention_classes`.
@@ -199,6 +219,26 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ("labels", "color"): "A colour name. Configuration.",
     ("quick_replies", "title"): "The organisation's saved answer. Configuration.",
     ("quick_replies", "body"): "The organisation's saved answer. Configuration.",
+    # PF-M4b (2026-12-28): configuration, closed words and ids. No column holds a secret in the
+    # clear, and a sealed value is `bytea` in a platform table.
+    ("whatsapp_accounts", "waba_id"): (
+        "The provider's id of the organisation's own business account. Configuration."
+    ),
+    ("whatsapp_accounts", "name"): "The organisation's own name for its account. Configuration.",
+    ("whatsapp_accounts", "confirmed_by"): "Closed vocabulary (CHECK super_admin, meta).",
+    ("vault_secrets", "kind"): "Closed vocabulary (CHECK app_secret, verify_token, access_token).",
+    ("vault_secrets", "fingerprint"): (
+        "Eight hex digits of a hash, to tell two values apart. Never a value."
+    ),
+    ("vault_secrets", "end_reason"): "Closed vocabulary (CHECK replaced, leaked, ...).",
+    ("inbound_event_parts", "business_account"): (
+        "The provider's id of the organisation's own business account, as the delivery names it."
+    ),
+    ("inbound_event_parts", "account"): (
+        "The provider's id of the organisation's own number, as the delivery names it."
+    ),
+    ("inbound_event_parts", "state"): "Closed vocabulary (CHECK pending, processed, ...).",
+    ("inbound_event_parts", "process_error"): "A code (CHECK), never a sentence.",
 }
 
 RUNTIME_ROLES = ("ai_app", "ai_control")

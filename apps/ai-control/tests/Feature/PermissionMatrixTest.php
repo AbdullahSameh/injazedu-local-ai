@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Channels;
 use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
 use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
+use App\Filament\Pages\MetaAppDetails;
+use App\Filament\Pages\MetaApps;
 use App\Filament\Resources\Incidents\Actions\AcknowledgeIncidentAction;
 use App\Filament\Resources\Incidents\Actions\CloseFalsePositiveAction;
 use App\Filament\Resources\Incidents\Actions\OpenIncidentAction;
@@ -26,9 +29,11 @@ use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
+use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\Support\AccessMap;
@@ -47,6 +52,7 @@ class PermissionMatrixTest extends TestCase
     use DatabaseTransactions;
     use LivewireRequests;
     use SeedsLabelRounds;
+    use SeedsChannels;
     use SignsIn;
     use UsesTenancyFixtures;
 
@@ -186,7 +192,18 @@ class PermissionMatrixTest extends TestCase
             'export_label_counts' => $round->getAction('export_label_counts'),
             'close_label_round' => $round->getAction('close_label_round'),
             'correct_last_label' => Livewire::test(Labelling::class)->instance()->getAction('correct_last_label'),
+            // Amended by PF-M4b (2026-12-28), FR-1437: every act of the Channels page.
+            ...$this->channelActions(Livewire::test(Channels::class), array_keys(AccessMap::ACTIONS, 'channels.manage', true)),
         ];
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return array<string, Action>
+     */
+    private function channelActions(Testable $page, array $names): array
+    {
+        return array_combine($names, array_map(fn (string $name): Action => $page->instance()->getAction($name), $names));
     }
 
     public function test_each_action_works_with_its_permission_alone_and_not_without_it(): void
@@ -201,6 +218,8 @@ class PermissionMatrixTest extends TestCase
         // PF-M3.1 T961 (2026-12-20): the two feature switches are Platform actions too, proved in FeaturesPageTest.
         $platformActions[] = 'switch_system_feature';
         $platformActions[] = 'switch_organisation_feature';
+        // PF-M4b (2026-12-28): the acts of a super admin on channels and Meta apps, in the same test.
+        array_push($platformActions, 'look_for_owner_again', 'confirm_account', 'suspend_account', 'resume_account', 'add_platform_app', 'give_app', 'withdraw_app');
         // DE-M1a (2026-12-25): `save_label` only submits the page's form. `LabelService` checks the person again, proved in LabellingPageTest.
         $formButtons = ['save_label'];
         $this->assertEqualsCanonicalizing(
@@ -225,7 +244,19 @@ class PermissionMatrixTest extends TestCase
     {
         $tenant = $this->tenant('leakage-two');
         $target = User::factory()->create();
+        // PF-M4b (2026-12-28), FR-1437: on a platform app, also the acts that a member may do on an own app.
+        $this->signInAsSuperAdmin();
+        $details = Livewire::test(MetaAppDetails::class, ['app' => (string) $this->app_(null)->id]);
+        $channels = [
+            ...$this->channelActions(Livewire::test(Channels::class), ['look_for_owner_again', 'confirm_account', 'suspend_account', 'resume_account']),
+            ...$this->channelActions(Livewire::test(MetaApps::class), ['add_platform_app']),
+            ...array_values($this->channelActions($details, [
+                'give_app', 'withdraw_app', 'look_for_owner_again', 'rename_meta_app', 'switch_meta_app', 'set_app_secret', 'end_former_secret',
+                'revoke_app_secret', 'make_verify_token', 'revoke_verify_token', 'switch_webhook_address',
+            ])),
+        ];
         $actions = fn () => [
+            ...$channels,
             MemberActions::nameOwner(),
             OrganisationActions::suspend()->record($tenant),
             OrganisationActions::reactivate()->record($tenant),

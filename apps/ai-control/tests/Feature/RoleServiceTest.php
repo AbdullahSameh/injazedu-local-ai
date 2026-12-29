@@ -307,6 +307,18 @@ class RoleServiceTest extends TestCase
         $this->assertSame(['alerts.view'], $this->keys($viewers));
     }
 
+    /** PF-M4b A1: `channels.manage` follows R5 too, and an Admin role holds it from the start. */
+    public function test_only_the_owner_or_a_super_admin_gives_or_takes_the_channels_permission(): void
+    {
+        $this->assertContains('channels.manage', $this->keys($this->role('admin')));
+        $this->assertRefused(fn () => $this->service->create($this->tenant, $this->admin, 'Channels', ['channels.manage']), 'permissions');
+        $role = $this->custom('Channels', ['channels.manage'], $this->owner);
+        $this->lastEvent = AuditEvent::max('id');
+        $this->assertRefused(fn () => $this->service->change($this->tenant, $this->admin, $role, 'Channels', ['alerts.view']));
+        $this->service->change($this->tenant, $this->superAdmin(), $role, 'Channels', ['alerts.view']);
+        $this->assertSame(['alerts.view'], $this->keys($role));
+    }
+
     /** DE-M1a FR-1126: an ordinary pair, so an admin may give labelling to a role, and take it back. */
     public function test_an_admin_gives_labelling_to_a_role(): void
     {

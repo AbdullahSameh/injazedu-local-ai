@@ -338,4 +338,22 @@ Meta sends such a delivery again, and part 4 shows that nothing is lost then. Pa
 the times (864 ms and 2.5 s), and is accepted as passed. The nine refused deliveries were not sent again in it; that such a delivery arrives
 is taken from part 4, where 185 did. From now on part 2 sends them again itself. No new run is needed.
 
-**Still open in T1342:** the operator's search for the token in nginx's two general logs.
+**Still open in T1342:** the operator's search for the token in nginx's two general logs. *Done on 2026-12-28, §4.13.*
+
+### 4.13 Production: the search in nginx's logs, and the next day (T1342, T1343; 2026-12-28)
+
+**No token in any log of nginx (T1342).** The operator searched all 31 files with sudo: `access.log` and `error.log` with their 14 older ones each, and
+`injazedu-ai-hooks.log` with its 17,314 lines. The drill's token and the word `hub.verify_token`: 0 times in every file. T1342 is closed.
+
+**The next day (14:53 UTC, 20 hours after the deploy, read-only): good (SC-1313).**
+- `/health` is `ok`, and all ten parts of System health are `working`; "Webhook address" says that no channel is open. No container has restarted.
+- 0 deliveries, 0 accounts, 0 secrets. The login `ai_ingress` has the same rights as after the deploy.
+- **The service's own log has two lines, both of its start.** It uses 50 MB of 192. From outside every path gives 404, and plain HTTP 301.
+- Postgres has the same start time as before the deploy.
+- Moderation goes on: 135 updates since the deploy, none waits; 53 messages, all evaluated.
+
+**Warnings in other services, not from PF-M4a:**
+- Five deadlocks between two moderation tasks. They have come on every day since 2026-11-11 (1 to 36 a day, 4 on the day before) and are recorded in
+  `docs/plan/side/moderation-deadlocks.md`. Dramatiq ran the tasks again; no message was left out.
+- The Telegram poller could not reach Telegram 28 times, in 19 short spells, the longest of 99 seconds. It tried again by itself. Its older log went away
+  with the deploy, so there is no number to compare with.

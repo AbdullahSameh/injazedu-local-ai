@@ -80,6 +80,6 @@ def test_two_deliveries_for_two_accounts_in_opposite_order(world: World) -> None
         ]
         _together(*(lambda e=event: world.process(e) for event in events))
     # No try was lost to a deadlock.
-    assert world.one("SELECT max(attempts) FROM inbound_events") == 1
+    assert world.one("SELECT max(attempts) FROM inbound_event_parts") == 1
     assert world.count("messages") == 4 * ROUNDS
     assert world.count("contacts") == 2 * ROUNDS

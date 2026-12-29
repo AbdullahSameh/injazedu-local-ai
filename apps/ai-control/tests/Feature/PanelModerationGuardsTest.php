@@ -2,19 +2,27 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Channels;
+use App\Filament\Pages\MetaAppDetails;
+use App\Filament\Pages\MetaApps;
 use App\Filament\Resources\Moderators\Pages\EditModerator;
 use App\Filament\Resources\Moderators\Pages\ListModerators;
 use App\Filament\Resources\Moderators\RelationManagers\AssignmentsRelationManager;
 use App\Filament\Resources\TelegramChats\Pages\EditTelegramChat;
 use App\Filament\Resources\TelegramChats\Pages\ListTelegramChats;
+use App\Models\AuditEvent;
+use App\Models\MetaApp;
 use App\Models\Moderator;
 use App\Models\TelegramChat;
 use App\Models\TelegramUser;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
+use Tests\Feature\Concerns\SeedsChannels;
+use Tests\Support\AccessMap;
 use Tests\TestCase;
 use Tests\Support\SignsIn;
 
@@ -25,6 +33,7 @@ use Tests\Support\SignsIn;
  */
 class PanelModerationGuardsTest extends TestCase
 {
+    use SeedsChannels;
     use SignsIn;
 
     use DatabaseTransactions;
@@ -109,6 +118,34 @@ class PanelModerationGuardsTest extends TestCase
 
         Http::assertNothingSent();
         Queue::assertNothingPushed();
+    }
+
+    /** PF-M4b T1449 (P5, FR-1434, S3): a channel is only written down. Nothing is asked of Meta, and no job or event carries a secret. */
+    public function test_connecting_a_channel_makes_no_call_and_starts_no_job(): void
+    {
+        $this->signInAsSuperAdmin();
+        Http::preventStrayRequests();
+        Queue::fake();
+        Bus::fake();
+        $before = AuditEvent::count();
+
+        $this->submit(Livewire::test(MetaApps::class), 'add_platform_app', ['name' => 'Shared', 'meta_app_id' => $id = $this->metaId(), 'value' => self::APP_SECRET])->assertHasNoErrors();
+        $app = MetaApp::where('meta_app_id', $id)->sole();
+        $page = fn () => Livewire::test(MetaAppDetails::class, ['app' => (string) $app->id]);
+        $this->submit($page(), 'give_app', ['organisation' => $this->tenant()->id])->assertHasNoErrors();
+        $this->submit($page(), 'make_verify_token', [], ['address' => $app->mainAddress->id]);
+        $this->submit(Livewire::test(Channels::class), 'add_access_token', ['app_id' => $app->id, 'value' => self::ACCESS_TOKEN])->assertHasNoErrors();
+        $this->submit(Livewire::test(Channels::class), 'add_whatsapp_account', ['name' => 'Main', 'waba_id' => $this->metaId(), 'app_id' => $app->id])->assertHasNoErrors();
+        $this->submit(Livewire::test(Channels::class), 'add_own_app', ['name' => 'Own', 'meta_app_id' => $this->metaId(), 'value' => self::APP_SECRET])->assertHasNoErrors();
+
+        $this->assertGreaterThanOrEqual($before + 6, AuditEvent::count());
+        Http::assertNothingSent();
+        Queue::assertNothingPushed();
+        Bus::assertNothingDispatched();
+        // Every action of the panel is in this list (AccessWalkTest), and none of these is there until CM-M2.
+        foreach ([...$this->forbiddenActionNames(), 'test_connection', 'send_test_message', 'switch_receiving', 'switch_sending'] as $name) {
+            $this->assertArrayNotHasKey($name, AccessMap::ACTIONS);
+        }
     }
 
     public function test_mapping_a_moderator_makes_no_platform_call_and_starts_no_job(): void

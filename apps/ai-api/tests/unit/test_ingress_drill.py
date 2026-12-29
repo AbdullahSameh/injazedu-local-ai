@@ -1,5 +1,8 @@
 """The drill's sender (FR-1326; specs/021 contracts/ingress.md T): its own parts, against a small
-server that answers as a test wants. The real service is tried by the smoke (quickstart §1)."""
+server that answers as a test wants. The real service is tried by the smoke (quickstart §1).
+
+Amended by PF-M4b (2026-12-28): the address has a key, and there is a short form (specs/022
+contracts/webhook-addresses.md G9, G10)."""
 
 from __future__ import annotations
 
@@ -24,6 +27,7 @@ from app.scripts.ingress_drill import (
 )
 
 Answers = Callable[[str, bytes, str], int]
+PATH = f"/webhooks/whatsapp_cloud/{'k' * 32}"
 
 
 class Target:
@@ -70,7 +74,7 @@ def target() -> Iterator[Target]:
 def drill(target: Target) -> Drill:
     # No tick runs, so nothing is crossed unless a test says so.
     guard = Guard(cast(Host, None), clock=lambda: 0.0)
-    return Drill(target.url, "secret", "token", guard, Report())
+    return Drill(target.url, PATH, "secret", "token", guard, Report())
 
 
 def test_the_signature_against_a_known_value() -> None:
@@ -89,6 +93,7 @@ def test_the_percentile_is_a_measured_value() -> None:
 def test_the_pauses_grow_and_the_load_too() -> None:
     assert list(itertools.islice(pauses(), 8)) == [1, 2, 4, 8, 16, 30, 30, 30]
     assert load(10) == [(5, 30), (10, 30), (20, 600)]
+    assert load(10, short=True) == [(20, 120)]
 
 
 def test_every_body_is_another_one_and_has_its_size(drill: Drill) -> None:
@@ -103,7 +108,7 @@ def test_a_steady_load(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(ingress_drill, "load", lambda minutes: [(10, 0.5), (50, minutes)])
+    monkeypatch.setattr(ingress_drill, "load", lambda minutes, short: [(10, 0.5), (50, minutes)])
     monkeypatch.setattr(ingress_drill, "pauses", lambda: itertools.repeat(0.0))
     drill.steady(1)
     assert len(set(target.seen)) == 55 == drill.stored
@@ -143,7 +148,7 @@ def test_the_times_that_pass(
     times: list[float],
     failed: list[str],
 ) -> None:
-    monkeypatch.setattr(ingress_drill, "load", lambda minutes: [(100, 1)])
+    monkeypatch.setattr(ingress_drill, "load", lambda *_: [(100, 1)])
     monkeypatch.setattr(drill, "_at_rate", lambda rate, seconds: (times, []))
     drill.steady(1)
     out = capsys.readouterr().out
@@ -153,7 +158,7 @@ def test_the_times_that_pass(
 def test_the_load_stops_at_once(
     drill: Drill, target: Target, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ingress_drill, "load", lambda minutes: [(50, 60)])
+    monkeypatch.setattr(ingress_drill, "load", lambda *_: [(50, 60)])
 
     def answer(*_: object) -> int:
         if len(target.seen) == 20:

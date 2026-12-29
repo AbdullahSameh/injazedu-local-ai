@@ -292,15 +292,8 @@ def test_only_a_member_or_a_super_admin_acts(talk: World, second: World) -> None
     assert talk.call("take_conversation(:t, :c, :u)", c=talk.conversation, u=stranger) == [(True,)]
 
 
-def test_an_account_is_found_by_its_provider_and_number(talk: World, second: World) -> None:
-    find = "resolve_channel_account(:p, :e)"
-    with talk.app.begin() as conn:  # Without any organisation: the dispatcher has none yet.
-        for world in (talk, second):
-            row = conn.execute(
-                text(f"SELECT * FROM {find}"), {"p": "whatsapp_cloud", "e": world.external_id}
-            ).one()
-            assert tuple(row) == (world.tenant, world.account)
-        for provider, external_id in (("messenger", talk.external_id), ("whatsapp_cloud", "0")):
-            assert not conn.execute(
-                text(f"SELECT * FROM {find}"), {"p": provider, "e": external_id}
-            ).all()
+def test_nobody_asks_for_a_number_without_the_app(talk: World) -> None:
+    """Amended by PF-M4b (2026-12-28), 022 D-PF-144: `resolve_channel_account` is gone, because it
+    did not ask which app had signed. `test_resolve_delivery_part.py` has its successor."""
+    with talk.app.connect() as conn:
+        assert conn.scalar(text("SELECT to_regproc('resolve_channel_account')")) is None

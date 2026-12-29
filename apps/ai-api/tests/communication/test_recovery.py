@@ -2,6 +2,9 @@
 
 A real broker and a real worker, in a namespace of their own on the test's Redis, so development's
 worker never sees these tasks and only these keys are emptied.
+
+Amended by PF-M4b (2026-12-28): a delivery is processed in parts, and each part counts its own tries
+(022 contracts/deliveries.md C2, D8).
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from tests.scheduling.conftest import redis_url
 from tests.support.fake_channel import delivery, message, status
 
 NAMESPACE = "cm-m1-recovery"
-ACTORS = (channels.dispatch_channel_work, channels.process_inbound_event, channels.send_outbound)
+ACTORS = (channels.dispatch_channel_work, channels.process_inbound_part, channels.send_outbound)
 
 
 @dataclass
@@ -63,7 +66,7 @@ def running(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Running]:
     monkeypatch.setattr(channels, "load_settings", lambda: settings)
     monkeypatch.setattr(channels, "CHANNELS", world.channels)
     monkeypatch.setattr(channels, "WAITING_MARK", f"{NAMESPACE}:waiting")
-    monkeypatch.setattr(channels, "_secret_for", lambda account: Secret("s"))
+    monkeypatch.setattr(channels, "_secret_for", lambda *_: Secret("s"))
     system = Running(broker)
     system.empty()
     yield system
@@ -146,7 +149,7 @@ def test_an_hour_without_a_worker(world: World, running: Running) -> None:
     world.age("inbound_events", event, received_at=3600)
     running.start()
     _until(_finished(world, 1, 0), 20, lambda: None)
-    assert world.event(event).attempts == 1
+    assert world.part(event).attempts == 1
     assert running.broker.client.zcard(f"{NAMESPACE}:channel_inbound.XQ") == 0
 
 
@@ -168,9 +171,11 @@ def test_a_death_while_processing(world: World, monkeypatch: pytest.MonkeyPatch,
         patch.setattr(processing, step, _die)
         with pytest.raises(Killed):
             world.process(event)
-    assert (world.event(event).state, world.event(event).attempts) == ("pending", 1)
+    assert (world.event(event).state, world.part(event).attempts) == ("pending", 1)
     assert world.count("messages") == world.count("contacts") == 0
-    assert world.dispatch()[0] == [(1, event)]
+    part = world.part(event).id
+    world.age("inbound_event_parts", part, dispatched_at=61)
+    assert world.dispatch()[0] == [(1, part)]
     world.process(event)
     assert (world.event(event).state, world.count("messages")) == ("processed", 1)
     assert world.count("contact_consents") == 3

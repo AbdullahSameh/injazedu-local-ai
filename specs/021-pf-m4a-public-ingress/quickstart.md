@@ -66,6 +66,8 @@ Record it in `research.md` §4.
    ```sh
    sudo grep -c <planted-token> /var/log/nginx/injazedu-ai-hooks.log /var/log/nginx/access.log /var/log/nginx/error.log
    ```
+   *Amended by PF-M4b (2026-12-28): nginx's logs get a new name every midnight, so this finds nothing the next day, whether the token was logged or not. And it puts the
+   token on a command line that sudo logs. Use the loop in 022 `quickstart.md` §2, step 5.*
 7. **The next day,** the agent reads again: no delivery stored, no warning in the logs, `/health` is `ok`, memory (SC-1313).
 
 **Nothing is switched on.** The address is reachable, and closed.

@@ -25,7 +25,7 @@ and a rollback note. Those are the starting material for its spec.
 
 ## 2. Where things stand
 
-*Updated 2026-12-25.*
+*Updated 2026-12-27.*
 - **Live in production:** the Telegram moderation track, TG-M0…TG-M6. TG-M6 was closed on 2026-12-12 (T553).
 - **Step 1, PF-M1a:** live since 2026-12-15 (`d6667b4`). Only T646 (alerting, with PF-M0) is open.
 - **Step 2, PF-M6b:** live since 2026-12-15 (`ab9df3b`, revision `0014`), and closed 2026-12-16 after the first
@@ -38,9 +38,12 @@ and a rollback note. Those are the starting material for its spec.
   §3. DE-M1b needs it, and nothing before the WhatsApp pilot does.
 - **Step 5, CM-M1**, the messaging core for WhatsApp: live since 2026-12-26 (`4140e59`, revision `0019`), with nothing switched on.
   Closed: the check after the first nightly count was good (2026-12-27).
-- **Step 6, PF-M4a**, the public webhook address and the media store: approved for development on 2026-12-27, and built and
-  tested there (`specs/021-pf-m4a-public-ingress/`). Next is yours: review, commit, merge, and a separate approval of the
-  deploy (its `quickstart.md` §2).
+- **Step 6, PF-M4a**, the public webhook address and the media store: live since 2026-12-27 (`c385296`, revision `0020`), with no channel
+  open. The second drill met the target you approved. Closed on 2026-12-28: no token in nginx's logs, and the next-day check was good.
+- **Next, step 6b, PF-M4b**, channels, Meta apps and encrypted secrets in the panel: you approved its spec on 2026-12-28.
+  You approved its plan and tasks the same day. It is built and tested in development (`specs/022-pf-m4b-channels-and-secrets/`), not merged and
+  not deployed. Your steps: commit and merge, then `quickstart.md` §2 there.
+- **You changed the order on 2026-12-27** (master §4.7): PF-M4b moved up, and PF-M5 follows the pilot, before the second organisation, Labbik.
 - **Capacity:** on 2026-12-15 a 6,359-message day put model detection 4–5 hours behind. It is recorded as PF-M2
   evidence (master §14.3).
 - **The Git tidying in §3 is done** (committed 2026-12-12).
@@ -84,11 +87,13 @@ One engineering stream, one milestone at a time. You approve each one before it 
 | 4 | DE-M1a | The labelling page, limited to about 5 working days. If it overruns, it waits until the pilot has started. |
 | 5 | CM-M1 | The messaging core, built with a fake channel |
 | 6 | PF-M4a | The public webhook entry point and media storage |
+| 6b | PF-M4b | Channels, Meta apps and their secrets, managed in the panel *(moved up on 2026-12-27)* |
 | 7 | CM-M2, CM-M3 | The WhatsApp adapter and the inbox |
 | 8 | PF-M6a | The privacy minimum for the pilot: erasure, export, raw-body cleanup |
 | 9 | **CM-M4** | **The WhatsApp pilot**, about 4 weeks |
 
-**After the pilot:** KB-M1, then PF-M1b with PF-M6-E10, then Telegram DMs and Messenger/Instagram, then the AI
+**After the pilot** *(2026-12-27)*: PF-M5 (step 9a), then you activate Labbik in the panel (step 9b), with PF-M7 before it if it wants Telegram moderation. *(2026-12-28: not now, so PF-M7 is not needed for it.)* Then
+KB-M1, then PF-M1b with PF-M6-E10, then Telegram DMs and Messenger/Instagram, then the AI
 evaluation, and so on. The full list of 22 steps is in master §13.2.
 
 **Fixed rules for the order:**
@@ -299,9 +304,11 @@ Step numbers are from master §13.2.
 | 4 | DE-M1a alone | The labellers work on production data, so the first round (DE-M0-O4) starts only after this deploy. |
 | 5 | CM-M1 alone, with nothing switched on | Only the fake adapter exists, so nothing is sent. The new tables and their jobs run empty in production before a real channel arrives. |
 | 6 | PF-M4a alone | The first public endpoint. The nginx and secret-file steps are yours. Run the ingress drill: the ingress stopped for 3 minutes loses 0 events (ISS-50). |
+| 6b | PF-M4b alone | Create the two keys first (a script), then deploy, then the nginx step and the short drill. No secret is entered before the drill has passed. |
 | 7 | CM-M2, then CM-M3, each alone | Sending stays off. CM-M2 is tested with the test number. |
 | 8 | PF-M6a alone | The last deploy before the pilot. |
 | 9 | **CM-M4: no new code.** You switch the pilot on. | Not on the day of a deploy. In the pilot's first week, deploy fixes only. |
+| 9a | PF-M5 alone | After the pilot. It changes how every table of the platform is read, so not in the week of another deploy. Labbik is created only after its production check. |
 | 10–22 | One milestone per deploy, the same rule | See §11.3 for the pilot's ingress and PF-M1b's soak. The gated steps (DE-M2…DE-M4, DE-M5…DE-M8) deploy with everything off. Switching each one on is a separate decision. |
 
 ### 11.3 Time of day, and when to wait

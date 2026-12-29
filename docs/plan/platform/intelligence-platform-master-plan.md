@@ -9,7 +9,8 @@ live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is 
 `specs/017-pf-m3-1-one-panel-roles/`) is implemented in development and not committed. The two deploy together. *2026-12-23:* PF-M3 and PF-M3.1 are live in
 production (`93f0f5f`, revision `0016`); email codes are not yet on there (T970). *2026-12-24:* PF-M3.2 (a) is implemented in
 development (`specs/018-pf-m3-2-audit-and-health/`). *2026-12-25:* PF-M3.2 (a) is live in production (`681ab83`, revision
-`0017`). *Planning-time note:*
+`0017`). *2026-12-27:* DE-M1a, CM-M1 and PF-M4a are live (revision `0020`). The order after them changed (§4.7), and PF-M4b's spec awaits your review. *2026-12-28:* you approved
+it; its plan and tasks await your review. *2026-12-29:* PF-M4b is built and tested in development, not merged; the review against Meta's documentation is decided (§4.8). *Planning-time note:*
 nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
@@ -59,6 +60,11 @@ domain plans listed in §0.
 - **The planning phase is closed** (PD-29). Engineering decisions inside the approved architecture are made and
   recorded in each milestone's spec; open decisions return only when their milestone starts (§19); workload figures
   stay deferred.
+
+**What your decisions of 2026-12-27 changed** (§4.7)
+- **PF-M4b comes next, before CM-M2,** and is wider: Meta apps, WhatsApp accounts, numbers, webhook addresses and all their secrets are managed in
+  the panel (§14.4, `specs/022-pf-m4b-channels-and-secrets/`).
+- **PF-M5 moves up to follow the pilot.** Then the second organisation, Labbik, is activated.
 
 **Inputs read**
 - **Code**:
@@ -398,6 +404,39 @@ now kept until it is processed or you decide.
 |---|---|---|---|
 | 1 | CI and branch protection | **Deferred.** You asked that nothing costing money be added now. Branch protection on a private repository needs a paid GitHub plan, and GitHub Actions minutes on a private repository are metered. Until G22 returns, `make check`, run locally before every pull request, stays the gate. | PF-M1-E9, PF-M1-A8, PF-M0-O7 deferred; ISS-39; G22 |
 
+### 4.7 2026-12-27, the panel manages the channels; a second organisation follows the pilot
+
+You work and test on InjazEdu now. Once everything around WhatsApp is finished and tested, you activate a second organisation, Labbik.
+
+| # | Topic | Decision | Lands in |
+|---|---|---|---|
+| 1 | Order | **PF-M4b → CM-M2 → CM-M3 → PF-M6a → CM-M4 (the pilot on InjazEdu) → PF-M5 → Labbik.** PF-M4b moves up from step 17 and PF-M5 from step 16. If Labbik wants Telegram moderation, PF-M7 comes before that. | §13.2, §13.3 |
+| 2 | Secrets | **Access tokens, app secrets, verify tokens and webhook addresses are managed in the panel,** with replacement, rotation, revocation and history. No server script for a channel. | PF-M4b (§14.4); multi-tenant §9, MTD-09 |
+| 3 | Meta apps | **Both ways from the beginning:** several organisations on one app, and an organisation with its own. No one-to-one link. Several WhatsApp accounts and numbers per organisation; shared and dedicated webhook addresses. | PF-M4b; omnichannel §5 |
+| 4 | Administration | **Shared apps belong to the platform's administration; an organisation's own channel secrets to that organisation's.** | PF-M4b; multi-tenant §7.2 |
+| 5 | Embedded Signup | **The design must be ready for it. Building it stays deferred.** | PF-M4b; PF-M9 |
+
+**What Meta's current documentation added** (read 2026-12-27; 022 `research.md` F91–F104): the WhatsApp Business Account has become a *Messaging account*
+(templates, bill, webhooks) beside a *WhatsApp account* per number; one delivery can hold several accounts; template and account news always go to the
+app's main address; an organisation from another Meta business can use a shared app only after App Review.
+
+**2026-12-28:** you approved PF-M4b's spec. Labbik has its own Meta business, so it brings its own app (G23), and no Telegram moderation for now (G24).  PF-M7 is not needed before Labbik (confirmed the same day).
+
+### 4.8 2026-12-29, the Meta setup for a platform with many businesses
+
+You asked whether the design fits a platform for external businesses, and approved these five after the review (022 `research.md` §11: sources, reasons and what was left out).
+
+| # | Topic | Decision | Lands in |
+|---|---|---|---|
+| 1 | InjazEdu's Meta app | **InjazEdu's own,** not the platform's. It can become the platform's later; the other way round is not possible | PF-M4b, when the values are entered |
+| 2 | The app for other businesses | **In a separate Meta business,** before the first external customer. The platform registers as an independent Tech Provider. You choose the company (G25) | PF-M9 |
+| 3 | Who owns a WhatsApp account | **The permanent lock stays. From CM-M2 on only Meta's own check confirms an account;** until then no real account is added in production. A **release** follows before customers sign up by themselves | CM-M2; PF-M9 |
+| 4 | Ways to connect | **Embedded Signup version 5** (WhatsApp), **Unified Login** (Instagram, G3), **Facebook Login for Business** (Messenger) | PF-M9; CM-M5 |
+| 5 | PF-M4b | **Ships as it is built.** No code changes | PF-M4b |
+
+The order of §4.7 stays. What the review adds to CM-M2: one organisation per confirmed number, acting on Meta's news that an account was disconnected or disabled,
+and renewing access tokens that end (omnichannel CM-M2-E14…E16).
+
 ---
 
 ## 5. Target architecture
@@ -655,7 +694,7 @@ query ─► normalise ─► full-text top-30 (KB-M1: the whole answer, served 
 | FastAPI | No authentication; `/docs` and `/openapi.json` enabled; safe only because it binds to loopback and nginx returns 404 | Docs disabled outside development; any future API route needs authentication | PF-M1a (ISS-24) |
 | Panel sign-in | Password only; probed by an exploit tool on 2026-10-22 (`docs/plan/side/php-cve/contabo-php-cve-2026-security-audit.md:42-48`) | MFA required for owner and admin; roles and policies; tenant membership | PF-M3 (ISS-25) |
 | Database privileges | Both runtime roles have full DML on every table | Append-only enforced by privilege on new tables; purgeable columns only through the retention functions, owned by NOLOGIN roles (R-7); an insert-only ingress role; legacy tables reviewed | PF-M6b, PF-M3, PF-M4a, PF-M7 (ISS-27, ISS-51, ISS-53) |
-| Secrets | `.env` (mode 600) on the server; `api_key_env` indirection | Pilot: the WhatsApp token, app secret and verify token in server secret files. Then per-tenant channel secrets in a sealed-box vault: the panel can write them but never read them; platform secrets in env/secret files; rotation drills | PF-M4a (secret files), PF-M4b (vault; ISS-28) |
+| Secrets | `.env` (mode 600) on the server; `api_key_env` indirection | Pilot: the WhatsApp token, app secret and verify token in server secret files. Then per-tenant channel secrets in a sealed-box vault: the panel can write them but never read them; platform secrets in env/secret files; rotation drills | PF-M4a (secret files), PF-M4b (vault; ISS-28)<br>**Amended 2026-12-27** (§4.7). The app secret and the verify token go into the vault too, and the secret files are removed. The webhook service has a key of its own, which opens no access token. |
 | Webhook integrity | — | HMAC-SHA256 over raw bytes with a constant-time compare; size limits; no body logs; optional mTLS for WhatsApp; no IP allowlisting (Meta advises against it) | PF-M4a (ISS-29) |
 | Attachments | — | Type and size allowlist; stored outside any web root; served after an authorisation check as an attachment with `nosniff`; never rendered inline (SVG, HTML) | CM-M2, CM-M3 (ISS-30) |
 | Tenant isolation | — | Composite FKs, the tenant context on every request (Livewire included), actors that verify the subject's tenant, and the application layer of the leakage suite from PF-M3; RLS and the database layer at PF-M5 | PF-M3, PF-M5 (ISS-37, ISS-52, ISS-64) |
@@ -939,6 +978,7 @@ You run it, or approve my running it. It returns counts only: no text, no names,
 | PD-27 | **WhatsApp is the first delivery priority.** Work placed before the pilot that is not on its path (DE-M1a) is timeboxed and yields to it. | AI first | Your decisions 4 and 5; the business driver is the number restrictions |
 | PD-28 | **Keep first; remove only with an approved scope** (2026-12-10). Customer records and conversation history are kept, archived when inactive and soft-deleted rather than removed, where the law allows. Permanent removal is limited to redundant copies, verified erasure requests and classes you decided (D-TG-11), and each runs only after you approve its exact scope (multi-tenant §10.1, MTD-20). *Approved 2026-12-10 (§4.4):* redundant copies go only once processed and preserved; Telegram text is archived with no automatic deletion (option C, §4.5; multi-tenant §10.2, §10.3). | Fixed purge periods for message text, media and contacts | Your clarification of 2026-12-10: valuable customer data and history are not lost unnecessarily |
 | PD-29 | **Planning is closed; how decisions are made from here** (2026-12-10). You are asked only about decisions that block the current milestone, materially change the approved architecture, carry a significant security or privacy risk, or are irreversible. Other engineering decisions are made within the approved architecture and the constitution, and recorded in the milestone's spec (its `research.md` decisions) with a dated note in the plan. Non-blocking decisions are deferred to the milestone named in §19 and raised when it starts. Approved decisions are not reopened without a material conflict. Workload figures stay deferred until you request them. | Further review cycles before implementation | Your instruction of 2026-12-10: the architecture, scope, direction and roadmap have been reviewed enough |
+| PD-30 | **Everything about a channel is managed in the panel** (2026-12-27, §4.7): Meta apps, accounts, numbers, webhook addresses and their secrets. The panel can write a secret and never read it back. An organisation and a Meta app are not tied to each other: each WhatsApp account says through which app it is connected. | A server script per number; one Meta app for everything; one app per organisation | A second organisation follows the pilot. It may share the app or bring its own. |
 
 ---
 
@@ -967,6 +1007,7 @@ it changes.
 | TG-M10 (retention purge) and D-TG-11 (`docs/plan/telegram/telegram-moderation-intelligence.md:1278-1294`) | Generalised into the retention engine, ready before 2027-01-15, with the "hard delete of columns" rule. *Decided 2026-12-10* (§4.5, option C): the text is archived with no automatic deletion and no name removal; payloads purged only once processed and preserved (multi-tenant §10.3). PF-M6b writes D-TG-11's dated amendment note. | PF-M6b<br>**Amended by PF-M6b (2026-12-13)**. Option C and the §10.3 payload conditions applied by PF-M6b in Telegram §19.2. The payload class stays off. |
 | TG-M5 classification input P1 and E1 (`specs/008-tg-m5-ai-classification/contracts/classification-pipeline.md`) | With PF-M6-E10 (approved 2026-12-10): once a payload is purged, the classifier reads the preserved first-posted text and forward flag from `telegram_messages` instead of treating the text as removed | PF-M6-E10, with PF-M1b (step 11) |
 | Core M13 and its "confidence gate" | Superseded by CM, KB and DE, with empirical calibration | this plan |
+| PF-M4a's contracts (`specs/021-…`: the service reads nothing; one address per channel; secret files) and CM-M1's (`specs/020-…` D2, L4: a delivery belongs to one organisation) | The service may read the open addresses with their two encrypted values; an address per app; the vault instead of files; a delivery is split per organisation. The list is in `specs/022-pf-m4b-channels-and-secrets/spec.md`, Provenance. | PF-M4b |
 
 ---
 
@@ -1006,7 +1047,7 @@ is `docs/plan/side/contabo-production-deployment-plan.md`.
 | ISS-25 | Security | Public panel with password-only sign-in; an exploit probe seen | SA:42-48 | PF-M3 | Owner and admin cannot finish sign-in without a second factor<br>**Amended by PF-M3.1 (2026-12-20)**. PF-M3 alone no longer closes this. It closes when the super admin minimum in production is email code or stronger. |
 | ISS-26 | Security | No fail2ban | SA:455-460 | PF-M0 | Decision recorded; if adopted, a ban after N failures is verified |
 | ISS-27 | Security | Runtime roles hold full DML on every table; append-only rests on Eloquent hooks only | `infra/postgres/initdb/01-roles.sql:20-23` | PF-M6b, PF-M3, PF-M7 | Privilege tests: UPDATE and DELETE refused on append-only tables for `ai_app` and `ai_control` |
-| ISS-28 | Security | No store for per-tenant channel secrets | `.env.example`; `model_profiles.api_key_env` | PF-M4b (a server secret file until then) | The panel writes tokens and cannot read them (test); a rotation drill passes |
+| ISS-28 | Security | No store for per-tenant channel secrets | `.env.example`; `model_profiles.api_key_env` | PF-M4b (a server secret file until then) | The panel writes tokens and cannot read them (test); a rotation drill passes<br>**Amended 2026-12-27.** No secret was ever stored in a server file; PF-M4b comes before CM-M2 |
 | ISS-29 | Security | The public webhook surface is new attack surface | — | PF-M4a | Invalid signature → 401 and 0 rows; > 4 MB → 413; no body in any log (test); TLS check passes |
 | ISS-30 | Security | Attachment safety: malware and active content | — | CM-M2, CM-M3 | Disallowed types rejected; served as attachments with `nosniff`; SVG and HTML never inline (tests) |
 | ISS-31 | Security | nginx server files drifted from the repo (415 multipart rule; certbot edits) | SA:71-72 | PF-M0 | Templates reconciled; remaining diff limited to certbot-managed lines and recorded |
@@ -1062,9 +1103,9 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | PF-M3 | Tenancy and identity foundation (three pilot roles) | multi-tenant | E | — | PF-M3.1 |
 | PF-M3.1 | One panel, custom roles and security settings (added 2026-12-20; `docs/plan/platform/side/pf-m3-1-one-panel-roles-security.md`) | side | E | PF-M3 | DE-M1a, CM-M1, KB-M1, PF-M4a |
 | PF-M3.2 | (a) Audit history and system health in the panel; (b) panel controls for older features, after CM-M1 (added 2026-12-23; (a) live in production since 2026-12-25, `specs/018-pf-m3-2-audit-and-health/`; plan `docs/plan/platform/side/pf-m3-2-audit-and-health.md`) | side | E | PF-M3.1; (b) CM-M1 | — |
-| PF-M4a | Public ingress and media store; tokens in server secret files | master | E + O | PF-M1a, PF-M3 | CM-M2, PF-M6a, PF-M4b |
-| PF-M4b | Credentials vault and the panel credentials form | master | E + O | PF-M4a | credentials entered in the panel; PF-M9 |
-| PF-M5 | Isolation hardening (RLS, the database layer of the leakage suite) | multi-tenant | E | CM-M1 | tenant #2 |
+| PF-M4a | Public ingress and media store; tokens in server secret files. *Live 2026-12-27, closed 2026-12-28; the files go away with PF-M4b.* | master | E + O | PF-M1a, PF-M3 | CM-M2, PF-M6a, PF-M4b |
+| PF-M4b | Channels, Meta apps and encrypted secrets, managed in the panel (widened 2026-12-27, §4.7; `specs/022-pf-m4b-channels-and-secrets/`) | master | E + O | PF-M4a, CM-M1, PF-M3.1 | CM-M2, CM-M5, PF-M9 |
+| PF-M5 | Isolation hardening (RLS, the database layer of the leakage suite) | multi-tenant | E | CM-M1; after the pilot (§4.7) | tenant #2: Labbik |
 | PF-M6a | Pilot privacy minimum: erasure, export, ledger, the 30-day raw-body purge | multi-tenant | E + O | PF-M6b, PF-M4a, CM-M1 | CM-M4 |
 | PF-M6b | Automated retention: engine, registry, the Telegram classes (text archived under option C; ready before 2027-01-15) | multi-tenant | E + O | PF-M1a | PF-M6a, CM-M8; every later data class (R-11) |
 | PF-M7 | Legacy (moderation) tenancy migration | multi-tenant | E | PF-M5 | tenant #2 using moderation |
@@ -1072,10 +1113,10 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | PF-M9 | SaaS productization (deferred) | multi-tenant | E + O | PF-M4b, PF-M5, PF-M7, PF-M8 | — |
 | CM-M0 | Meta and channel readiness | omnichannel | O | — | CM-M2, CM-M4, CM-M5 |
 | CM-M1 | Messaging foundation (fake adapter) | omnichannel | E | PF-M1a, PF-M3 | CM-M2, CM-M3, PF-M6a |
-| CM-M2 | WhatsApp Cloud API adapter (text, templates, images, documents) | omnichannel | E | CM-M1, PF-M4a, CM-M0 (test number) | CM-M4 |
+| CM-M2 | WhatsApp Cloud API adapter (text, templates, images, documents) | omnichannel | E | CM-M1, PF-M4a, PF-M4b (since 2026-12-27), CM-M0 (test number) | CM-M4 |
 | CM-M3 | Unified inbox MVP (three roles, no teams) | omnichannel | E | CM-M1 | CM-M4, KB-M1, KB-M3 |
 | CM-M4 | WhatsApp pilot, with greeting and away messages | omnichannel | O + E | CM-M2, CM-M3, PF-M0, PF-M6a | CM-M5, CM-M6, CM-M7, DE-M5, PF-M8 |
-| CM-M5 | Messenger and Instagram | omnichannel | E + O | CM-M4, App Review (CM-M0); PF-M4b if G3 chooses Instagram Login (refreshed tokens) | — |
+| CM-M5 | Messenger and Instagram | omnichannel | E + O | CM-M4, App Review (CM-M0). PF-M4b, which Instagram Login's refreshed tokens need, is done by then (§4.7) | — |
 | CM-M6 | Telegram direct support | omnichannel | E + O | CM-M3; scheduled after the pilot (PD-27) | — |
 | CM-M7 | Inbox operations: teams, supervisor and viewer roles, snooze, routing, SLAs, analytics | omnichannel | E | CM-M4 | — |
 | CM-M8 | Governed broadcasts | omnichannel | E + O | CM-M4, PF-M6b | — |
@@ -1103,7 +1144,8 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 - the legal review (G2), needed before CM-M4. Retention is otherwise decided (§4.4, §4.5), and the workload
   inputs are deferred (§8.5).
 
-**Default single engineering stream** (revised and approved 2026-12-08). You approve each milestone before it starts.
+**Default single engineering stream** (revised and approved 2026-12-08; amended 2026-12-27, §4.7). You approve each milestone before it starts.
+The step numbers stay, because other documents name them; a step that moved has a letter.
 
 | Step | Milestone | Note |
 |---|---|---|
@@ -1113,22 +1155,25 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | 3a | PF-M3.1 | One panel, custom roles, security settings (added 2026-12-20). Deployed together with PF-M3. PF-M3.2, audit history and system health in the panel, follows it. |
 | 4 | DE-M1a | Labelling page, **timeboxed** (proposed ≤ 5 working days). If it would take longer or delay the pilot, it resumes after CM-M4 starts (your decision 4). Once it is live, the first round (100 + 100) is labelled alongside the next steps. |
 | 5 | CM-M1 | Messaging foundation |
-| 6 | PF-M4a | Ingress and media store; the WhatsApp token in a secret file |
+| 6 | PF-M4a | Ingress and media store; the WhatsApp token in a secret file (*2026-12-27:* never put there; PF-M4b) |
+| **6b** | **PF-M4b** | *Moved from step 17 (2026-12-27).* Channels, Meta apps and encrypted secrets in the panel, so CM-M2 needs no server script to register a number |
 | 7 | CM-M2, CM-M3 | CM-M3 alongside CM-M2 if a second stream exists; otherwise CM-M2 first |
 | 8 | PF-M6a | The pilot privacy minimum |
-| 9 | **CM-M4 pilot** | About 4 weeks; engineering continues from step 10 |
+| 9 | **CM-M4 pilot** | On InjazEdu. About 4 weeks; engineering continues from step 9a |
+| **9a** | **PF-M5** | *Moved from step 16 (2026-12-27).* RLS on every table of the platform and of messaging. The database refuses a second real organisation until it is live |
+| **9b** | **Activate Labbik** (operator) | When everything around WhatsApp is tested on InjazEdu: create the organisation, its channels and its members in the panel. Its test number first. **PF-M7 comes before this if Labbik wants Telegram moderation** |
 | 10 | KB-M1 | Model-free knowledge, during Messenger's App Review |
 | 11 | PF-M1b, PF-M6-E10 | Event recovery, the moderation-job takeover, the 14-day soak; Telegram payload preservation (off the pilot's critical path) |
 | 12 | CM-M6, then CM-M5 | Telegram direct messages need no App Review |
 | 13 | DE-M1b | After the first round, and after PF-M2 for real-model numbers |
 | 14 | KB-M2 | Needs PF-M2 |
 | 15 | DE-M2 | Blind shadow on every eligible burst |
-| 16 | PF-M5 | RLS, before tenant #2 |
-| 17 | PF-M4b | The vault, before credentials are entered in the panel |
+| 16 | — | *PF-M5 moved to step 9a (2026-12-27)* |
+| 17 | — | *PF-M4b moved to step 6b (2026-12-27)* |
 | 18 | KB-M3, DE-M3, CM-M7 | |
 | 19 | DE-M5, DE-M6, DE-M7 | |
 | 20 | DE-M4 | Only when its gates are met, per group, and you decide |
-| 21 | CM-M8, PF-M7, PF-M8 | PF-M7 only when a second tenant needs moderation |
+| 21 | CM-M8, PF-M7, PF-M8 | PF-M7 only when a second tenant needs moderation, and then before it is activated (9b) |
 | 22 | KB-M4, DE-M8, PF-M9 | Optional or gated |
 
 **PF-M2** runs whenever you approve a window (the script is engineering, the window is yours). It must report before
@@ -1146,6 +1191,7 @@ DE-M1b's real-model numbers and before KB-M2.
   the pilot (PD-27).
 - A milestone that creates a data class ships its purge (R-11), and PF-M6b's engine is in place before any class
   reaches its first deadline (PD-24).
+- *2026-12-27:* PF-M5 now comes before the KB and DE tables. Those are then born with RLS and its policy, which the conformance test requires.
 - Tables that KB and DE add before PF-M5 are born with `tenant_id` and composite keys; PF-M5 enables RLS on them with
   the rest, and `create_tenant()` refuses a second real tenant until it has (multi-tenant MTD-18).
 
@@ -1155,14 +1201,15 @@ DE-M1b's real-model numbers and before KB-M2.
 Wave 0 (operator, now): CM-M0 · PF-M0 · KB-M0 · DE-M0 guide and labellers · the retention scope (G2)
 
 To the pilot (the critical path)
-  PF-M1a ──► PF-M6b ──────► PF-M3 ──► DE-M1a ──► CM-M1 ──┬──► PF-M4a ──► CM-M2 ──┐
-             ready before             timeboxed          │                       ├──► PF-M6a ──► CM-M4 pilot
-             2027-01-15                                  └──────────► CM-M3 ─────┘                  ▲
-  CM-M0 (test number) ──► CM-M2                PF-M0 (backups, monitoring) ─────────────────────────┘
+  PF-M1a ──► PF-M6b ──────► PF-M3 ──► DE-M1a ──► CM-M1 ──┬──► PF-M4a ──► PF-M4b ──► CM-M2 ──┐
+             ready before             timeboxed          │                                  ├──► PF-M6a ──► CM-M4 pilot
+             2027-01-15                                  └─────────────────────► CM-M3 ─────┘                  ▲
+  CM-M0 (test number) ──► CM-M2                PF-M0 (backups, monitoring) ────────────────────────────────────┘
 
 After the pilot
+  CM-M4 pilot ──► PF-M5 ──► Labbik (first PF-M7, if it wants Telegram moderation)              (2026-12-27, §4.7)
   CM-M4 ──► CM-M6 ──► CM-M5 (App Review)      CM-M4 ──► CM-M7 · CM-M8 (+ PF-M6b) · PF-M8 ──► PF-M9
-  PF-M1a ──► PF-M1b                           PF-M4a ──► PF-M4b          CM-M1 ──► PF-M5 ──► PF-M7
+  PF-M1a ──► PF-M1b                           PF-M4b ──► PF-M9           PF-M5 ──► PF-M7
   PF-M3 + CM-M3 ──► KB-M1 ──► KB-M2 (+ KB-M0, PF-M2) ──► KB-M3 ──┐
   DE-M1a + first round ──► DE-M1b (PF-M2 for real numbers) ──────┼──► DE-M5 (+ CM-M4) ──► DE-M6 ──► DE-M7 ──► DE-M8
                               └──► DE-M2 ──► DE-M3 ──► DE-M4 (per group, gated)
@@ -1174,8 +1221,8 @@ After the pilot
 | Consumer plan | Depends on | Through | What exactly |
 |---|---|---|---|
 | Omnichannel | Master | PF-M1a → CM-M1 | `ai-scheduler` for dispatchers and periodic jobs; reliability rules R-1…R-5 |
-| Omnichannel | Master | PF-M4a → CM-M2 | Ingress and media store; the pilot token in a server secret file. `inbound_events` and its dispatcher (PF-M4-E2, E4) arrive with CM-M1 in the default order (§14.4). |
-| Omnichannel | Master | PF-M4b → panel-entered credentials | The vault and the credentials form (moved from CM-M2-E7) |
+| Omnichannel | Master | PF-M4a → CM-M2 | Ingress and media store (the server secret files are replaced by PF-M4b before use, 2026-12-27). `inbound_events` and its dispatcher (PF-M4-E2, E4) arrive with CM-M1 in the default order (§14.4). |
+| Omnichannel | Master | PF-M4b → CM-M2 | *Since 2026-12-27:* Meta apps, accounts, connections, tokens, addresses and numbers as rows, the vault that the sender opens, and deliveries sorted per organisation. CM-M2 adds every call to Meta. |
 | Omnichannel | Master | PF-M0 → CM-M4 | Backups and monitoring before customer data |
 | Omnichannel | Multi-tenant | PF-M3 → CM-M1 | `tenants`, memberships, the three pilot roles, the audit log, tenancy conventions (teams: CM-M7) |
 | Omnichannel | Multi-tenant | PF-M6a → CM-M4 | Erasure and export, the ledger, the suppression record, the 30-day raw-body purge, the residency decision |
@@ -1463,7 +1510,7 @@ Split on 2026-12-08. Task and acceptance IDs are kept, each labelled with its pa
 | Part | When | Tasks | Acceptance |
 |---|---|---|---|
 | **PF-M4a** | Step 6, before CM-M2 | E1–E4, E6–E8 | A1–A5, A7 |
-| **PF-M4b** | Step 17, before any credential is entered in the panel | E5, E9 | A6 |
+| **PF-M4b** | Step 6b, before CM-M2 (moved from step 17 on 2026-12-27, §4.7) | E5, E9, E10–E16 | A6, A8–A15 |
 
 **In the default order CM-M1 (step 5) comes before PF-M4a (step 6),** so PF-M4-E2's `inbound_events` revision and
 PF-M4-E4's dispatcher are delivered with CM-M1, unchanged in definition and keeping their IDs. PF-M4a then adds the
@@ -1473,6 +1520,30 @@ If PF-M4a ever runs first, they stay in PF-M4a.
 **Until PF-M4b**, the pilot's WhatsApp System User token, the Meta app secret and the webhook verify token live in
 server secret files (mode 600, outside the repository, read only by the ingress and the sender), the way the
 Telegram token lives in `.env` today. The panel shows only the channel account's status, never a token.
+**Amended 2026-12-27** (§4.7). No real secret was ever put in those files. PF-M4b comes before the first one, and removes them.
+
+**PF-M4b, widened on 2026-12-27** (§4.7; `specs/022-pf-m4b-channels-and-secrets/`). Goal: an owner connects their organisation's WhatsApp in the
+panel, whether its Meta app is shared or its own, and nobody can read a secret back. In short:
+- A **Meta app** belongs to the platform, which gives it to organisations, or to one organisation.
+- A **WhatsApp account** (Meta now says Messaging account; the WABA ID) belongs to one organisation. A **connection** joins it with an app and an
+  access token. So organisations and apps have no fixed link.
+- Every app has a **webhook address** of its own; an organisation can have a dedicated one on a shared app, for messages only (Meta's rule).
+- **Two keys on the server:** the webhook service opens app secrets and verify tokens; the worker opens access tokens and app secrets. The panel opens
+  nothing.
+- **No call to Meta.** Receiving and sending stay locked until CM-M2.
+
+**2026-12-28:** the spec is approved, and the plan and tasks are written (`specs/022-pf-m4b-channels-and-secrets/plan.md`, `tasks.md`). They settle what §9 of the
+multi-tenant plan left open: `channel_credentials` becomes `vault_secrets` and `vault_sealed`, one sealed value per reader. The button for a dedicated address comes with
+CM-M2, because only a call to Meta can enter one there.
+
+**2026-12-28, later:** you approved the plan and the tasks with its four changes, and asked three questions (022 `research.md` §9): what belongs to nobody is
+kept after 7 days and can be looked at again by hand; taking a confirmation back stops the routing at once, and what one organisation received is never given to
+another; Labbik's own app needs no App Review (F119). Built and tested in development the same day; not merged, not deployed.
+
+**2026-12-28, last change:** you decided that a confirmed WhatsApp account belongs to its organisation for ever (022 `spec.md`, D-PF-161). It can be suspended and resumed,
+and nobody can move it, by the panel or by the database's ordinary logins. An organisation's own app is locked in the same way (D-PF-162). A mistaken confirmation is
+undone by hand (022 `quickstart.md` §8), and CM-M2 opens receiving only after Meta itself has confirmed the account. PF-M6a brings the tool for a mistake after which
+messages were stored; until then nothing may delete rows of `inbound_event_parts`, because the recovery's check reads them.
 
 **Engineering tasks**
 - **PF-M4-E1 (a) `ai-ingress`.**
@@ -1499,6 +1570,8 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
   `dispatch_channel_work`, because it opens no database connection (014 S3).
 - **PF-M4-E5 (b)** The credentials vault: `channel_credentials` with sealed boxes (MTD-09), key ids and a rotation
   procedure. The pilot token moves from its secret file into the vault, and the file is removed.
+  **Amended 2026-12-27.** Also the app secret and the verify token, each sealed for the service that reads it (multi-tenant §9). A sealed value
+  that is over is erased; its history stays. There is no file to move.
 - **PF-M4-E6 (a)** A media-store port with a local-volume implementation: content-addressed, tenant-prefixed paths
   and an authorised download route in the panel. Media files are a data class (R-11): CM-M2 registers their rule, kept with the
   conversation (multi-tenant §10.1 row 7); CM-M3 adds the sensitive-documents class (row 7a, OCD-22).
@@ -1512,13 +1585,29 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
 - **PF-M4-E8 (a)** Apply the amendments for core §5.1-5, the nginx comment and the runbooks (§11).
 - **PF-M4-E9 (b)** The panel's channel credentials form (moved from CM-M2-E7): an owner or admin pastes a token,
   the panel seals it with the public key and stores only the sealed box.
+  **Amended 2026-12-27.** It becomes the page Organisation › Channels, with replacing, revoking, end dates and the state of each secret.
+- **PF-M4-E10 (b)** *Added 2026-12-27, like E11–E16.* Meta apps, and which organisation may use a platform app: the page Platform › Meta apps.
+- **PF-M4-E11 (b)** Webhook addresses, one per app and dedicated ones. `ai-ingress` finds the app by the address and opens its secrets from the
+  vault, with one narrow right to read. The files, `set-secret.sh` and the address without a key go away.
+- **PF-M4-E12 (b)** WhatsApp accounts, their connections and their numbers. An account counts once it is confirmed: by a super admin now, by Meta's
+  answer from CM-M2 on.
+- **PF-M4-E13 (b)** Deliveries sorted by content and checked against the app that signed them. One that holds several organisations is split
+  (closes 020 L4). A repeat is recognised within one app.
+- **PF-M4-E14 (b)** The permission `channels.manage`, the feature "Channels", and a sentence for every act in the history.
+- **PF-M4-E15 (b)** The state of each address and secret, recorded by `ai-api` for the panel.
+- **PF-M4-E16 (b)** The dated notes in 017, 020 and 021, the runbooks, the nginx file and the drill for the new addresses.
 
 **Operator tasks**
 - **PF-M4-O1 (a)** Pick the hostname (proposed `hooks.injazedu.co`) and create the DNS A record.
 - **PF-M4-O2 (a)** Run the sudo nginx and certbot script.
 - **PF-M4-O3 (a, b)** (a) Put the Meta app secret, the webhook verify token and the pilot's System User token in the
   server's secret files. (b) Put the vault private key there, then enter the token through the form.
+  **Amended 2026-12-27.** (a) was never done and is dropped. (b) is O5 and then the panel, once the values from Meta are at hand (CM-M0).
 - **PF-M4-O4 (a)** Approve the amendments.
+- **PF-M4-O5 (b)** *Added 2026-12-27, like O6–O8.* Run the script that creates the two keys, once.
+- **PF-M4-O6 (b)** Run the nginx step for the new addresses.
+- **PF-M4-O7 (b)** Run the short drill, before the first real secret.
+- **PF-M4-O8 (b)** Approve the spec, with its changes to earlier contracts. *Done 2026-12-28.*
 
 **Acceptance**
 - **PF-M4-A1 (a)** Synthetic signed payloads at 20 r/s for 10 minutes on the VPS: p99 acknowledgement < 300 ms and
@@ -1533,11 +1622,22 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
   model module (check).
 - **PF-M4-A5 (a)** No body, token or secret appears in any log (test).
 - **PF-M4-A6 (b)** The panel can store a token and cannot read it back (test). A key-rotation drill passes.
+- **PF-M4-A8 (b)** *Added 2026-12-27, like A9–A15.* Two organisations on one app: each gets exactly its own messages, also from one delivery.
+- **PF-M4-A9 (b)** A delivery signed by one app changes nothing for an account that is connected only to another.
+- **PF-M4-A10 (b)** An organisation with its own app, several accounts and several numbers is set up in the panel without a server command.
+- **PF-M4-A11 (b)** An app secret is replaced while deliveries arrive, and none is lost.
+- **PF-M4-A12 (b)** A revoked secret, a switched-off address and a withdrawn app stop working within 30 seconds.
+- **PF-M4-A13 (b)** *Replaces A4 for the ingress's rights.* Its login may add a delivery and read the open addresses, and nothing else; its key opens no
+  access token.
+- **PF-M4-A14 (b)** No secret is in a page, page state, session, log, queue or audit row, also after an error.
+- **PF-M4-A15 (b)** Every act leaves one audit event. What Embedded Signup returns can be stored without changing a key or a rule (test).
 - **PF-M4-A7 (a)** The ingress container stays ≤ 192 MB; host MemAvailable stays ≥ 2.0 GB (ISS-21).
 
 **Rollback.**
 - (a) Remove the nginx server block. The ingress is independent; Meta retries for days. The tables are additive.
 - (b) The sender keeps reading the secret file until the vault copy is verified; reverting means restoring the file.
+  **Amended 2026-12-27.** Nothing sends or receives before CM-M2, so there is nothing to keep. The revision can be undone until the first Meta app
+  is registered; after that, switch an app or address off.
 
 ### 14.5 Constitution Check (the milestones in this file)
 
@@ -1548,7 +1648,7 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
 | PF-M1b | Lease overlap with the poller tick, drain re-dispatch, idempotency per update kind, attempt cap, Redis-flush chaos test | `injaz_ai_test` (existing guard) | No | Operator | §14.2; its own spec |
 | PF-M2 | The benchmark and replay scripts are measurement-only; their parsing is unit-tested; results exempt | None; they write `model_runs` on production only in the approved window, with synthetic text | No | Operator | §14.3 |
 | PF-M4a | Signature verification, size limits, dedupe, commit-before-200, privileges, dispatcher, secret files never logged | `injaz_ai_test` | No | Operator | §14.4; a spec |
-| PF-M4b | Vault write-only from the panel, sealing, key rotation, the credentials form | `injaz_ai_test` (`DatabaseTransactions` for PHP) | No | Operator | §14.4; a spec |
+| PF-M4b | Vault write-only from the panel, sealing, key rotation, the credentials form; since 2026-12-27 also: deliveries split per organisation, the check of the signing app, the ingress's rights, replacing and revoking under load | `injaz_ai_test` (`DatabaseTransactions` for PHP) | No | Operator | §14.4; a spec |
 
 ---
 
@@ -1582,7 +1682,7 @@ Telegram token lives in `.env` today. The panel shows only the channel account's
 | Workload inputs (deferred on 2026-12-10) | master §8.5 | — |
 | Backups, monitoring, host hygiene | master | PF-M0 |
 | Ingress process and nginx | master (provider verification and parsing: omnichannel) | PF-M4a |
-| Credentials vault, implementation and form | master (design: multi-tenant MTD-09) | PF-M4b |
+| Credentials vault, implementation and form; Meta apps, webhook addresses, the Channels page (2026-12-27) | master (design: multi-tenant MTD-09) | PF-M4b |
 | Tenancy, identity, roles, MFA, audit, RLS, retention engine and classes, erasure and export, usage, legacy migration | multi-tenant | PF-M3, PF-M5, PF-M6a, PF-M6b, PF-M7…PF-M9 |
 | Channel adapters, contacts, conversations, outbox, statuses, consents, templates | omnichannel | CM-M1…M2, M5…M6 |
 | **Messaging policy engine** (window, templates, consent, rate, quality) | omnichannel | CM-M1 onward |
@@ -1605,7 +1705,8 @@ wrote it. A send needs both.
 - `tenant_id` and composite FKs everywhere new.
 - RLS before tenant #2.
 - Memberships, roles and MFA (three roles in the pilot; supervisor and viewer with CM-M7).
-- Per-tenant channel accounts and sealed credentials (the vault in PF-M4b).
+- Per-tenant channel accounts and sealed credentials (the vault in PF-M4b), with shared or own Meta apps, laid out so that Embedded Signup can fill
+  the same rows (2026-12-27).
 - Tenant-aware jobs, Redis keys, storage paths, logs and caches.
 - Usage events from facts.
 - Retention per tenant.
@@ -1617,6 +1718,7 @@ wrote it. A send needs both.
 - Public signup.
 - Billing, pricing and quotas.
 - Embedded Signup for other companies (the Tech Provider path), and coexistence for customers.
+  *2026-12-29 (§4.8):* version 5, with the platform app in a separate Meta business; first Business Verification, App Review and the release of an account.
 - White-label.
 - A self-service tenant console beyond the inbox settings.
 - Data-processing agreements.
@@ -1638,14 +1740,15 @@ wrote it. A send needs both.
 | When CM-M3 and PF-M6a begin | The periods for identity documents and payment receipts, after the legal review | PF-M6-O5; G21 |
 | PF-M3 | Confirm the three pilot roles; enrol MFA | multi-tenant §14 |
 | DE-M1a | Approve the labelling page; label the first round (100 + 100) with the moderation team | DE-M1a-O1, DE-M0-O4 |
-| PF-M4a | DNS and certificate for the ingress host; the app secret, verify token and pilot token in the server's secret files; approve the amendments | PF-M4-O1…O4 |
+| PF-M4a | DNS and certificate for the ingress host; ~~the app secret, verify token and pilot token in the server's secret files~~ (dropped 2026-12-27: PF-M4b); approve the amendments | PF-M4-O1…O4 |
 | Before CM-M4 | The legal view on the retention scope and on data residency (PDPL); approve the raw-body class's scope | PF-M6a, ISS-45, G2 |
 | CM-M2…M4 | Configure the webhook in the Meta app; write the greeting and away texts and the business hours; provide two agents for the walkthrough; choose the pilot team; decide go-live; review daily; sign off | omnichannel §16 |
 | PF-M2 | Approve a quiet window and run the benchmark and the replay | PF-M2-O1…O3 |
 | PF-M1b | Approve the D-TG-64/86 amendments; watch the 14-day soak; turn off the poller tick | PF-M1-O1…O3 |
 | CM-M5, CM-M6 | Submit App Review; set Conversation Routing; create the support bot | omnichannel §16 |
 | KB-M1, KB-M2 | Author and approve content (KB-M1); review the evaluation (KB-M2) | knowledge §13 |
-| PF-M4b | Put the vault key in place; enter the token through the form | PF-M4-O3 (b) |
+| PF-M4b, before CM-M2 | Approve the spec; run the key script, the nginx step and the short drill; enter the values from Meta in the panel | PF-M4-O3 (b), O5–O8 |
+| After the pilot | Approve and deploy PF-M5; then activate Labbik in the panel | PF-M5, step 9b |
 | DE-M1b…M8 | Approve the must-open list, instruction freezes, lifting AE2, targets, era changes, displays, opening policies per group, automations, approved answers and disclosure texts | decision plan §15 |
 | DE-M7 | Ask the InjazEdu team to build the authenticated read-only API | DE-M7 |
 | Later | Decide whether moderation becomes a SaaS product, and when to take the Tech Provider path | PF-M7, PF-M9 |
@@ -1675,7 +1778,7 @@ wrote it. A send needs both.
   approve each class's exact scope (multi-tenant §10.1). *Approved 2026-12-10 (§4.4)* class by class, except the
   Telegram group messages (G20) and the sensitive documents' periods (G21). Open: the legal review, on which
   consent, opt-out, analytics and audit records depend, and residency.
-- **G3** The Instagram login path.
+- **G3** The Instagram login path. **Decided 2026-12-29 (§4.8):** Unified Login. CM-M5 first checks it for an organisation's own account.
 - **G4** Telegram Business connection.
 - **G5** The backup and monitoring vendors.
 - **G6** The role matrix, and MFA for agents. *Decided 2026-12-08 for the pilot:* owner, admin and agent. Open: MFA
@@ -1692,7 +1795,7 @@ wrote it. A send needs both.
   recall ≥ 95%, workload reduction ≥ 60%, zero observed dangerous misses, revisited after the first evaluation.
   Open: the DM targets.
 - **G11** How long the blind period lasts.
-- **G12** When to take the Tech Provider path.
+- **G12** When to take the Tech Provider path. *2026-12-29 (§4.8):* how is decided, when is open: before the first external customer.
 - **G13** Broadcast caps.
 - **G14** A second host.
 - **G15** Pilot FRT targets.
@@ -1710,6 +1813,13 @@ wrote it. A send needs both.
   (multi-tenant §10.1 row 7a). *Deferred 2026-12-10* to CM-M3, PF-M6a and the legal review.
 - **G22** CI and branch protection (ISS-39). *Deferred 2026-12-11 (§4.6):* no paid GitHub features for now;
   `make check` before every PR stays the gate.
+- **G23** Labbik's Meta setup: in InjazEdu's Meta business, or in its own. *Added 2026-12-27.* PF-M4b covers both. Its own business with its own app needs
+  no App Review. Its own business on the shared app needs App Review, Advanced Access and Business Verification.
+  **Decided 2026-12-28:** its own Meta business, not InjazEdu's. So it brings its own Meta app, and no App Review is needed.
+- **G24** Whether Labbik uses Telegram moderation. If so, PF-M7 comes before its activation. *Added 2026-12-27.*
+  **2026-12-28:** maybe later, not now. PF-M7 is not needed before Labbik's activation.
+- **G25** The company that owns the platform's Meta business. *Added 2026-12-29 (§4.8).* Not InjazEdu's Meta business. Not answered by Meta's pages: whether one company can verify
+  a second one.
 
 **When each open decision returns** (PD-29). None blocks PF-M1a. Each is raised when its milestone starts, not
 before.
@@ -1718,7 +1828,7 @@ before.
 |---|---|---|
 | G1 ingress hostname | PF-M4a | PF-M4a (DNS and certificate) |
 | G2 legal review, residency | Before CM-M4 (PF-M6a) | The pilot |
-| G3 Instagram login path | CM-M5 | CM-M5 |
+| G3 Instagram login path | Decided 2026-12-29 (Unified Login); two questions at CM-M5 | — |
 | G4 Telegram Business connection | CM-M6 | — (the bot path works without it) |
 | G5 backup and monitoring vendors | PF-M0, operator track | PF-M1-A5 acceptance; the pilot (PD-15) |
 | G6 MFA for agents | PF-M3<br>**Amended by PF-M3 (2026-12-16)**. Decided: optional for agents.<br>**Amended by PF-M3.1 (2026-12-20)**. Set per organisation. | — |
@@ -1735,6 +1845,9 @@ before.
 | G17 decision deadline D | DE-M2 | DE-M4 |
 | G21 sensitive-document periods | CM-M3, PF-M6a, the legal review | — (kept until set) |
 | G22 CI and branch protection | When you ask | — (`make check` is the gate) |
+| G23 Labbik's Meta setup | Decided 2026-12-28 (its own Meta business and app) | — |
+| G24 Labbik and Telegram moderation | When Labbik asks for it (2026-12-28: not now) | — (PF-M7 is not needed before step 9b) |
+| G25 company of the platform's Meta business | PF-M9 | The first external customer |
 
 ---
 
@@ -1851,5 +1964,7 @@ before.
 - github.com/chatwoot/chatwoot (`LICENSE`, `enterprise/LICENSE`), developers.chatwoot.com
 - romanh.net
 - apps.shopify.com/ibots
+
+**Read again on 2026-12-27 for PF-M4b:** the pages listed in `specs/022-pf-m4b-channels-and-secrets/research.md` §1.
 
 Unverified items are marked ⚠ where they are used, and are re-checked when their milestone starts.

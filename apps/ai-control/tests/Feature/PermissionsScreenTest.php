@@ -22,13 +22,14 @@ class PermissionsScreenTest extends TestCase
         return Capability::where('registered_by', '!=', 'test-seed')->orderBy('sort_order')->get();
     }
 
-    public function test_the_screen_lists_all_24_permissions_with_both_labels_in_either_language(): void
+    public function test_the_screen_lists_all_25_permissions_with_both_labels_in_either_language(): void
     {
         $this->signInAsSuperAdmin();
         $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
         // Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
         // Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two.
-        $this->assertCount(24, $this->catalogue());
+        // Amended by PF-M4b (2026-12-28), FR-1437: `channels.manage` is the 25th.
+        $this->assertCount(25, $this->catalogue());
 
         foreach (['en', 'ar'] as $locale) {
             app()->setLocale($locale);

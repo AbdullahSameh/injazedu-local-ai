@@ -54,8 +54,12 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
   *Amended by DE-M1a (2026-12-25): `label_rounds` is a second fixed job name.*
   *Amended by CM-M1 (2026-12-26): a third job, `channel_dispatch`, two more queues, `channel_inbound` and `channel_outbound`, and
   five more codes. The `worker` part answers for three queues, and is stopped when one of them has no process.*
+  *Amended by PF-M4b (2026-12-28): a fourth job, `vault_upkeep`, and two more codes, `secrets_unreadable` and `tokens_ending` (022 `contracts/webhook-addresses.md` H).*
 
 ## R — The recorder
+
+*Amended by PF-M4b (2026-12-28): after each round, `ai-api` also asks the public webhook service for its report and writes it down for the pages of the
+channels. It is a step of its own: a failure of one does not touch the other (022 `contracts/webhook-addresses.md` T).*
 
 - **R1** It runs in `ai-api` only, from the app's start to its stop. With the interval at 0 it does not start.
 - **R2** A round: run the shared probes, each capped at 5 s; read which queues live workers serve; judge (H3); settle

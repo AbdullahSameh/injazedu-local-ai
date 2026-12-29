@@ -12,10 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api.v1.health import SERVICE_VERSION
 from app.api.v1.health import router as health_router
+from app.application.communication import channel_status
 from app.application.communication import health as messaging_health
 from app.application.health_recorder import recording
 from app.application.health_service import ComponentReport, ComponentState
 from app.application.moderation import ingestion_probe
+from app.application.probes import ingress as ingress_probe
 from app.infrastructure.config import Settings, load_settings
 from app.infrastructure.db import make_engine
 from app.infrastructure.logging import configure_logging
@@ -45,7 +47,12 @@ async def _messaging_probe(engine: AsyncEngine) -> ComponentReport:
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """PF-M3.2: the health recorder runs from the app's start to its stop (contracts R1)."""
-    async with recording(app.state, app.state.settings.health_record_interval_s):
+
+    async def webhooks() -> None:
+        """PF-M4b: how each webhook address and its secrets are."""
+        await channel_status.record(app.state.engine, ingress_probe.status)
+
+    async with recording(app.state, app.state.settings.health_record_interval_s, webhooks):
         yield
 
 

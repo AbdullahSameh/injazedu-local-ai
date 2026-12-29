@@ -1,5 +1,8 @@
 """The ending of scripts/prod/ingress-drill.sh, whatever ends it (PF-M4a contract T6). Docker, its
-Compose and the service are small stand-ins here; the real ones are in quickstart.md §1."""
+Compose and the service are small stand-ins here; the real ones are in quickstart.md §1.
+
+Amended by PF-M4b (2026-12-28): the drill has a key of its own, and refuses while an address
+receives (specs/022 contracts/webhook-addresses.md G8, G9)."""
 
 from __future__ import annotations
 
@@ -29,16 +32,19 @@ case "$*" in
   *"CREATE DATABASE"*) touch db ;;
   *"DROP DATABASE"*) rm -f db ;;
   *"FROM pg_database"*) [ -e db ] && echo 1 || echo 0 ;;
-  *"FROM inbound_events"*) echo 0 ;;
+  *"FROM inbound_events"*) cat in-use 2>/dev/null || echo 0 ;;
   "ps -q"*) echo service ;;
   "up -d"*)
     echo "DATABASE_URL=${{INGRESS_DATABASE_URL:-{OWN}}}" > settings
-    echo "${{INGRESS_SECRETS_DIR:-own}}" >> settings ;;
+    echo "${{VAULT_DIR:-own}}" >> settings ;;
 esac
 """
 DOCKER = """#!/usr/bin/env bash
 cd "$(dirname "$0")"
 case "$1 $*" in
+  run*ingress_drill_setup*)
+    for part in "$@"; do [[ "$part" != *:/drill ]] || work="${part%:/drill}"; done
+    mkdir "$work/address" && echo planted > "$work/address/verify_token" ;;
   run*) echo "$*" > arguments; echo $$ > running; echo "== part 1"; exec sleep 60 ;;
   rm*) kill "$(cat running)"; rm running ;;
   inspect*Config.Env*) cat settings ;;
@@ -106,7 +112,6 @@ def terminal() -> Iterator[Terminal]:
 def server(tmp_path: Path) -> Path:
     (tmp_path / "scripts/prod").mkdir(parents=True)
     shutil.copy(SCRIPT, tmp_path / "scripts/prod")
-    (tmp_path / ".secrets").mkdir()
     (tmp_path / "work").mkdir()
     (tmp_path / ".env").write_text(
         f"POSTGRES_USER=postgres\nPOSTGRES_DB=injaz_ai\nINGRESS_DATABASE_URL={OWN}\n"
@@ -144,6 +149,8 @@ def _wait_until_it_runs(server: Path) -> None:
         time.sleep(0.1)
     assert (server / "db").exists()
     assert "drill" in (server / "settings").read_text()
+    # Its own key folder, and not the real one.
+    assert (server / "settings").read_text().endswith("/vault\n")
     time.sleep(0.2)
 
 
@@ -192,6 +199,16 @@ def test_the_name_is_looked_up_once(
         drill.wait(timeout=20)
     finally:
         drill.kill()
+
+
+@pytest.mark.parametrize("answer", ["1", ""], ids=["in use", "no answer"])
+def test_an_address_in_use_changes_nothing(server: Path, terminal: Terminal, answer: str) -> None:
+    """G8: a delivery, a number, an address that receives; or a database that does not say."""
+    (server / "in-use").write_text(answer)
+    drill = _start(server, terminal)
+    assert drill.wait(timeout=20) == 2
+    assert not (server / "db").exists()
+    assert not (server / "running").exists()
 
 
 def test_a_name_that_is_not_found_changes_nothing(server: Path, terminal: Terminal) -> None:

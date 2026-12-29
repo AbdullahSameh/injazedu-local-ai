@@ -33,6 +33,9 @@ turns anything else into `other`.
 | `parse_complete` | `boolean` | set exactly when `processed` |
 | `body_purged_at` | `timestamptz` | |
 
+*Amended by PF-M4b (2026-12-28): two columns more, `app_id` and `address_id`; the unique rule is `(provider, app_id, body_sha256)`, and the parts of a delivery
+are in `inbound_event_parts` (022 `data-model.md` §4).*
+
 `ix_inbound_events_open (state, id) WHERE state <> 'processed'`: the work list, and the list of problems.
 
 ## 2. Accounts and people
@@ -51,6 +54,8 @@ turns anything else into `other`.
 | `timezone` | `text NOT NULL DEFAULT 'Asia/Riyadh'` | |
 | `reopen_window_hours` | `integer NOT NULL DEFAULT 72` | 0–720 (EC-5) |
 | `created_at` | `timestamptz NOT NULL DEFAULT now()` | |
+
+*Amended by PF-M4b (2026-12-28): the global rule holds among confirmed numbers only, and a number belongs to a WhatsApp account (022 `data-model.md` §1).*
 
 ### `contacts`
 

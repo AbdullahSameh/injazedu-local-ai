@@ -1,5 +1,9 @@
 """PF-M4-A4: the login of the public webhook service may add a delivery and nothing else (FR-1310,
-SC-1306; specs/021 contracts/ingress.md D1, D5). Asked of every relation, through the login."""
+SC-1306; specs/021 contracts/ingress.md D1, D5). Asked of every relation, through the login.
+
+Amended by PF-M4b (2026-12-28), 022 data-model §6 and D-PF-140: it also names the app and the
+address of a delivery, and reads one view, `open_webhook_addresses`, and no table behind it.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,8 @@ from psycopg.errors import InsufficientPrivilege
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
-COLUMNS = ("provider", "body_sha256", "body", "signature_ok")
+COLUMNS = ("provider", "body_sha256", "body", "signature_ok", "app_id", "address_id")
+VIEW = "open_webhook_addresses"
 ADD = """
     INSERT INTO inbound_events (provider, body_sha256, body, signature_ok)
     VALUES ('whatsapp_cloud', repeat('b', 64), '{}', true) ON CONFLICT DO NOTHING
@@ -35,7 +40,7 @@ def test_no_other_right_on_any_relation(ingress_conn: Connection) -> None:
           AND has_table_privilege(c.oid, p.name)
         """)
     ).all()
-    assert held == []
+    assert [tuple(row) for row in held] == [(VIEW, "SELECT")]
     columns = ingress_conn.execute(
         text("""
         SELECT c.relname, a.attname, p.name FROM pg_class c
@@ -45,7 +50,10 @@ def test_no_other_right_on_any_relation(ingress_conn: Connection) -> None:
           AND has_column_privilege(c.oid, a.attnum, p.name)
         """)
     ).all()
-    assert {tuple(row) for row in columns} == {("inbound_events", c, "INSERT") for c in COLUMNS}
+    assert {tuple(row) for row in columns if row.relname != VIEW} == {
+        ("inbound_events", c, "INSERT") for c in COLUMNS
+    }
+    assert {row.name for row in columns if row.relname == VIEW} == {"SELECT"}
     sequences = ingress_conn.scalars(
         text("""
         SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
@@ -63,7 +71,7 @@ def test_a_real_statement_of_each_kind_is_refused(ingress_conn: Connection) -> N
         WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v')
         """)
     )
-    relations = {relation: kind for relation, kind in rows}
+    relations = {relation: kind for relation, kind in rows if relation != VIEW}
     assert {"inbound_events", "users", "telegram_messages", "messages"} < set(relations)
     for relation, kind in relations.items():
         _refused(ingress_conn, f"SELECT count(*) FROM {relation}")

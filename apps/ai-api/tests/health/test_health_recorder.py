@@ -352,8 +352,9 @@ async def test_stopping_ends_the_loop_at_once_even_in_the_middle_of_a_round(
     assert time.monotonic() - begun < 5
 
 
-def _with_no_wait(self: HealthRecorder, state: Any, interval_s: int) -> None:
+def _with_no_wait(self: HealthRecorder, state: Any, interval_s: int, also: Any = None) -> None:
     self._state, self._interval_s, self._shown, self._previous = state, 0, {}, {}
+    self._also = also
 
 
 @pytest.mark.parametrize(("value", "running"), [(None, 1), ("0", 0)])

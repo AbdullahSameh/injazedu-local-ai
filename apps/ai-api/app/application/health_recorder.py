@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
 from typing import Any
@@ -37,9 +37,12 @@ FRESH_INTERVALS = 3
 class HealthRecorder:
     """Keeps what the last round found and what is shown, in memory only (D-PF-86)."""
 
-    def __init__(self, state: Any, interval_s: int) -> None:
+    def __init__(
+        self, state: Any, interval_s: int, also: Callable[[], Awaitable[None]] | None = None
+    ) -> None:
         self._state = state
         self._interval_s = interval_s
+        self._also = also
         self._shown: dict[str, Verdict] = {}
         self._previous: dict[str, Verdict] = {}
 
@@ -71,10 +74,20 @@ class HealthRecorder:
         """R4: the first round one interval after start, so a deploy's restarts are not recorded."""
         while True:
             await asyncio.sleep(self._interval_s)
-            try:
-                await asyncio.wait_for(self.record_once(), ROUND_TIMEOUT_S)
-            except Exception as exc:  # noqa: BLE001 — R5
-                logger.warning("health round failed: %s", type(exc).__name__)
+            await self.round()
+
+    async def round(self) -> None:
+        try:
+            await asyncio.wait_for(self.record_once(), ROUND_TIMEOUT_S)
+        except Exception as exc:  # noqa: BLE001 — R5
+            logger.warning("health round failed: %s", type(exc).__name__)
+        if self._also is None:
+            return
+        # 022 contracts/webhook-addresses.md T3: a step of its own, so neither can stop the other.
+        try:
+            await asyncio.wait_for(self._also(), ROUND_TIMEOUT_S)
+        except Exception as exc:  # noqa: BLE001 — T3
+            logger.warning("channel status failed: %s", type(exc).__name__)
 
 
 async def _write(engine: AsyncEngine, shown: Mapping[str, Verdict], *, fresh_s: int) -> None:
@@ -113,12 +126,16 @@ async def _write(engine: AsyncEngine, shown: Mapping[str, Verdict], *, fresh_s: 
 
 
 @asynccontextmanager
-async def recording(state: Any, interval_s: int) -> AsyncIterator[None]:
-    """R1: runs the recorder while the app runs. An interval of 0 starts nothing."""
+async def recording(
+    state: Any, interval_s: int, also: Callable[[], Awaitable[None]] | None = None
+) -> AsyncIterator[None]:
+    """R1: runs the recorder while the app runs. An interval of 0 starts nothing. `also` runs after
+    each round (PF-M4b)."""
     if interval_s == 0:
         yield
         return
-    task = asyncio.create_task(HealthRecorder(state, interval_s).run(), name="health-recorder")
+    recorder = HealthRecorder(state, interval_s, also)
+    task = asyncio.create_task(recorder.run(), name="health-recorder")
     try:
         yield
     finally:

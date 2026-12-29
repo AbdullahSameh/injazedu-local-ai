@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# The drill of the public webhook address: about 19 minutes, in a quiet hour, before any real secret
-# is set (PF-M4a; specs/021-pf-m4a-public-ingress/contracts/ingress.md T and G, quickstart.md §2).
+# The drill of the public webhook address: about 19 minutes, or 4 with --short, in a quiet hour, while
+# no address receives (PF-M4a; specs/021-pf-m4a-public-ingress/contracts/ingress.md T and G;
+# PF-M4b: specs/022-pf-m4b-channels-and-secrets/contracts/webhook-addresses.md G8–G10).
 #
-#   scripts/prod/ingress-drill.sh [--minutes N] [--url URL]
+#   scripts/prod/ingress-drill.sh [--short | --minutes N] [--url URL]
 #
-# It gives the webhook service a database and two random secrets of its own, sends synthetic signed
+# It gives the webhook service a database, a key and an address of its own, sends synthetic signed
 # deliveries to the public address, and stops the service for three minutes. A guard watches the
 # processor, the memory, the disk and the running services, and ends the drill at a limit.
 #
 # Whatever happens, also Ctrl-C and a closed terminal, the ending starts the service with its normal
-# settings again and removes the database and the secrets. Exit status: 0 every line says pass, 1 one
+# settings again and removes the database, the key and the secrets. Exit status: 0 every line says pass, 1 one
 # does not, 2 not started, 3 stopped by the guard, 4 the ending needs a person.
 #
 # In development: DC="docker compose --env-file .env -f infra/docker-compose.yml", --url
@@ -37,15 +38,13 @@ wait_for() { # a text in the service's report
 refuse() { echo "ingress-drill: $1. Nothing was changed" >&2; exit 2; }
 
 # T1: only while the address is not in use.
-unset INGRESS_DATABASE_URL INGRESS_SECRETS_DIR
+unset INGRESS_DATABASE_URL VAULT_DIR
 real_url="$(env_value INGRESS_DATABASE_URL)"
 [ -n "$real_url" ] || refuse "no INGRESS_DATABASE_URL in .env"
 real_database="$(env_value POSTGRES_DB)"
-rows="$(psql -d "$real_database" -c 'SELECT (SELECT count(*) FROM inbound_events) + (SELECT count(*) FROM channel_accounts)')"
-[ "$rows" = 0 ] || refuse "there are deliveries or channel accounts: the address is in use"
-if grep -q '^DEPLOYMENT_ENV=production' .env; then secrets="$(dirname "$PWD")/secrets"; else secrets=.secrets; fi
-[ -d "$secrets" ] || refuse "no folder ${secrets}"
-[ -z "$(find "$secrets" -type f)" ] || refuse "a secret of a channel is set: the address is in use"
+rows="$(psql -d "$real_database" -c 'SELECT (SELECT count(*) FROM inbound_events) + (SELECT count(*) FROM channel_accounts) + (SELECT count(*) FROM webhook_addresses WHERE receiving)')" \
+  || refuse "the database does not answer, or is older than 0021"
+[ "$rows" = 0 ] || refuse "there are deliveries or numbers, or an address receives: it is in use"
 [[ "$(service_says)" == *'"can_store":true,"channels_open":0'* ]] || refuse "the webhook service is not ready, or a channel is open"
 [ -z "$(docker ps -aq --filter "name=^${container}\$")" ] || refuse "a drill is already running"
 if [[ " $* " != *" --url "* ]]; then
@@ -72,7 +71,7 @@ ending() {
   fi
   docker rm -f "$container" >/dev/null 2>&1
   [ -z "$job" ] || wait "$job" 2>/dev/null  # It may be stopping or starting the service right now.
-  unset INGRESS_DATABASE_URL INGRESS_SECRETS_DIR
+  unset INGRESS_DATABASE_URL VAULT_DIR
   $DC up -d --no-deps ai-ingress >/dev/null 2>&1
   psql -d "$real_database" -c "DROP DATABASE IF EXISTS ${database} WITH (FORCE)" >/dev/null 2>&1
   rm -rf "${work:?}"
@@ -81,7 +80,7 @@ ending() {
   local settings
   settings="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}{{range .Mounts}}{{println .Source}}{{end}}' "$($DC ps -q ai-ingress)" 2>/dev/null)"
   [[ "$settings" == *"DATABASE_URL=${real_url}"$'\n'* ]] || left+=" the service has not its own database;"
-  [[ "$settings" != *"$work"* ]] || left+=" the service has the drill's secrets;"
+  [[ "$settings" != *"$work"* ]] || left+=" the service has the drill's key;"
   [ "$(psql -d "$real_database" -c "SELECT count(*) FROM pg_database WHERE datname = '${database}'" 2>/dev/null)" = 0 ] || left+=" the database ${database} is still there;"
   [ ! -e "$work" ] || left+=" the folder ${work} is still there;"
   if [ -n "$left" ]; then
@@ -96,18 +95,18 @@ trap 'exit 130' INT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
 
-echo "== a database and secrets for the drill only"
+echo "== a database, a key and secrets for the drill only"
 psql -d "$real_database" -c "DROP DATABASE IF EXISTS ${database} WITH (FORCE)" -c "CREATE DATABASE ${database}" 2>/dev/null
-# The empty table with its rules and its rights.
-$DC exec -T postgres pg_dump -U "$(env_value POSTGRES_USER)" -d "$real_database" --schema-only --table=inbound_events \
+# Every table with its rules and its rights, and not one row.
+$DC exec -T postgres pg_dump -U "$(env_value POSTGRES_USER)" -d "$real_database" --schema-only \
   | psql -d "$database" >/dev/null
-mkdir -p "$work/secrets/whatsapp_cloud"
-random() { python3 -I -c 'import secrets; print(secrets.token_hex(24), end="")'; }
-random > "$work/secrets/whatsapp_cloud/app_secret"
-random > "$work/secrets/whatsapp_cloud/verify_token"
-token="$(cat "$work/secrets/whatsapp_cloud/verify_token")"
+image="$(docker inspect -f '{{.Image}}' "$($DC ps -q ai-ingress)")"
+docker run --rm --network none --user "$(id -u):$(id -g)" --read-only --cap-drop ALL -v "$work:/drill" \
+  -e PYTHONDONTWRITEBYTECODE=1 "$image" python -m app.scripts.ingress_drill_setup /drill \
+  | psql -d "$database" >/dev/null
+token="$(cat "$work/address/verify_token")"
 
-export INGRESS_DATABASE_URL="${real_url%/*}/${database}" INGRESS_SECRETS_DIR="$work/secrets"
+export INGRESS_DATABASE_URL="${real_url%/*}/${database}" VAULT_DIR="$work/vault"
 $DC up -d --no-deps ai-ingress >/dev/null 2>&1
 wait_for '"can_store":true,"channels_open":1' || { echo "ingress-drill: the service did not start" >&2; exit 1; }
 service="$($DC ps -q --no-trunc ai-ingress)"
@@ -117,9 +116,9 @@ network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{
 drill() {
   docker run --rm --init --name "$container" --network "$network" --cpus 1 --memory 256m \
     --read-only --cap-drop ALL --cap-add DAC_READ_SEARCH --security-opt no-new-privileges:true \
-    -v /sys/fs/cgroup:/host/cgroup:ro -v "$work/secrets:/run/secrets/ingress:ro" \
+    -v /sys/fs/cgroup:/host/cgroup:ro -v "$work/address:/drill:ro" \
     -e "INGRESS_ID=$service" -e "MODEL_ID=$model" ${known[@]+"${known[@]}"} \
-    "$(docker inspect -f '{{.Image}}' "$service")" python -m app.scripts.ingress_drill "${arguments[@]}" \
+    "$image" python -m app.scripts.ingress_drill "${arguments[@]}" \
     | while IFS= read -r line; do
         case "$line" in
           @stop) echo "  the service is stopped"; $DC stop ai-ingress >/dev/null 2>&1 ;;
@@ -152,6 +151,6 @@ else
   echo "  FAIL  the service ended by itself (restarts, out of memory: ${restarts})"
   status=1
 fi
-echo "Look for this planted token in nginx's logs (quickstart.md §2, step 6): ${token}"
+echo "Look for this planted token in nginx's logs (specs/022 quickstart.md §2, step 5): ${token}"
 [ "$status" -eq 0 ] && echo "PASSED" || echo "FAILED"
 exit "$status"

@@ -39,6 +39,18 @@ conventions come from [`../platform/multi-tenant-architecture.md`](../platform/m
   open audited); their periods are deferred to CM-M3, PF-M6a and the legal review; no automatic permanent deletion
   before your approval (OCD-22).
 
+**What your decisions of 2026-12-27 changed** (master plan §4.7; `specs/022-pf-m4b-channels-and-secrets/`)
+- **PF-M4b comes before CM-M2.** Numbers, Meta apps, webhook addresses, tokens and app secrets are managed in the panel. No server secret file and no
+  registration script.
+- **Several organisations:** they may share a Meta app or have their own, with several WhatsApp accounts and numbers each. A second organisation,
+  Labbik, follows the pilot and PF-M5.
+- **Meta has changed its account model and its webhook rules** (§1.2, last item). CM-M2 is adapted below.
+
+**What your decisions of 2026-12-29 changed** (master plan §4.8; 022 `research.md` §11)
+- **InjazEdu's Meta app is its own,** not the platform's. The app for other businesses comes with PF-M9, in a separate Meta business.
+- **From CM-M2 on only Meta's own check confirms a WhatsApp account.** CM-M2 also allows a number in one organisation only, and acts when a customer disconnects.
+- **The ways to connect are settled:** Embedded Signup version 5, Unified Login for Instagram (G3), Facebook Login for Business for Messenger.
+
 ---
 
 ## 0. Executive summary
@@ -62,6 +74,7 @@ conventions come from [`../platform/multi-tenant-architecture.md`](../platform/m
   2. CM-M1: messaging foundation, after PF-M1a and PF-M3 (and DE-M1a's timebox).
   3. CM-M2: WhatsApp adapter (text, templates, images, documents), after PF-M4a. CM-M3, the inbox MVP (three
      roles, no teams), runs alongside it.
+     *2026-12-27:* PF-M4b comes between PF-M4a and CM-M2.
   4. CM-M4: the pilot, with fixed greeting and away messages. It needs PF-M0 and PF-M6a.
   5. CM-M6: Telegram direct messages, which need no App Review.
   6. CM-M5: Messenger and Instagram, after App Review.
@@ -83,7 +96,7 @@ conventions come from [`../platform/multi-tenant-architecture.md`](../platform/m
 | Arabic normaliser and redactor | **LIVE** | `apps/ai-api/app/application/moderation/text.py:63-75, 95-105` | Opt-out keyword matching; redaction before any model |
 | Bilingual panel conventions and their tests | **LIVE** | `PanelTranslationCoverageTest`; `dir="auto"` per field | The inbox |
 | The panel never calls HTTP | **LIVE**, tested | `PanelModerationGuardsTest`; `test_no_outbound.py` | Kept (R-3) |
-| Webhook ingress, media store, vault | **NEW** | — | PF-M4a (ingress, media store), PF-M4b (vault) (master plan §14.4) |
+| Webhook ingress, media store, vault | **NEW** | — | PF-M4a (ingress, media store; live 2026-12-27), PF-M4b (vault, Meta apps, Channels page) (master plan §14.4) |
 | Contacts, conversations, outbox, policy engine, inbox | **NEW** | — | This plan |
 
 ### 1.2 External platform facts (official pages, checked 2026-12-06/07; Appendix)
@@ -119,6 +132,19 @@ conventions come from [`../platform/multi-tenant-architecture.md`](../platform/m
   adopted a username. ⚠ The BSUID changes when the user changes their number.
 - **Media:** a download URL lives 5 minutes; a media id lives 7 days; documents up to 100 MB. ⚠ Per-type limits are
   checked at CM-M2. `biz_opaque_callback_data` (≤ 512 characters) is echoed in status webhooks.
+- **Read again on 2026-12-27** (sources and quotes: 022 `research.md` F91–F104):
+  - The WhatsApp Business Account is now called a **Messaging account**: templates, bill and webhook subscription; the WABA ID and `waba_id` stay. Each
+    number has a **WhatsApp account** of its own. A number may have several Messaging accounts. Further steps follow in the first halves of 2027 and 2028.
+  - A webhook address can be set for the app, an account or a number, but **template and account news always go to the app's own.** One delivery can hold
+    several accounts.
+  - **Advanced Access (App Review) is needed for accounts of another business,** and not for one's own.
+  - Embedded Signup is at version 5 since 2026-10-20.
+  - Meta does not say what happens to deliveries signed with a former app secret, and it does not report that a token has become invalid.
+- **Read again on 2026-12-28** (sources and quotes: 022 `research.md` F120–F127):
+  - A Tech Provider needs Business Verification and App Review. **Access Verification is no longer required.** Embedded Signup version 5 is the latest; 4 still works.
+  - Whoever runs another business's own app is most likely its **Service Provider,** and needs a written agreement with it.
+  - Meta may suspend a provider's access because of what one of its clients did.
+  - WhatsApp data may not train AI, even anonymised, except a model for that business alone. **Never mix the data of organisations** for training or evaluation.
 
 **Messenger**
 - A 24-hour window. The `HUMAN_AGENT` tag allows human replies for up to 7 days, after approval.
@@ -182,7 +208,7 @@ without changing that behaviour would put the new number at the same risk (ISS-4
 | Notes, quick replies, read-only templates; basic labels if simple (OCD-20) | Label rules and label analytics |
 | Fixed greeting and away messages (OCD-19) | Per-team business hours |
 | Phone numbers visible to the three roles (confirmed 2026-12-10) | Masking with an audited reveal |
-| Tokens in server secret files; the account's status in the panel | The vault and the credentials form (PF-M4b) |
+| ~~Tokens in server secret files; the account's status in the panel~~ *2026-12-27:* everything of a channel in the panel (PF-M4b, before CM-M2) | Embedded Signup (PF-M9) |
 | Pilot counts: FRT overall and per agent (CM-M4-A5) | The analytics pages (§8.4) |
 
 **Non-goals**
@@ -213,7 +239,7 @@ without changing that behaviour would put the new number at the same risk (ISS-4
 | OCD-11 | Media is downloaded by a worker **at once**, into the media store (PF-M4a): type and size allowlist, SHA-256. The panel serves it only after an authorisation check, as an attachment. Antivirus scanning is deferred (memory) ❓. | Hot-linking Meta URLs; storing media in Postgres | URLs expire in 5 minutes; backup size |
 | OCD-12 | The inbox is a second Filament panel at `/inbox`, refreshed by Livewire polling: 3 s on an open conversation, 10 s on lists, with a measured budget and its own nginx zone. Reverb only when measured necessary.<br>**Amended by PF-M3.1 (2026-12-20)**. The inbox is a group of screens inside `/admin/{organisation}`, not a second panel. `/inbox` in this plan means those screens. | WebSockets from day one | 4 FrankenPHP threads; a small team; measure first (ISS-19, ISS-20) |
 | OCD-13 | Each outbound message records its author (user, AI, workflow, broadcast). The `HUMAN_AGENT` tag is used only for human-written replies, once approved. | Tagging every out-of-window reply | Meta policy |
-| OCD-14 | Messenger and Instagram: our app is the Conversation Routing default; echoes are captured. Instagram goes through the Messenger Platform when the account is linked to a Page, otherwise through Instagram Login with token refresh (❓ G3). | Leaving Meta's inbox as the default | One timeline; no conflicting automations |
+| OCD-14 | Messenger and Instagram: our app is the Conversation Routing default; echoes are captured. Instagram goes through the Messenger Platform when the account is linked to a Page, otherwise through Instagram Login with token refresh (❓ G3).<br>**Amended 2026-12-29** (G3 decided). Instagram connects through **Unified Login**: no Page needed, and the Meta app's own ID and secret. CM-M5 first asks whether that works for an organisation's own account on its own app; if not, the way through a linked Page stays. | Leaving Meta's inbox as the default | One timeline; no conflicting automations |
 | OCD-15 | Telegram direct support uses a **separate support bot** with the `/start` gate. A Business connection is ❓ (G4). | Reusing the moderation bot | PD-05; TG-M6's N rules; blast radius |
 | OCD-16 | Inbox analytics use counts, medians and percentiles; **never averages or composite scores**. | Averages | Skewed distributions; the existing panel rule |
 | OCD-17 | Governed broadcasts come only in CM-M8. **Bulk sending from the Business app stops now**, as an operator process. | Building campaigns early | ISS-49 |
@@ -294,8 +320,8 @@ expand-only.
 
 | Table | Key columns | Keys and notes |
 |---|---|---|
-| `channel_accounts` | `provider` (`whatsapp_cloud`/`messenger`/`instagram`/`telegram_bot`), `external_id` (phone_number_id / Page id / IG id / bot id), `waba_id`, `display_name`, `status` (`active`/`paused`/`restricted`/`disconnected`), `sending_enabled` (default **false**), `quality_rating`, `messaging_tier`, `timezone` (default `Asia/Riyadh`) | **Global** unique `(provider, external_id)` (MTD-03) |
-| `channel_credentials` (PF-M4b) | sealed-box rows (multi-tenant plan §9). Until PF-M4b the pilot's token, app secret and verify token are server secret files (master §14.4), and no credential is stored in the database. | AO |
+| `channel_accounts` | `provider` (`whatsapp_cloud`/`messenger`/`instagram`/`telegram_bot`), `external_id` (phone_number_id / Page id / IG id / bot id), `waba_id`, `display_name`, `status` (`active`/`paused`/`restricted`/`disconnected`), `sending_enabled` (default **false**), `quality_rating`, `messaging_tier`, `timezone` (default `Asia/Riyadh`) | **Global** unique `(provider, external_id)` (MTD-03). *2026-12-27:* `waba_id` as a text gives way to a link: a WhatsApp account is a row of its own, joined with a Meta app and an access token by a connection (PF-M4b) |
+| `channel_credentials` (PF-M4b) | sealed-box rows (multi-tenant plan §9). Until PF-M4b the pilot's token, app secret and verify token are server secret files (master §14.4), and no credential is stored in the database.<br>**Amended 2026-12-27.** PF-M4b comes first, so there are no files. Its tables are designed in 022: Meta apps, WhatsApp accounts, connections, access tokens, webhook addresses, secrets. | AO; the value is erased once it is over |
 | `contacts` | `display_name`, `locale`, `merged_into_id`, `archived_at`, `deleted_at`, `deleted_by_user_id`, `erased_at` | PII. Archived, soft-deleted or anonymised, never deleted as a row (multi-tenant §10.1) |
 | `contact_identities` | `contact_id`, `channel_account_id` (scope), `kind` (`wa_bsuid`/`wa_id`/`phone`/`psid`/`igsid`/`tg_user_id`), `value`, `value_hash`, `first_seen_at`, `last_seen_at` | Unique `(tenant_id, channel_account_id, kind, value_hash)` |
 | `contact_consents` | `contact_id`, `channel_account_id`, `purpose` (`service`/`utility`/`marketing`), `action` (`opt_in`/`opt_out`), `source` (`keyword`/`agent`/`form`/`template_button`/`import`), `evidence_ref`, `recorded_by_user_id`, `occurred_at` | AO. The current state is a view: `contact_consent_current`. |
@@ -509,7 +535,7 @@ overall and per agent from the same `conversation_timing` view (CM-M4-A5).
 | Webhook fields | `messages` (incl. statuses), `message_template_status_update`, `phone_number_quality_update`, `account_update` ⚠ | `messages`, `messaging_postbacks`, `message_echoes`, reads/deliveries | messages, echoes | n/a |
 | Media | Download by id (URL 5 min), upload then send | Attachment URLs | Attachment URLs | `getFile` (≤ 20 MB) |
 | Rate limits | 80 mps default; pair rate ~1/6 s; portfolio tiers | ⚠ unverified | ⚠ | ~30/s, 1/s per chat |
-| Onboarding | Direct developer, System User token (a server secret file until PF-M4b) | App Review (`pages_messaging`) to reach the public | App Review per path (G3); Instagram Login's refreshed tokens need the vault (PF-M4b) | BotFather token (a server secret file until PF-M4b) |
+| Onboarding | Direct developer, System User token, entered in the panel (PF-M4b) | App Review (`pages_messaging`) to reach the public | Unified Login (G3, 2026-12-29). App Review for accounts of other businesses; for one's own: re-check at CM-M5 | BotFather token (a new kind in PF-M4b's vault) |
 | Milestone | CM-M2 | CM-M5 | CM-M5 | CM-M6 |
 
 ---
@@ -586,7 +612,7 @@ The rules and the idempotency keys are in master plan §6.
 | Send timeout after the write | Unknown outcome | `unknown`, never resent automatically | Status callback reconciles it; otherwise the agent decides | Count per day |
 | Rate limited | — | `defer` with backoff | — | Metric |
 | Window closed | Free-form refused | `template_required`; the agent picks a template | — | — |
-| Token invalid or revoked | All sends fail | The account pauses (P14) | You replace the token in its secret file (in the vault from PF-M4b) | ≤ 1 min |
+| Token invalid or revoked | All sends fail | The account pauses (P14) | You replace the token in the panel (PF-M4b) | ≤ 1 min |
 | Template paused or disabled | Its sends fail | Policy denies; the agent sees why | You fix the template in WhatsApp Manager | Alert |
 | Quality drop or lower tier | Restriction risk | Marketing and broadcasts paused (P9) | Review | Alert |
 | Account restricted | All sends fail | P14; runbook | Appeal | Alert |
@@ -615,6 +641,8 @@ The rules and the idempotency keys are in master plan §6.
   secret files (mode 600, outside the repository, read only by the ingress and the sender; master §14.4). From
   PF-M4b, per-account credentials live in the vault (multi-tenant §9). Expiry and revocation pause sending and alert
   ≥ 7 days ahead where the expiry is known (ISS-38).
+  **Amended 2026-12-27.** All three live in the vault from the start, managed in the panel. A webhook address belongs to one Meta app, and a delivery
+  counts only for accounts that are connected to the app that signed it. The panel warns 14 days before a token ends.
 - **Panel:**
   - roles and policies, MFA (PF-M3), RLS (PF-M5);
   - its own nginx zone;
@@ -718,7 +746,7 @@ the nginx host.
 
 ### CM-M2 — WhatsApp Cloud API adapter
 
-**Needs:** CM-M1, PF-M4a, and CM-M0's test number.
+**Needs:** CM-M1, PF-M4a, PF-M4b (since 2026-12-27), and CM-M0's test number.
 
 **Engineering**
 - **CM-M2-E1** `app/providers/whatsapp_cloud` parses every message type, statuses (with pricing and errors),
@@ -733,17 +761,65 @@ the nginx host.
 - **CM-M2-E7** Account registration by an operator script, from the server secret files (master §14.4). The panel
   shows the account's status, never a token. *Amended 2026-12-08:* the credentials form moved to PF-M4b
   (PF-M4-E9).
+  **Amended 2026-12-27.** No script: PF-M4b's Channels page registers accounts and numbers. What is left here is the part that calls Meta: E10 and E11.
 - **CM-M2-E8** Contract tests from documented payloads.
 - **CM-M2-E9** *Added 2026-12-27 by the operator, with PF-M4a (its EC-7 and EC-9).* A warning for a broken signature setup. PF-M4a only counts
   wrong signatures, because anyone can send one. Once a real channel is connected, an unusual number of them **together with** missing valid
   deliveries, on an account that normally receives, turns "Webhook address" to Needs attention and tells a super admin. Signed deliveries that
   cannot be read have a counter of their own, and are part of the same decision. The limits come from the pilot's real traffic.
+- **CM-M2-E10** *Added 2026-12-27, like E11–E13.* "Test connection" on the Channels page: whether the token is valid, until when, for which app, rights and
+  accounts. Meta's answer confirms an account instead of a super admin (022 EC-4). The panel asks through the worker, never itself (R-3).
+  *2026-12-29:* it is then the **only** way. The super admin's button goes away, and what a super admin adds is not confirmed at once any more (022 D-PF-165).
+- **CM-M2-E11** Subscribe the app to an account, and set or remove a dedicated webhook address for it. Before one is offered for use, prove with the test
+  number which app secret signs its deliveries: Meta does not say (022 F104).
+- **CM-M2-E12** Unlock receiving and sending per address and number, on the Channels page.
+- **CM-M2-E13** Meta's account model of 2026: name the `messaging_account_id` in every send, read the limit from `whatsapp_business_manager_messaging_limit`,
+  and re-read the page on conversation routing before a number gets a second app (022 F91, F92, F104).
+- **CM-M2-E14** *Added 2026-12-29, like E15.* A number that Meta has confirmed belongs to one organisation, by a rule in the database (022 F127, D-PF-168).
+- **CM-M2-E15** Act on Meta's news about an account: the app removed, the account unshared, deleted, disabled or restricted (`account_update`). Sending stops, the Channels page
+  says so, and the organisation and a super admin are told.
+- **CM-M2-E16** *Added 2026-12-29 by the operator.* **Renew access tokens that end** (022 F128, D-PF-169). The worker renews a 60-day token at Meta while it is still valid, early
+  enough that the warning of 14 days is seen only when renewing failed. The end date then comes from Meta's answer, and not from a person. It needs a right that no Python
+  service has: to store a sealed value, for an access token only, in the place of one that exists, for the same organisation and app. Each renewal is in the history. The
+  first token is still entered by a person.
+
+**What CM-M2 finds in PF-M4b** *(added 2026-12-28)*
+- **The locks are rights, not buttons.** `ai_control` may write neither `webhook_addresses.receiving` nor `channel_accounts.sending_enabled`. E12 grants both in
+  its revision, and then shows the switches (022 D-PF-142, `contracts/channels-panel.md` R4).
+- **The adapter** implements `places(body)` instead of `accounts(body)`, and each event names its business account (022 `contracts/deliveries.md` P). The contract
+  tests of CM-M1 cover both. The dispatcher starts to work when the adapter joins the list of channels.
+- **The access token:** `access_token_for()` in `credentials.py` gives it for one message, from the view `channel_readiness`. Without one the reply is
+  tried again after the usual pauses and then rejected with `no_secret`; nothing was sent.
+- **Confirming an account** *(changed 2026-12-28; 022 D-PF-161)*. A confirmation is for ever, and the database refuses to change it, also its `confirmed_by`. So:
+  - where E10 is the first to confirm, it writes `confirmed_by = 'meta'`; the column and its rule exist;
+  - ~~where a super admin confirmed first, Meta's answer gets a column of its own;~~ *2026-12-29:* not needed. No real account is confirmed by hand before CM-M2;
+  - **receiving opens for an account only after Meta has confirmed it,** asked with the access token of the organisation itself: the token must reach this account
+    ID and the numbers under it. So a mistaken confirmation is found before the first message. The check is in the database's rule for unlocking, not only on the
+    page;
+  - a reply for a suspended account gets an error code of its own, not `no_secret` (022 deliveries L8);
+  - if Meta's answer does not fit, nothing opens, and the way back is 022 `quickstart.md` §8.
+- **A number that moves at Meta** to another account *(added 2026-12-28; 022 `research.md` §10)*: read Meta's page on migrating numbers again. Not said in 2026: which
+  account a late receipt names, and whether the phone number's ID changes.
+- **A dedicated address** exists in the data and in the service. Missing: the button, and the test of E11 (022 F104, D-PF-152).
+- **The phone number itself** is not stored; the page shows the name and the ID. E13 reads it from Meta (022 panel L2).
+- **The fifth step of a number,** "Connect to WhatsApp", says "comes with the next release" and waits for E10.
+- **Before receiving is unlocked** *(added after the review of 2026-12-28; 022 `research.md` §8.4)*. Until then only Meta and the drill have signed a delivery;
+  afterwards every organisation with an app of its own can, with any content:
+  - a limit per app on the deliveries that are kept, by number and by size, with a warning for the super admin (022 deliveries L7);
+  - a limit per app on the calls themselves: the service needs up to 0.4 seconds to read one hostile body of 4 MB, and meanwhile answers nobody. The four
+    places for bodies over 256 KB are shared by all apps, so one app must not be able to hold them all;
+  - a limit on an organisation's numbers, or only numbers that Meta has confirmed: until then nobody checks a number's ID, and each makes work;
+  - the tests of `test_nobody_stops_the_others.py` again with the bodies of the real adapter: memory of the service and of the worker, places, turns;
+  - `places()` must refuse what is not text (022 deliveries D2), and be done with 1,000 changes in well under a second.
+- **Before Labbik's activation:** the checklist of 022 `quickstart.md` §7, and one question to Meta's support if Labbik is a different company (022 F119).
 
 **Operator**
 - **CM-M2-O1** Add the test recipients.
 - **CM-M2-O2** Configure the webhook URL, verify token and fields in the Meta app.
+  *2026-12-27:* the URL and the token are on the page Platform › Meta apps (PF-M4b).
 - **CM-M2-O3** Put the System User token, the app secret and the verify token in the server's secret files
   (PF-M4-O3 (a)).
+  **Amended 2026-12-27.** Enter the System User token and the app secret in the panel (PF-M4-O3 (b)). The panel makes the verify token.
 - **CM-M2-O4** Run the end-to-end checklist.
 
 **Acceptance**
@@ -759,6 +835,12 @@ the nginx host.
   sender, before any API call (⚠ Meta's per-type limits verified at CM-M2).
 - **CM-M2-A8** *Added 2026-12-27.* With a wrong app secret on a connected account, the warning of E9 appears; with wrong signatures from
   strangers and normal deliveries, it does not.
+- **CM-M2-A9** *Added 2026-12-27.* "Test connection" tells a valid token, one of another app, one without rights on the account, and a revoked one apart.
+- **CM-M2-A10** *Added 2026-12-29, like A11.* Nobody can confirm an account by hand, a super admin included. A second organisation cannot get a number that Meta has confirmed for
+  the first (tests).
+- **CM-M2-A11** After the app is removed at Meta, the account no longer shows as connected, and a reply is refused before any call to Meta.
+- **CM-M2-A12** *Added 2026-12-29.* A token near its end is renewed without a person, and no reply fails meanwhile. When Meta refuses, the former one stays in use until its end, and
+  the warning appears. The worker cannot store an app secret, or a token for another organisation or app (tests).
 
 **Rollback.** Set `sending_enabled = false`; unsubscribe the webhook fields; the data stays.
 
@@ -847,12 +929,18 @@ stops them at once. The data stays.
 **Needs:** CM-M4 and App Review approval (CM-M0). If G3 chooses Instagram Login, whose tokens are refreshed, it also
 needs PF-M4b: a refreshed token cannot live in a static secret file. In the default order CM-M6 goes first (master
 §13.2, step 12).
+*2026-12-27:* PF-M4b is done by then. The refreshing process must be able to write a sealed token, which only the panel can do until CM-M2 (E16).
+*2026-12-29:* G3 is decided: Unified Login. Two questions come first, because Meta's pages do not answer them (022 F124): whether an organisation can connect its own Instagram
+account through its own app, and whether the human-agent permission exists there. App Review may not be needed for InjazEdu's own accounts; if so, CM-M5 does not wait for it.
 
 **Engineering**
 - **CM-M5-E1** Messenger and Instagram adapters (per OCD-14), with echoes captured.
 - **CM-M5-E2** P10 (`HUMAN_AGENT`).
 - **CM-M5-E3** The Page and Instagram token lifecycle, including refresh where Instagram Login is used.
+  *2026-12-29:* the way to renew and store a token exists since CM-M2-E16.
 - **CM-M5-E4** The 1-hour disable alert and the resubscribe runbook.
+- **CM-M5-E5** *Added 2026-12-29.* Connections and sorting for Pages and Instagram accounts. PF-M4b built both for WhatsApp only (022 deliveries F8), and until then a Page's ID
+  belongs to whoever types it first: Meta's login must confirm it, as with WhatsApp.
 
 **Operator**
 - **CM-M5-O1** Submit App Review.
@@ -877,6 +965,7 @@ needs PF-M4b: a refreshed token cannot live in a static secret file. In the defa
 **Engineering**
 - **CM-M6-E1** A support-bot poller service, with its own token (a server secret file; the vault once PF-M4b lands)
   and its own lease (`ai:tg:poll:lease:{bot_id}`), writing to `inbound_events` (provider `telegram_bot`).
+  *2026-12-27:* PF-M4b is done by then, so the token is entered in the panel, as a new kind of secret. The same holds for O1.
 - **CM-M6-E2** The adapter: text, photos, documents, voice. P11. Handling of 403 (the user blocked the bot).
 - **CM-M6-E3** Its sender module and guard. A dated amendment to TG-M6's N rules and to `test_no_outbound.py`.
 - **CM-M6-E4** A Business connection, if G4 chooses it.
@@ -978,16 +1067,16 @@ It also receives what the pilot MVP deferred (PD-23).
 | # | Action | Notes |
 |---|---|---|
 | 1 | Verify InjazEdu's Meta business portfolio, and turn on 2FA for its admins | Verification documents; it can take days |
-| 2 | Create a **Business** app owned by the portfolio and add the WhatsApp product | Keep the App ID and App Secret off the repo |
+| 2 | Create a **Business** app owned by the portfolio and add the WhatsApp product | Keep the App ID and App Secret off the repo. ~~*2026-12-27:* PF-M4b registers it as a platform app, so a second organisation can use it.~~ *2026-12-29:* it is registered as InjazEdu's own app (022 D-PF-163). It must be in Live mode |
 | 3 | Register the app's **test number** and up to the allowed test recipients | For CM-M2 |
 | 4 | Get the **dedicated number**: it must receive an SMS or voice code and not be on WhatsApp | OCD-02 |
 | 5 | Choose the display name and submit it for approval | Must match the brand |
 | 6 | Add a **payment method** to the WhatsApp account | Required for billing |
-| 7 | Create a System User; generate a permanent token with `whatsapp_business_messaging`, `whatsapp_business_management`, `business_management` | Password manager now; a server secret file from PF-M4a; the vault from PF-M4b |
+| 7 | Create a System User; generate a permanent token with `whatsapp_business_messaging`, `whatsapp_business_management`, `business_management` | Password manager now; the panel ~~once PF-M4b is live~~ with CM-M2 (2026-12-27: no server file). *2026-12-29:* make the token when CM-M2 begins. One that ends after 60 days is fine: it is renewed (CM-M2-E16) |
 | 8 | Set and keep the **two-step verification PIN** | Needed to re-register |
 | 9 | Draft **utility templates** in Arabic and English (e.g. follow-up, ticket resolved, "we're back") | Engineering reviews the parameters (CM-M0-E1) |
 | 10 | Publish **privacy-policy and data-deletion** URLs | Needed for app reviews |
-| 11 | Link the Facebook Page and the Instagram professional account; decide the Instagram path (G3) | CM-M5 |
+| 11 | Link the Facebook Page and the Instagram professional account; ~~decide the Instagram path (G3)~~ (decided 2026-12-29: Unified Login) | CM-M5 |
 | 12 | Prepare **App Review**: use cases and screencasts for `pages_messaging`, Instagram messaging, Human Agent | Submit at CM-M5 |
 | 13 | Define **consent capture**: forms, LMS checkbox, wording per purpose | For templates and CM-M8 |
 | 14 | **Stop bulk broadcasts** from the Business-app numbers; add opt-out wording; set the Business app's away message on the old numbers to point to the new number | §11; record the date. The new number's own greeting and away texts are item 16. |
@@ -999,11 +1088,11 @@ It also receives what the pilot MVP deferred (PD-23).
 | Milestone | You |
 |---|---|
 | CM-M1 | Approve the data model, the policy wording and the keyword lists |
-| CM-M2 | Webhook configuration in the Meta app; the tokens in the server's secret files; the end-to-end checklist |
+| CM-M2 | Webhook configuration in the Meta app; the tokens in the panel (2026-12-27: PF-M4b); the end-to-end checklist |
 | CM-M3 | Two agents for the walkthrough; an Arabic review |
 | CM-M4 | Team, hours and targets; the greeting and away texts; go-live; announcement; daily review; drill; sign-off |
 | CM-M5 | App Review; Conversation Routing; account linking; outage drill |
-| CM-M6 | Create the bot; its token in a secret file; decide G4; approve the TG-M6 amendment |
+| CM-M6 | Create the bot; its token in the panel; decide G4; approve the TG-M6 amendment |
 | CM-M7 | Teams, hours, SLAs, routing rules; the supervisor and viewer matrix and unmasked numbers |
 | CM-M8 | Decide on broadcasts and caps; approve each broadcast |
 | Every milestone | Git (branch, commit, PR, merge) and deploy |
@@ -1060,9 +1149,10 @@ exception is CM-M6's dated amendment, which is scoped by bot.
 
 **Open decisions**
 - G1: the ingress hostname.
-- G3: the Instagram path (Instagram Login also needs PF-M4b before CM-M5).
+- ~~G3: the Instagram path.~~ *Decided 2026-12-29:* Unified Login, with two questions for the start of CM-M5.
 - G4: Telegram Business connection.
-- G12: the Tech Provider path.
+- G12: when to take the Tech Provider path. *How* is decided (2026-12-29, master plan §4.8).
+- G25: the company that owns the platform's Meta business.
 - G13: broadcast caps.
 - G15: pilot FRT targets.
 - The greeting and away texts and hours (CM-M4-O7).

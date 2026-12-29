@@ -2,18 +2,28 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Channels;
 use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
 use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
+use App\Filament\Pages\MetaAppDetails;
+use App\Filament\Pages\MetaApps;
 use App\Filament\Resources\Incidents\Pages\ListIncidents;
 use App\Filament\Resources\Incidents\Support\IncidentDisplay;
 use App\Filament\Resources\Moderators\Pages\CreateModerator;
 use App\Filament\Support\ModelView;
 use App\Models\User;
+use App\Models\VaultSecret;
+use App\Services\ChannelService;
+use App\Services\MetaAppService;
+use App\Services\SecretService;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Feature\Concerns\SeedsChannels;
+use Tests\Feature\Concerns\SeedsChannelStatus;
 use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\TestCase;
 use Tests\Support\SignsIn;
@@ -27,6 +37,8 @@ use Tests\Support\SignsIn;
  */
 class PanelArabicScreensTest extends TestCase
 {
+    use SeedsChannels;
+    use SeedsChannelStatus;
     use SeedsLabelRounds;
     use SignsIn;
 
@@ -51,6 +63,9 @@ class PanelArabicScreensTest extends TestCase
             // DE-M1a T1137 (FR-1133, SC-1110).
             'labelling' => ['/admin/injazedu/labelling', 'وسم رسائل المجموعة', 'Label messages'],
             'label rounds' => ['/admin/injazedu/label-rounds', 'جولات الوسم', 'Label rounds'],
+            // PF-M4b T1449 (FR-1440).
+            'channels' => ['/admin/injazedu/channels', 'القنوات', 'Channels'],
+            'meta apps' => ['/admin/injazedu/meta-apps', 'تطبيقات Meta', 'Meta apps'],
         ];
     }
 
@@ -80,6 +95,40 @@ class PanelArabicScreensTest extends TestCase
             ->assertSee('dir="ltr"', false)
             ->assertSee($english)
             ->assertDontSee($arabic);
+    }
+
+    /** PF-M4b T1449 (FR-1440): with everything on them, the three pages keep only Meta's own words in Latin letters. */
+    public function test_the_channel_screens_have_no_english_left_in_arabic(): void
+    {
+        $this->emptyChannelStatus();
+        $superAdmin = $this->signInAsSuperAdmin();
+        $shared = $this->app_(null, $superAdmin, 'مشترك');
+        app(MetaAppService::class)->give($superAdmin, $shared, $this->tenant());
+        $app = $this->app_($this->tenant(), $superAdmin, 'تطبيقنا');
+        app(SecretService::class)->set($superAdmin, $this->tenant(), $app, 'another-value', leaked: false);
+        $token = app(ChannelService::class)->addToken($superAdmin, $this->tenant(), $app->id, 'token-value', now()->addDays(3)->format('Y-m-d'));
+        $account = $this->account($superAdmin, $this->tenant(), $app, 'الحساب', $token->id);
+        app(ChannelService::class)->connect($superAdmin, $this->tenant(), $account->id, $shared->id, null);
+        $this->account($this->managerOf($this->tenant()), $this->tenant(), $shared, 'ينتظر');
+        $number = $this->number($superAdmin, $this->tenant(), $account, 'القبول');
+        $counts = ['signatures_refused_1h' => 1, 'unreadable_1h' => 1, 'last_delivery_at' => now(), 'unknown_account_7d' => 1, 'unowned_kept' => 1];
+        $this->addressStatus($app->mainAddress->id, more: $counts);
+        $this->addressStatus($shared->mainAddress->id, age: 900, more: $counts);
+        app()->setLocale('ar');
+
+        foreach ([
+            Livewire::test(Channels::class)->html(),
+            Livewire::test(Channels::class)->mountAction(TestAction::make('number_steps')->arguments(['number' => $number->id]))->getMountedActionModalHtml(),
+            Livewire::test(MetaApps::class)->html(),
+            Livewire::test(MetaAppDetails::class, ['app' => (string) $shared->id])->html(),
+        ] as $html) {
+            $html = str_replace([$app->mainAddress->url(), $shared->mainAddress->url(), $superAdmin->name, $this->tenant()->name, ...VaultSecret::pluck('fingerprint')], '', $html);
+            // Alpine's attributes hold code with ">" in it, so the attributes go first.
+            $html = preg_replace(['~<!--.*?-->~s', '~\s[\w:.@-]+="[^"]*"~s'], ' ', $html);
+            $text = preg_replace('~<(script|style|svg)\b.*?</\1>|<[^>]*>~s', ' ', $html);
+            preg_match_all('~[A-Za-z]{2,}~', html_entity_decode($text), $latin);
+            $this->assertSame([], array_values(array_diff(array_unique($latin[0]), ['Meta', 'WABA', 'ID', 'Messaging', 'account', 'WhatsApp', 'Configuration', 'Verify', 'and', 'save', 'System', 'User'])));
+        }
     }
 
     /** DE-M1a T1137 (SC-1110): with a burst and a drawn round on them, both screens have no English sentence left. */

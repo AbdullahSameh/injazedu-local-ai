@@ -36,6 +36,26 @@ class Address:
 
 
 @dataclass(frozen=True)
+class Place:
+    """Where a part of a delivery belongs (022 contracts/deliveries.md P1). For WhatsApp: the id of
+    the WhatsApp account, and the phone number id. One of the two may be missing."""
+
+    business_account: str | None = field(repr=False)
+    account: str | None = field(repr=False)
+
+
+class _Placed:
+    """An event's own place. `account` is a field of each event."""
+
+    account: str | None
+    business_account: str | None
+
+    @property
+    def place(self) -> Place:
+        return Place(self.business_account, self.account)
+
+
+@dataclass(frozen=True)
 class IncomingFile:
     provider_media_id: str = field(repr=False)
     mime_type: str | None = None
@@ -44,7 +64,7 @@ class IncomingFile:
 
 
 @dataclass(frozen=True)
-class InboundMessage:
+class InboundMessage(_Placed):
     """A4. `kind` is a `messages.kind`, and `unsupported` for a type the adapter does not know."""
 
     account: str
@@ -56,10 +76,11 @@ class InboundMessage:
     profile_name: str | None = field(default=None, repr=False)
     files: tuple[IncomingFile, ...] = ()
     reply_to: str | None = field(default=None, repr=False)
+    business_account: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
-class Reaction:
+class Reaction(_Placed):
     """`emoji` is None when the person took the reaction back."""
 
     account: str
@@ -67,10 +88,11 @@ class Reaction:
     occurred_at: datetime
     target: str = field(repr=False)
     emoji: str | None = field(default=None, repr=False)
+    business_account: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
-class StatusUpdate:
+class StatusUpdate(_Placed):
     """`reference` is our own id of the reply, which the provider gives back (A6)."""
 
     account: str
@@ -80,16 +102,19 @@ class StatusUpdate:
     reference: int | None = None
     error_code: str | None = None
     pricing: JsonObject | None = None
+    business_account: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
-class OtherEvent:
-    """A3: recognised, and applied by a later milestone. It keeps its delivery from being purged."""
+class OtherEvent(_Placed):
+    """A3: recognised, and applied by a later milestone. It keeps its delivery from being purged.
+    News about a template or an account names no number (022 P2)."""
 
-    account: str
+    account: str | None
     kind: Literal[
         "template_status", "account_update", "quality_update", "echo", "postback", "unsupported"
     ]
+    business_account: str | None = field(default=None, repr=False)
 
 
 ChannelEvent = InboundMessage | Reaction | StatusUpdate | OtherEvent

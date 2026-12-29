@@ -38,6 +38,14 @@ main() {
   now="$(git rev-parse HEAD)"
   echo "== deploying ${now:0:12} (was ${prev:0:12})"
 
+  # PF-M4b: the folders of the keys must exist before the services start, or Docker makes them for
+  # root and no service can read them. A rollback may name a revision from before them. No key is
+  # needed here.
+  if [ -x scripts/prod/vault-keys.sh ]; then
+    echo "== key folders"
+    scripts/prod/vault-keys.sh prepare
+  fi
+
   echo "== build"
   "$dc" --profile tools build
 

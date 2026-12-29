@@ -7,8 +7,7 @@ from typing import Any
 
 import pytest
 
-from tests.communication.conftest import World, add_account
-from tests.support.fake_channel import FakeChannel
+from tests.communication.conftest import World
 
 
 def _window(world: World) -> Any:
@@ -48,11 +47,9 @@ def test_a_thread_without_a_message_is_closed(world: World) -> None:
 
 
 def test_a_telegram_bot_has_no_end(world: World) -> None:
-    world.channel = FakeChannel("telegram_bot")
-    world.account, world.external_id = add_account(
-        world.migrator, world.tenant, provider="telegram_bot"
-    )
+    """Amended by PF-M4b (2026-12-28): only WhatsApp's deliveries have an owner so far (022 F8)."""
     world.write(ago=timedelta(days=300))
+    world.rows("UPDATE channel_accounts SET provider = 'telegram_bot'")
     assert (_window(world).is_open, _window(world).closes_at) == (True, None)
 
 

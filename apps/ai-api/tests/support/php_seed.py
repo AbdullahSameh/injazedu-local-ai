@@ -1,9 +1,12 @@
-"""D-PF-60, D-PF-81: a test-only permission for PHP, held by every Admin role."""
+"""D-PF-60, D-PF-81: a test-only permission for PHP, held by every Admin role. And the public halves
+of the two test keys (PF-M4b), because the panel's login may read keys and not add one."""
 
 import os
 
 from app.infrastructure.test_safety import check_test_database_url
 from sqlalchemy import create_engine, text
+
+from tests.support.channel_rows import TEST_READERS, TestKey, add_key
 
 
 def main() -> None:
@@ -36,6 +39,8 @@ def main() -> None:
                 ON CONFLICT (tenant_id, role_id, capability_key) DO NOTHING
             """)
             )
+            for reader in TEST_READERS:
+                add_key(conn, TestKey(reader))
     finally:
         engine.dispose()
 

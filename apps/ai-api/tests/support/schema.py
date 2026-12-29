@@ -42,6 +42,20 @@ _MESSAGING_DROPS = (
             "resolve_channel_account",
         )
     ),
+    # PF-M4b (0021): the parts and connections refer to CM-M1's tables, so they go first.
+    "DROP FUNCTION IF EXISTS settle_inbound_event",
+    "DROP FUNCTION IF EXISTS resolve_delivery_part",
+    "DROP VIEW IF EXISTS channel_readiness",
+    "DROP VIEW IF EXISTS open_webhook_addresses",
+    "DROP TABLE IF EXISTS inbound_event_parts, vault_checks, vault_sealed, vault_secrets, "
+    "vault_keys, webhook_address_status, webhook_addresses, whatsapp_connections, channel_tokens, "
+    "whatsapp_accounts, meta_app_access, meta_apps CASCADE",
+    *(
+        f"DROP FUNCTION IF EXISTS {name}"
+        for name in (
+            "vault_sealed_fits", "vault_secret_rules", "meta_app_access_fits", "refuse_change",
+        )  # fmt: skip
+    ),
     "DROP TABLE IF EXISTS inbound_events, channel_accounts, contacts, contact_identities, "
     "contact_consents, channel_threads, conversations, conversation_events, messages, "
     "message_attachments, outbound_messages, message_status_events, policy_decisions, "
@@ -59,8 +73,8 @@ def drop_retention_objects(conn: Connection) -> None:
 
 
 def drop_tenancy_objects(conn: Connection) -> None:
-    """Drop PF-M3's objects, PF-M3.1's (0016), PF-M3.2's (0017), DE-M1a's (0018) and CM-M1's (0019)
-    before `users`, which they reference.
+    """Drop PF-M3's objects, PF-M3.1's (0016), PF-M3.2's (0017), DE-M1a's (0018), CM-M1's (0019) and
+    PF-M4b's (0021) before `users`, which they reference.
 
     The triggers go with their tables, so the trigger functions are dropped after them.
     """

@@ -20,6 +20,7 @@ class AuditMetadataTest extends TestCase
      * Data-model §15, as data: the whole vocabulary, so a new action must be added here on purpose.
      * Amended by PF-M3.2 (2026-12-24), FR-1021: `user.created` and `user.updated`.
      * Amended by DE-M1a (2026-12-25), FR-1128: `label_round.started` and `label_round.closed`, with the kind `number`.
+     * Amended by PF-M4b (2026-12-28), FR-1439: 28 actions on channels, with the kinds `fingerprint`, `secret_kind` and `reader`.
      */
     private const VOCABULARY = [
         'sign_in.succeeded', 'sign_in.failed', 'sign_in.locked', 'sign_in.unlocked', 'mfa.enrolled', 'mfa.disabled',
@@ -28,6 +29,13 @@ class AuditMetadataTest extends TestCase
         'membership.created', 'membership.ended', 'membership.role_changed', 'ownership.named', 'ownership.transferred',
         'feature.switched', 'sign_in_method.switched', 'sign_in_minimum.changed', 'mail_test.sent', 'mail_test.confirmed',
         'user.created', 'user.updated', 'label_round.started', 'label_round.closed',
+        'meta_app.added', 'meta_app.renamed', 'meta_app.switched', 'meta_app.given', 'meta_app.withdrawn',
+        'whatsapp_account.added', 'whatsapp_account.changed', 'whatsapp_account.confirmed', 'whatsapp_account.suspended', 'whatsapp_account.resumed',
+        'whatsapp_connection.added', 'whatsapp_connection.token_changed', 'whatsapp_connection.sending_chosen',
+        'whatsapp_connection.ended', 'channel_number.added', 'channel_number.changed', 'channel_number.paused',
+        'channel_number.resumed', 'channel_number.disconnected', 'channel_number.connected', 'webhook_address.switched',
+        'webhook_address.rechecked', 'secret.set', 'secret.replaced', 'secret.former_ended', 'secret.revoked',
+        'vault_key.created', 'vault_key.rotated', 'vault_key.renewed',
     ];
 
     private const GOOD = [
@@ -41,10 +49,15 @@ class AuditMetadataTest extends TestCase
         'scope' => 'super_admins',
         'feature' => 'telegram_moderation',
         'keys' => ['members.manage', 'alerts.view'],
+        'fingerprint' => '0a1b2c3d',
+        'secret_kind' => 'app_secret',
+        'reader' => 'ingress',
     ];
 
     private const BAD = [
         'person@example.test', 'First Last', 'owner', 'Admin', 'Support team', '127.0.0.1', '', 1.5, ['x'], null, 'free text',
+        // PF-M4b: an ID of Meta, a webhook address, and something that could be a secret.
+        '123456789012345', 'https://hooks.injazedu.co/webhooks/whatsapp', '0a1b2c3d4e5f60718293a4b5c6d7e8f9',
     ];
 
     public function test_the_vocabulary_is_exactly_data_model_15(): void
@@ -102,6 +115,11 @@ class AuditMetadataTest extends TestCase
         $this->assertRefused('role.changed', ['added' => ['a' => 'members.manage']], 'a list with names');
         $this->assertRefused('role.changed', ['renamed' => 1], 'a boolean as a number');
         $this->assertRefused('tenant.opened', ['anything' => true], 'a key on an action that holds none');
+        $this->assertRefused('secret.set', ['fingerprint' => '0A1B2C3D'], 'a fingerprint in capitals');
+        $this->assertRefused('secret.set', ['fingerprint' => "0a1b2c3d\n"], 'a fingerprint with a line break');
+        $this->assertRefused('secret.set', ['kind' => 'password'], 'an unknown kind of secret');
+        $this->assertRefused('meta_app.added', ['app_id' => 7], 'the subject once more');
+        $this->assertRefused('vault_key.created', ['reader' => 'panel'], 'a reader that does not exist');
     }
 
     public function test_an_unknown_action_and_the_retired_role_permission_actions_are_refused(): void

@@ -91,6 +91,8 @@ services:
     environment:
       # A remote inference host's Bearer key, read through a profile's api_key_env. Blank today.
       INFERENCE_API_KEY: ${INFERENCE_API_KEY:-}
+    volumes:
+      - ../../secrets/vault/worker:/run/secrets/vault:ro
     mem_limit: 768m
     restart: unless-stopped
     logging: *logging
@@ -116,7 +118,7 @@ services:
   ai-ingress:
     # On 127.0.0.1 in the base file already; nginx forwards hooks.injazedu.co to it.
     volumes:
-      - ${INGRESS_SECRETS_DIR:-../../secrets/ingress}:/run/secrets/ingress:ro
+      - ${VAULT_DIR:-../../secrets/vault}/ingress:/run/secrets/vault:ro
     restart: unless-stopped
     logging: *logging
 

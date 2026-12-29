@@ -10,12 +10,14 @@ use App\Filament\Support\ModelView;
 use App\Models\Alert;
 use App\Models\AlertRule;
 use App\Models\Capability;
+use App\Models\ChannelNumber;
 use App\Models\DecisionLabel;
 use App\Models\Feature;
 use App\Models\LabelRound;
 use App\Models\LabelStratum;
 use App\Models\TenantRole;
 use App\Support\AuditSentence;
+use App\Support\ChannelStatus;
 use App\Support\HealthSentence;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -56,12 +58,19 @@ class PanelTranslationCoverageTest extends TestCase
         [HealthSentence::class, 'JOBS'],
         [HealthSentence::class, 'SENTENCES'],
         [AuditSentence::class, 'GROUPS'],
+        [AuditSentence::class, 'SECRET_KINDS'],
+        [AuditSentence::class, 'READERS'],
         // DE-M1a (FR-1133)
         [LabelRound::class, 'STATES'],
         [LabelStratum::class, 'NAMES'],
         [DecisionLabel::class, 'NEEDS_TEAM'],
         [DecisionLabel::class, 'FUNCTIONS'],
         [DecisionLabel::class, 'ADDRESSEES'],
+        // PF-M4b (FR-1440)
+        [ChannelNumber::class, 'STATES'],
+        [ChannelStatus::class, 'SECRET_STATES'],
+        [ChannelStatus::class, 'APP_STATES'],
+        [ChannelStatus::class, 'STEPS'],
     ];
 
     /**

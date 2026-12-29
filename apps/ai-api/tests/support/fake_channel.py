@@ -1,8 +1,11 @@
 """A channel that exists only in the tests (CM-M1-E3, EC-15, FR-1230): WhatsApp's shape, with
 scripted outcomes and a counter of calls. Nothing under `app/` may import it (Core N4).
 
-A delivery is a plain body: `{"entries": [{"account": "...", "items": [...]}]}`. The builders below
-write its items.
+A delivery is a plain body: `{"entries": [{"business": "...", "account": "...", "items": [...]}]}`.
+The builders below write its items.
+
+Amended by PF-M4b (2026-12-28), 022 contracts/deliveries.md P: an entry names a business account
+too, and may name no number.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from app.domain.communication.events import (
     JsonObject,
     OtherEvent,
     ParsedBody,
+    Place,
     Provider,
     Reaction,
     SendOutcome,
@@ -95,8 +99,16 @@ def status(
     }  # fmt: skip
 
 
-def delivery(account: str, *items: dict[str, Any]) -> dict[str, Any]:
-    return {"entries": [{"account": account, "items": list(items)}]}
+def business_of(account: str) -> str:
+    """The business account that a test's number stands under, unless the test says another."""
+    return f"9{account}"
+
+
+def delivery(
+    account: str | None, *items: dict[str, Any], business: str | None = None
+) -> dict[str, Any]:
+    under = business or (business_of(account) if account else None)
+    return {"entries": [{"business": under, "account": account, "items": list(items)}]}
 
 
 def deliveries(*bodies: dict[str, Any]) -> dict[str, Any]:
@@ -132,15 +144,15 @@ class FakeChannel:
         given = headers.get(SIGNATURE_HEADER, "")
         return hmac.compare_digest(given, self.sign(raw_body, app_secret))
 
-    def accounts(self, body: JsonObject) -> frozenset[str]:
-        return frozenset(event.account for event in self.parse(body).events) | frozenset(
-            entry["account"] for entry in body["entries"]
+    def places(self, body: JsonObject) -> frozenset[Place]:
+        return frozenset(event.place for event in self.parse(body).events) | frozenset(
+            Place(entry["business"], entry["account"]) for entry in body["entries"]
         )
 
     def parse(self, body: JsonObject) -> ParsedBody:
         try:
             events = [
-                self._event(entry["account"], item)
+                self._event(entry["business"], entry["account"], item)
                 for entry in body["entries"]
                 for item in entry["items"]
             ]
@@ -153,19 +165,24 @@ class FakeChannel:
         )  # fmt: skip
         return ParsedBody(tuple(events), complete)
 
-    def _event(self, account: str, item: Mapping[str, Any]) -> ChannelEvent:
+    def _event(
+        self, business: str | None, account: str | None, item: Mapping[str, Any]
+    ) -> ChannelEvent:
         kind = item["type"]
         if kind in _LATER:
-            return OtherEvent(account, kind)
+            return OtherEvent(account, kind, business)
         if kind not in ("message", "reaction", "status"):
-            return OtherEvent(account, "unsupported")
+            return OtherEvent(account, "unsupported", business)
+        if account is None:
+            raise ValueError
         when = datetime.fromtimestamp(item["ts"], UTC)
         if kind == "status":
             return StatusUpdate(
-                account, item["id"], item["state"], when, item["reference"], item["error"]
-            )
+                account, item["id"], item["state"], when, item["reference"], item["error"],
+                business_account=business,
+            )  # fmt: skip
         if kind == "reaction":
-            return Reaction(account, item["id"], when, item["target"], item["emoji"])
+            return Reaction(account, item["id"], when, item["target"], item["emoji"], business)
         known = item["kind"] in _KINDS
         return InboundMessage(
             account=account,
@@ -177,6 +194,7 @@ class FakeChannel:
             profile_name=item["name"],
             files=tuple(IncomingFile(**file) for file in item["files"]),
             reply_to=item["reply_to"],
+            business_account=business,
         )
 
     async def send(self, account: AccountRef, secret: Secret, request: SendRequest) -> SendOutcome:

@@ -99,6 +99,7 @@ def test_refused(tmp_path: Path, path: str, source: str, found: str) -> None:
 # --- PF-M4a (2026-12-27): the public webhook service (specs/021 contracts/ingress.md B7, B8) ---
 
 INGRESS = f"{APP}/ingress_main.py"
+VAULT = f"{APP}/infrastructure/vault.py"
 INBOX = f"{APP}/application/communication/inbox.py"
 WEBHOOK = f"{APP}/providers/channels/meta_webhook.py"
 LOADS_INBOX = "from app.application.communication.inbox import record_inbound\n"
@@ -155,3 +156,54 @@ def test_the_public_service_may_not(tmp_path: Path, files: dict[str, str], found
     result = _check(tmp_path, files)
     assert result.returncode == 1, result.stdout
     assert found in result.stdout
+
+
+# --- PF-M4b (2026-12-28): secrets are sealed and opened in one place each (specs/022
+# contracts/vault.md B9, B10, O4) ---
+
+OPENS = "from app.infrastructure.vault import KeyRing\n"
+SEALS = "<?php\n\n$x = sodium_crypto_box_seal($value, $key);\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {VAULT: "from nacl.public import SealedBox\n", INGRESS: OPENS},
+        {TASKS: OPENS, f"{APP}/scripts/vault_keys.py": OPENS + "import nacl.public\n"},
+        {f"{APP}/application/communication/{name}.py": OPENS
+         for name in ("addresses", "upkeep", "credentials")},
+        {"apps/ai-control/app/Support/Vault.php": SEALS},
+    ],
+    ids=["the public service", "tasks and the key script", "the messaging code", "the panel"],
+)
+def test_who_may_open_and_seal(tmp_path: Path, files: dict[str, str]) -> None:
+    result = _check(tmp_path, files)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "found"),
+    [
+        (f"{APP}/main.py", OPENS, ":1: B9"),
+        (f"{APP}/telegram_main.py", OPENS, ":1: B9"),
+        (f"{APP}/scheduler_main.py", "from app.infrastructure import vault\n", ":1: B9"),
+        (f"{APP}/application/health_recorder.py", OPENS, ":1: B9"),
+        (f"{APP}/workers/main.py", OPENS, ":1: B9"),
+        (APPLICATION, OPENS, ":1: B9"),
+        (TASKS, "from nacl.public import SealedBox\n", ":1: B9"),
+        (APPLICATION, "import nacl.secret\n", ":1: B9"),
+        (INGRESS, "from nacl.public import SealedBox\n", ":1: B9"),
+        ("apps/ai-control/app/Services/SecretService.php", SEALS, ":3: B9"),
+        (APPLICATION, LOG + "logger.info('got %s', token)\n", ":3: B10"),
+        (TASKS, LOG + "logger.info('got', extra={'sealed': row.sealed})\n", ":3: B10"),
+        (APPLICATION, LOG + "logger.error('with %s', self.app_secret)\n", ":3: B10"),
+        (INGRESS, LOG + "logger.info('at %s', path_key)\n", ":3: B8"),
+    ],
+)
+def test_nobody_else_opens_seals_or_logs_a_secret(
+    tmp_path: Path, path: str, source: str, found: str
+) -> None:
+    result = _check(tmp_path, {path: source})
+    assert result.returncode == 1, result.stdout
+    # B10 adds names to B4's list, and is reported as B4.
+    assert f"{path}{found.replace('B10', 'B4')}" in result.stdout

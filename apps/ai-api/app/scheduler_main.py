@@ -28,21 +28,22 @@ logger = logging.getLogger(__name__)
 
 
 def build_registry() -> tuple[JobSpec, ...]:
-    """PF-M6b registers the daily retention job, DE-M1a the look for a requested label round, and
-    CM-M1 the look for messages to process and to send.
+    """PF-M6b registers the daily retention job, DE-M1a the look for a requested label round, CM-M1
+    the look for messages to process and to send, and PF-M4b the look after the channels' secrets.
 
     A function, not a module-level tuple: an entry's `send` is an actor's `.send`, and an actor
     binds to whichever broker is active when its module is imported. Importing it inside this
     function, after `main()` has called `dramatiq.set_broker`, binds it to `REDIS_URL`'s broker
     (the same reason `app/telegram_main.py` imports `ingest` late).
     """
-    from app.workers.tasks.channels import request_dispatch
+    from app.workers.tasks.channels import request_dispatch, request_upkeep
     from app.workers.tasks.retention import run_retention
 
     return (
         JobSpec("retention_daily", 86_400, run_retention.send),
         JobSpec("label_rounds", 60, _send_draw_label_rounds),
         JobSpec("channel_dispatch", 5, request_dispatch),
+        JobSpec("vault_upkeep", 30, request_upkeep),
     )
 
 

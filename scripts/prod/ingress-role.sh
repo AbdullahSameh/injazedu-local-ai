@@ -3,5 +3,4 @@
 # (specs/021-pf-m4a-public-ingress/quickstart.md §2). Postgres keeps running.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-DC=scripts/prod/dc INGRESS_SECRETS_ROOT="$(dirname "$PWD")/secrets" \
-  scripts/ingress_role.sh "$(grep '^POSTGRES_DB=' .env | head -n 1 | cut -d= -f2-)"
+DC=scripts/prod/dc scripts/ingress_role.sh "$(grep '^POSTGRES_DB=' .env | head -n 1 | cut -d= -f2-)"

@@ -16,6 +16,8 @@ dependencies = [
     "alembic>=1.13",
     "pydantic-settings>=2.6",
     "httpx>=0.27",
+    # PF-M4b: opens the vault's sealed values, in app/infrastructure/vault.py only.
+    "pynacl>=1.6.2",
 ]
 
 [dependency-groups]
