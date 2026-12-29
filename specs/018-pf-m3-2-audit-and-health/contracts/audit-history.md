@@ -33,6 +33,9 @@ The labels (G, W, S, F, E, N, L) are local to this contract. It extends 017's `c
 - **S5** For `role.created`, `role.changed` and `role.reset`, a second line names the permissions added and removed, as
   the Roles screen does.
 
+*Amended by PF-M4b (2026-12-28): a group Channels with 28 actions, and three new kinds of value for metadata: a fingerprint, a kind of secret and a
+reader (022 `contracts/channels-panel.md` H).*
+
 `:o` is an organisation, `:u` a person, `:r` a role.
 
 | Action | English | Arabic |
@@ -124,6 +127,7 @@ role names and permission labels.
   screen the filter is searched by name.
 - **F5** Kind: the groups of S1. An organisation's history offers Organisations, Roles, Members, Features and Sign-in
   security.
+  *Amended by PF-M4b (2026-12-28): and Channels.*
 - **F6** From and until are Riyadh days, both included.
 
 ## E — Account events

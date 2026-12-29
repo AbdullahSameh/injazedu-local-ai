@@ -25,10 +25,18 @@ final class AuditSentence
         'features' => 'Features',
         'security' => 'Sign-in security',
         'labelling' => 'Labelling',
+        'channels' => 'Channels',
     ];
 
+    /** PF-M4b (022 contracts/channels-panel.md H): the kinds of secret and the services that read them, as a sentence names them. */
+    public const SECRET_KINDS = [
+        Vault::APP_SECRET => 'app secret', Vault::VERIFY_TOKEN => 'verify token', Vault::ACCESS_TOKEN => 'access token',
+    ];
+
+    public const READERS = ['ingress' => 'the public webhook service', 'worker' => 'the worker'];
+
     /** The groups an organisation's own history can hold (F5). The others are never an organisation's events (G2). */
-    public const ORGANISATION_GROUPS = ['organisations', 'roles', 'members', 'features', 'security', 'labelling'];
+    public const ORGANISATION_GROUPS = ['organisations', 'roles', 'members', 'features', 'security', 'labelling', 'channels'];
 
     public static function of(AuditEvent $event, AuditNames $names): string
     {
@@ -73,6 +81,14 @@ final class AuditSentence
         $organisation = fn (AuditEvent $e, AuditNames $n): array => ['o' => $n->organisation($e->tenant_id)];
         // DE-M1a (FR-1128): a round is known by its number, which the event carries itself.
         $round = fn (AuditEvent $e): array => ['n' => AuditNames::id($e, 'number') ?? '—'];
+        // PF-M4b: a Meta app, a WhatsApp account and a number by today's name, a secret by its kind and fingerprint.
+        $app = fn (AuditEvent $e, AuditNames $n): array => ['a' => $n->app($e)];
+        $account = fn (AuditEvent $e, AuditNames $n): array => ['w' => $n->account($e), 'a' => $n->app($e)];
+        $number = fn (AuditEvent $e, AuditNames $n): array => ['n' => $n->number($e)];
+        $secret = fn (AuditEvent $e, AuditNames $n): array => [
+            'k' => __(self::SECRET_KINDS[$e->metadata['kind'] ?? ''] ?? '—'), 'f' => self::fingerprint($e, 'fingerprint'), 'a' => $n->app($e),
+        ];
+        $reader = fn (AuditEvent $e): array => ['r' => __(self::READERS[$e->metadata['reader'] ?? ''] ?? '—')];
         $member = fn (AuditEvent $e, AuditNames $n): array => [
             'u' => $n->person(AuditNames::id($e, 'user_id')), 'r' => $n->role(AuditNames::id($e, 'role_id')),
         ];
@@ -186,12 +202,72 @@ final class AuditSentence
 
             'label_round.started' => ['labelling', fn ($e): string => __('Started label round :n', $round($e))],
             'label_round.closed' => ['labelling', fn ($e): string => __('Closed label round :n', $round($e))],
+
+            'meta_app.added' => ['channels', fn ($e, $n): string => __('Added the Meta app :a, app secret :f', [
+                ...$app($e, $n), 'f' => self::fingerprint($e, 'fingerprint'),
+            ])],
+            'meta_app.renamed' => ['channels', fn ($e, $n): string => __('Renamed the Meta app :a', $app($e, $n))],
+            'meta_app.switched' => ['channels', fn ($e, $n): string => match ($e->metadata['enabled'] ?? null) {
+                true => __('Switched on the Meta app :a', $app($e, $n)),
+                false => __('Switched off the Meta app :a', $app($e, $n)),
+                default => __('Switched the Meta app :a on or off', $app($e, $n)),
+            }],
+            'meta_app.given' => ['channels', fn ($e, $n): string => __('Given the Meta app :a', $app($e, $n))],
+            'meta_app.withdrawn' => ['channels', fn ($e, $n): string => __('Withdrew the Meta app :a', $app($e, $n))],
+            'whatsapp_account.added' => ['channels', fn ($e, $n): string => self::is($e, 'confirmed')
+                ? __('Added and confirmed the WhatsApp account :w', $account($e, $n))
+                : __('Added the WhatsApp account :w', $account($e, $n))],
+            'whatsapp_account.changed' => ['channels', fn ($e, $n): string => self::is($e, 'waba_id')
+                ? __('Changed the WhatsApp account :w, its ID included', $account($e, $n))
+                : __('Changed the WhatsApp account :w', $account($e, $n))],
+            'whatsapp_account.confirmed' => ['channels', fn ($e, $n): string => __('Confirmed the WhatsApp account :w', $account($e, $n))],
+            'whatsapp_account.suspended' => ['channels', fn ($e, $n): string => __('Suspended the WhatsApp account :w', $account($e, $n))],
+            'whatsapp_account.resumed' => ['channels', fn ($e, $n): string => __('Resumed the WhatsApp account :w', $account($e, $n))],
+            'whatsapp_connection.added' => ['channels', fn ($e, $n): string => __('Connected the WhatsApp account :w through :a', $account($e, $n))],
+            'whatsapp_connection.token_changed' => ['channels', fn ($e, $n): string => isset($e->metadata['fingerprint'])
+                ? __('Chose the access token :f for :w', [...$account($e, $n), 'f' => self::fingerprint($e, 'fingerprint')])
+                : __('Removed the access token of :w', $account($e, $n))],
+            'whatsapp_connection.sending_chosen' => ['channels', fn ($e, $n): string => __(':w now sends through :a', $account($e, $n))],
+            'whatsapp_connection.ended' => ['channels', fn ($e, $n): string => __('Ended the connection of :w through :a', $account($e, $n))],
+            'channel_number.added' => ['channels', fn ($e, $n): string => __('Added the number :n', $number($e, $n))],
+            'channel_number.changed' => ['channels', fn ($e, $n): string => __('Changed the number :n', $number($e, $n))],
+            'channel_number.paused' => ['channels', fn ($e, $n): string => __('Paused sending from :n', $number($e, $n))],
+            'channel_number.resumed' => ['channels', fn ($e, $n): string => __('Resumed sending from :n', $number($e, $n))],
+            'channel_number.disconnected' => ['channels', fn ($e, $n): string => __('Disconnected the number :n', $number($e, $n))],
+            'channel_number.connected' => ['channels', fn ($e, $n): string => __('Connected the number :n again', $number($e, $n))],
+            'webhook_address.switched' => ['channels', fn ($e, $n): string => match ($e->metadata['enabled'] ?? null) {
+                true => __('Switched on the webhook address of :a', $app($e, $n)),
+                false => __('Switched off the webhook address of :a', $app($e, $n)),
+                default => __('Switched the webhook address of :a on or off', $app($e, $n)),
+            }],
+            'webhook_address.rechecked' => ['channels', fn ($e, $n): string => __('Asked to look for the owners of kept messages again, for :a', $app($e, $n))],
+            'secret.set' => ['channels', fn ($e, $n): string => __('Set :k :f for :a', $secret($e, $n))],
+            'secret.replaced' => ['channels', function ($e, $n) use ($secret): string {
+                $names = [...$secret($e, $n), 'former' => self::fingerprint($e, 'former')];
+
+                return self::is($e, 'leaked')
+                    ? __('Replaced :k :former with :f, for :a, because it leaked', $names)
+                    : __('Replaced :k :former with :f, for :a', $names);
+            }],
+            'secret.former_ended' => ['channels', fn ($e, $n): string => __('Ended the former :k :f of :a', $secret($e, $n))],
+            'secret.revoked' => ['channels', fn ($e, $n): string => __('Revoked :k :f of :a', $secret($e, $n))],
+            'vault_key.created' => ['channels', fn ($e): string => __('Created the key of :r', $reader($e))],
+            'vault_key.rotated' => ['channels', fn ($e): string => __('Replaced the key of :r and encrypted every secret again', $reader($e))],
+            'vault_key.renewed' => ['channels', fn ($e): string => __('Made a new key for :r. Its secrets must be entered again.', $reader($e))],
         ];
     }
 
     private static function is(AuditEvent $event, string $key): bool
     {
         return ($event->metadata[$key] ?? null) === true;
+    }
+
+    /** Only its own shape, so that nothing else of the metadata can be shown. */
+    private static function fingerprint(AuditEvent $event, string $key): string
+    {
+        $value = $event->metadata[$key] ?? null;
+
+        return is_string($value) && preg_match('/\A[0-9a-f]{8}\z/', $value) === 1 ? AuditNames::isolated($value) : '—';
     }
 
     private static function level(AuditEvent $event, string $key): string

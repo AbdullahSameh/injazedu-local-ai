@@ -1,8 +1,10 @@
-"""The public webhook service (PF-M4a; specs/021 contracts/ingress.md W, S, D, B).
+"""The public webhook service (PF-M4a and PF-M4b; specs/021 contracts/ingress.md W, D, B and
+specs/022 contracts/webhook-addresses.md W, V, T).
 
-It proves that a delivery comes from the channel, stores it, and only then says "received". It needs
-Postgres and nothing else, may only add deliveries, and answers 503 whenever it could not store,
-because the provider then sends the delivery again.
+It proves that a delivery comes from the channel, stores it, and only then says "received". The key
+in the address says which app's secret signs. It needs Postgres and nothing else, may only read the
+open addresses and add deliveries, and answers 503 whenever it could not do either, because the
+provider then sends the delivery again.
 
 Strangers can call it. So it does not load the application's `Settings`, which know the bot's token;
 its log never holds an error's text; and check 6 (B7, B8) limits what this file and the modules it
@@ -12,12 +14,13 @@ loads may import and log.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Coroutine
 from pathlib import Path
 from types import TracebackType
@@ -30,9 +33,16 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import Receive, Scope, Send
 
+from app.application.communication.addresses import (
+    AddressList,
+    Listing,
+    OpenAddress,
+    read_addresses,
+)
 from app.application.communication.inbox import record_inbound
 from app.domain.communication.events import Provider, UnreadableBody
 from app.infrastructure.logging import JsonFormatter, configure_logging
+from app.infrastructure.vault import FOLDER, KeyRing
 from app.providers.channels.meta_webhook import (
     SIGNATURE_HEADER,
     answer_handshake,
@@ -45,15 +55,21 @@ from app.providers.channels.meta_webhook import (
 CHANNELS: dict[str, Provider] = {"whatsapp_cloud": "whatsapp_cloud"}
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_AT_ONCE = 20
-SECRETS_DIR = Path("/run/secrets/ingress")
+# 022 D5: so many deliveries of this size may be in the service at once, being read, waiting or
+# being stored, and they are stored one after the other. Twenty would not fit into its memory. The
+# next one gets 503. Meta's are a few kB.
+LARGE_BYTES = 256 * 1024
+LARGE_AT_ONCE = 4
 
 # D3: every answer comes within 5 seconds. The database gives up first where it can.
 CONNECT_TIMEOUT_S = 2
 STATEMENT_TIMEOUT_MS = 2000
 DEADLINE_S = 4.0
+# Of these four seconds, a call waits this long for the list of addresses.
+LIST_WAIT_S = 1.5
 POOL_SIZE = 5
 
-_PATH = re.compile(r"/webhooks/([a-z_]+)")
+_PATH = re.compile(r"/webhooks/([a-z_]+)/([A-Za-z0-9]{32})")
 
 logger = logging.getLogger("app.ingress")
 
@@ -93,11 +109,23 @@ class LastHour:
         return int(time.monotonic() // 60)
 
 
-class Ingress:
-    """The application. `database_url` is the login that may only add (D1)."""
+class Seen:
+    """022 T1: what one address met since the service started."""
 
-    def __init__(self, database_url: str, secrets_dir: Path) -> None:
-        self._secrets_dir = secrets_dir
+    def __init__(self) -> None:
+        self.verified_at: float | None = None
+        self.wrong_signatures = LastHour()
+        self.unreadable = LastHour()
+
+
+class Ingress:
+    """The application. `database_url` is the login that reads the open addresses and may only add
+    (022 D1); `keys` is the folder of the key that opens their secrets."""
+
+    def __init__(self, database_url: str, keys: Path) -> None:
+        self._large_ones = 0
+        self._one_large = asyncio.Semaphore(1)
+        self._keys = KeyRing(keys)
         self._engine = create_async_engine(
             database_url,
             pool_size=POOL_SIZE,
@@ -112,8 +140,8 @@ class Ingress:
             },
         )
         self._late: set[asyncio.Task[Any]] = set()
-        self._wrong_signatures = LastHour()
-        self._unreadable = LastHour()
+        self._addresses = AddressList(self._read_addresses)
+        self._seen: defaultdict[int, Seen] = defaultdict(Seen)
 
     async def close(self) -> None:
         await self._engine.dispose()
@@ -130,45 +158,75 @@ class Ingress:
 
     async def _answer(self, request: Request) -> Response:
         path = request.scope["path"]
-        if path == "/health" and request.method == "GET":
-            return await self._health()
+        if request.method == "GET" and path in ("/health", "/status"):
+            return await (self._health() if path == "/health" else self._status())
         found = _PATH.fullmatch(path)
         channel = CHANNELS.get(found[1]) if found else None
-        secrets = self._secrets(channel) if channel else None
-        if channel is None or secrets is None:
+        if found is None or channel is None:
             return Response(status_code=404)
-        app_secret, verify_token = secrets
+        began = time.monotonic()
+        listing = await self._addresses.current(LIST_WAIT_S)
+        if listing is None:
+            return Response(status_code=503)
+        address = listing.by_path.get(found[2])
+        if address is None:
+            return Response(status_code=404)
         if request.method == "GET":
-            challenge = answer_handshake(request.query_params, verify_token)
-            if challenge is None:
-                return Response(status_code=403)
-            return PlainTextResponse(challenge, headers={"X-Content-Type-Options": "nosniff"})
+            return self._handshake(request, address)
         if request.method != "POST":
             return Response(status_code=405)
-        return Response(status_code=await self._receive(request, channel, app_secret))
+        if not address.receives:
+            return Response(status_code=404)
+        left_s = DEADLINE_S - (time.monotonic() - began)
+        return Response(status_code=await self._receive(request, channel, address, left_s))
 
-    async def _receive(self, request: Request, channel: Provider, app_secret: str) -> int:
-        """W1, in its order."""
+    def _handshake(self, request: Request, address: OpenAddress) -> Response:
+        """022 W2: also while the address does not receive yet (EC-11)."""
+        challenge = answer_handshake(request.query_params, address.verify_token)
+        if challenge is None:
+            return Response(status_code=403)
+        self._seen[address.id].verified_at = time.monotonic()
+        return PlainTextResponse(challenge, headers={"X-Content-Type-Options": "nosniff"})
+
+    async def _receive(
+        self, request: Request, channel: Provider, address: OpenAddress, left_s: float
+    ) -> int:
+        """022 W1, in its order."""
+        seen = self._seen[address.id]
         claimed = claimed_signature(request.headers.getlist(SIGNATURE_HEADER))
         if claimed is None:
-            self._wrong_signatures.add()
+            seen.wrong_signatures.add()
             return 401
         declared = request.headers.get("content-length", "0")
         if not declared.isdecimal() or int(declared) > MAX_BODY_BYTES:
             return 413
-        body, mac = bytearray(), signer(app_secret.encode())
-        async for chunk in request.stream():
-            if len(body) + len(chunk) > MAX_BODY_BYTES:
-                return 413
-            body += chunk
-            mac.update(chunk)
-        if not signature_matches(mac, claimed):
-            self._wrong_signatures.add()
-            return 401
+        body, macs = bytearray(), [signer(secret) for secret in address.app_secrets]
+        large = False
         try:
-            await self._in_time(self._store(channel, bytes(body)))
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > MAX_BODY_BYTES:
+                    return 413
+                if not large and len(body) + len(chunk) > LARGE_BYTES:
+                    if self._large_ones == LARGE_AT_ONCE:
+                        return 503
+                    self._large_ones += 1
+                    large = True
+                body += chunk
+                for mac in macs:
+                    mac.update(chunk)
+            if not any([signature_matches(mac, claimed) for mac in macs]):  # W5: each is compared.
+                seen.wrong_signatures.add()
+                return 401
+            raw = bytes(body)
+            body.clear()
+            work = self._store(channel, raw, address, large)
+            large = False  # From here on the work gives the place back, also when it is late.
+        finally:
+            self._large_ones -= large
+        try:
+            await self._in_time(work, left_s)
         except UnreadableBody:
-            self._unreadable.add()
+            seen.unreadable.add()
             logger.warning("a delivery with a right signature was not readable")
             return 400
         except Exception as exc:  # Whatever it is, the provider sends the delivery again.
@@ -176,55 +234,94 @@ class Ingress:
             return 503
         return 200
 
-    async def _store(self, channel: Provider, body: bytes) -> None:
+    async def _store(
+        self, channel: Provider, body: bytes, address: OpenAddress, large: bool
+    ) -> None:
         """N1: returns after the commit."""
-        async with self._engine.begin() as conn:
-            await conn.run_sync(record_inbound, channel, body)
+        try:
+            alone = self._one_large if large else contextlib.nullcontext()
+            async with alone, self._engine.connect() as conn:
+                try:
+                    async with conn.begin():
+                        await conn.run_sync(
+                            record_inbound, channel, body, address.app_id, address.id
+                        )
+                finally:
+                    if large:  # It keeps a buffer as large as the largest body that it sent.
+                        await conn.invalidate()
+        finally:
+            self._large_ones -= large
+
+    async def _read_addresses(self) -> Listing:
+        async def read() -> Listing:
+            async with self._engine.connect() as conn:
+                return await conn.run_sync(read_addresses, self._keys)
+
+        return await self._in_time(read(), DEADLINE_S)
 
     async def _health(self) -> Response:
+        """021 W6, 022 H1."""
+        began = time.monotonic()
+        listing = await self._addresses.current(LIST_WAIT_S)
         try:
-            can_store = await self._in_time(self._may_store())
+            left_s = DEADLINE_S - (time.monotonic() - began)
+            can_store = await self._in_time(self._may_store(), left_s) and listing is not None
         except Exception as exc:
             logger.warning("the database does not answer (%s)", type(exc).__name__)
             can_store = False
+        seen = self._seen.values()
         report = {
             "can_store": can_store,
-            "channels_open": sum(self._secrets(channel) is not None for channel in CHANNELS),
-            "signatures_refused_1h": self._wrong_signatures.total(),
-            "unreadable_1h": self._unreadable.total(),
+            "channels_open": sum(a.receives for a in listing.by_path.values()) if listing else 0,
+            "signatures_refused_1h": sum(each.wrong_signatures.total() for each in seen),
+            "unreadable_1h": sum(each.unreadable.total() for each in seen),
         }
         return JSONResponse(report, status_code=200 if can_store else 503)
+
+    async def _status(self) -> Response:
+        """022 T1. nginx does not forward it. Ids, ages and counts only."""
+        listing = await self._addresses.current(LIST_WAIT_S)
+        if listing is None:
+            return Response(status_code=503)
+        addresses = []
+        for address_id in listing.ids:
+            seen = self._seen[address_id]
+            addresses.append(
+                {
+                    "id": address_id,
+                    "verified_age_s": None
+                    if seen.verified_at is None
+                    else int(time.monotonic() - seen.verified_at),
+                    "signatures_refused_1h": seen.wrong_signatures.total(),
+                    "unreadable_1h": seen.unreadable.total(),
+                }
+            )
+        opened = [{"id": id_, "opens": opens} for id_, opens in listing.opens.items()]
+        return JSONResponse({"addresses": addresses, "secrets": opened})
 
     async def _may_store(self) -> bool:
         async with self._engine.connect() as conn:
             right = text("SELECT has_column_privilege('inbound_events', 'body', 'INSERT')")
             return bool(await conn.scalar(right))
 
-    async def _in_time[T](self, work: Coroutine[Any, Any, T]) -> T:
+    async def _in_time[T](self, work: Coroutine[Any, Any, T], seconds: float) -> T:
         """D3. A database that does not even refuse cannot be cancelled either, so late work is
         left behind: it ends when the database is back, and it holds one of the pool's places."""
         task = asyncio.create_task(work)
-        done, _ = await asyncio.wait({task}, timeout=DEADLINE_S)
+        done, _ = await asyncio.wait({task}, timeout=seconds)
         if not done:
             self._late.add(task)
             task.add_done_callback(self._forget)
             raise TimeoutError
-        return task.result()
+        try:
+            return task.result()
+        finally:  # An error holds this frame. If the frame held the task, the body would stay too.
+            del task, done
 
     def _forget(self, task: asyncio.Task[Any]) -> None:
         self._late.discard(task)
         if not task.cancelled():
             task.exception()  # Taken, so that asyncio does not log it.
-
-    def _secrets(self, channel: str) -> tuple[str, str] | None:
-        """S2, S3: read at every call. None while the channel is closed."""
-        folder = self._secrets_dir / channel
-        try:
-            signs = (folder / "app_secret").read_text().strip()
-            verifies = (folder / "verify_token").read_text().strip()
-        except (OSError, ValueError):
-            return None
-        return (signs, verifies) if signs and verifies else None
 
 
 def _last_words(
@@ -237,12 +334,12 @@ def _unraisable(problem: sys.UnraisableHookArgs) -> None:
     logger.error("an error had nowhere to go (%s)", problem.exc_type.__name__)
 
 
-def main(port: int = 8080, secrets_dir: Path = SECRETS_DIR) -> None:
+def main(port: int = 8080, keys: Path = FOLDER) -> None:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     logging.getLogger().handlers[0].setFormatter(QuietFormatter())
     sys.excepthook, sys.unraisablehook = _last_words, _unraisable
     uvicorn.run(
-        Ingress(os.environ["DATABASE_URL"], secrets_dir),
+        Ingress(os.environ["DATABASE_URL"], keys),
         host="0.0.0.0",
         port=port,
         log_config=None,

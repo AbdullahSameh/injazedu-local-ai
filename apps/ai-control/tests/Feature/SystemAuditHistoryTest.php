@@ -6,10 +6,12 @@ use App\Filament\Pages\SystemAuditHistory;
 use App\Models\AuditEvent;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Services\MetaAppService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Support\SignsIn;
 use Tests\TestCase;
 
@@ -21,6 +23,7 @@ class SystemAuditHistoryTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsAuditEvents;
+    use SeedsChannels;
     use SignsIn;
 
     private const ADDRESS = '/admin/injazedu/system-audit-history';
@@ -50,6 +53,29 @@ class SystemAuditHistoryTest extends TestCase
             ->assertTableColumnStateSet('organisation', "\u{2068}{$second->name}\u{2069}", $other)
             ->assertTableColumnStateSet('organisation', '—', $none)
             ->assertTableColumnStateSet('what', 'Sent a test email', $none);
+    }
+
+    /** PF-M4b T1448 (H2–H4): the platform's acts on its own app, an organisation's channels, and the key script. */
+    public function test_channels_of_the_platform_and_of_every_organisation_are_named(): void
+    {
+        $second = $this->tenant('leakage-two');
+        $before = $this->lastEvent();
+        $shared = $this->app_(null, $this->superAdmin, 'Shared app');
+        app(MetaAppService::class)->give($this->superAdmin, $shared, $second);
+        $number = $this->number($this->superAdmin, $second, $this->account($this->superAdmin, $second, $shared, 'Their account'), 'Their number');
+        $key = $this->event('vault_key.rotated', null, null, ['reader' => 'ingress'], kind: 'system');
+        $events = AuditEvent::where('id', '>', $before)->orderBy('id')->get()->keyBy('action');
+        $this->assertSame(['meta_app.added', 'meta_app.given', 'whatsapp_account.added', 'channel_number.added', 'vault_key.rotated'], $events->keys()->all());
+        $page = $this->page()->filterTable('kind', 'channels')
+            ->assertTableColumnStateSet('organisation', '—', $events['meta_app.added'])
+            ->assertTableColumnStateSet('organisation', "\u{2068}{$second->name}\u{2069}", $events['meta_app.given'])
+            ->assertTableColumnStateSet('what', "Given the Meta app \u{2068}Shared app\u{2069}", $events['meta_app.given'])
+            ->assertTableColumnStateSet('what', "Added and confirmed the WhatsApp account \u{2068}Their account\u{2069}", $events['whatsapp_account.added'])
+            ->assertTableColumnStateSet('what', "Added the number \u{2068}Their number\u{2069}", $events['channel_number.added'])
+            ->assertTableColumnStateSet('who', 'Server command', $key)
+            ->assertTableColumnStateSet('what', 'Replaced the key of the public webhook service and encrypted every secret again', $key);
+        // No ID of Meta is written into the history (H1).
+        $page->assertDontSee($shared->meta_app_id)->assertDontSee($number->external_id);
     }
 
     public function test_a_role_of_an_organisation_that_is_not_open_is_named(): void

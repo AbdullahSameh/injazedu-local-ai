@@ -10,7 +10,13 @@ from app.domain.platform.tenancy import TenantId
 
 TENANT_SETTING = "app.tenant_id"
 _SUBJECT_TABLES = frozenset(
-    {"tenant_memberships", "tenant_role_permissions", "audit_events", "outbound_messages"}
+    {
+        "tenant_memberships",
+        "tenant_role_permissions",
+        "audit_events",
+        "outbound_messages",
+        "inbound_event_parts",
+    }
 )
 _logger = logging.getLogger(__name__)
 

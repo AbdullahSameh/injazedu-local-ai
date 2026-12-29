@@ -1,5 +1,6 @@
 """No text, name, address, provider's number or error text in any log line (CM-M1-A6; FR-1234,
-SC-1206; specs/020 contracts/messaging-core.md B4, B6, N2)."""
+SC-1206; specs/020 contracts/messaging-core.md B4, B6, N2).
+Amended by PF-M4b (2026-12-28): a delivery is processed in parts (022 deliveries C)."""
 
 from __future__ import annotations
 
@@ -81,9 +82,9 @@ def test_a_database_error_repeats_the_row_and_is_not_logged(
         delivery(planted.external_id, message(PERSON, TEXT), message({"martian": NUMBER}, TEXT))
     )
     planted.process(event)
-    assert planted.event(event).process_error == "error"
+    assert planted.part(event).process_error == "error"
     _check(lines, "delivery not processed (IntegrityError)")
-    assert json.loads(lines[-1])["event_id"] == event
+    assert json.loads(lines[-1])["part_id"] == planted.part(event).id
 
 
 def test_a_channel_that_says_too_much(planted: World, lines: list[str]) -> None:
@@ -101,7 +102,8 @@ def test_the_other_failures(
     planted: World, second: World, lines: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     foreign = planted.record(delivery(second.external_id, message(PERSON, TEXT)))
-    planted.process(foreign)
+    planted.split()
+    planted.process_part(second.part(foreign).id)
     second.person = dict(PERSON)
     second.write(TEXT)
     with pytest.raises(TenantSubjectMismatch):
@@ -111,7 +113,7 @@ def test_the_other_failures(
         raise ValueError(f"cannot read {body}")
 
     planted.record(delivery(planted.external_id, message(PERSON, TEXT)))
-    monkeypatch.setattr(planted.channel, "accounts", broken)
+    monkeypatch.setattr(planted.channel, "places", broken)
     planted.dispatch()
     monkeypatch.setattr(dispatch_module, "_due_replies", broken)
     _check(lines, "tenant_subject_mismatch", "delivery not readable (ValueError)")

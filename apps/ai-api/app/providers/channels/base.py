@@ -12,6 +12,7 @@ from typing import Protocol
 from app.domain.communication.events import (
     JsonObject,
     ParsedBody,
+    Place,
     Provider,
     SendOutcome,
     SendRequest,
@@ -76,8 +77,9 @@ class ChannelAdapter(Protocol):
         self, raw_body: bytes, headers: Mapping[str, str], app_secret: bytes
     ) -> bool: ...
 
-    def accounts(self, body: JsonObject) -> frozenset[str]:
-        """The external ids a delivery names. Raises only `UnreadableBody` (A1)."""
+    def places(self, body: JsonObject) -> frozenset[Place]:
+        """Every place a delivery names, with an event or not (022 contracts/deliveries.md P3).
+        Raises only `UnreadableBody` (A1)."""
         ...
 
     def parse(self, body: JsonObject) -> ParsedBody:

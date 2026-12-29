@@ -63,6 +63,9 @@ QUIET = {
     "sends_waiting": 0,
     "sends_oldest_s": 0,
     "sends_unconfirmed": 0,
+    # Amended by PF-M4b (2026-12-28), FR-1436.
+    "secrets_unreadable": 0,
+    "tokens_ending": 0,
 }
 
 
@@ -252,6 +255,8 @@ def test_messaging_tells_what_waits_and_what_failed() -> None:
             note("events_unroutable", count=4),
             note("sends_waiting", count=5, oldest_s=6),
             note("sends_unconfirmed", count=7),
+            note("secrets_unreadable", count=8),
+            note("tokens_ending", count=9),
         ),
     )
 

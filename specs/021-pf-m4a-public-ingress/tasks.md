@@ -190,9 +190,9 @@ task.
 - [X] T1348 The agent compares the start time of Postgres before and after the deploy (FR-1332, SC-1314).
 - [X] T1341 **(operator, O2)** Open the address (step 5). The agent checks the certificate, the redirect and the 404s from outside
   (SC-1310).
-- [ ] T1342 **(operator)** Run the drill (step 6; A1, A2, A7, SC-1301, SC-1302, SC-1308). The agent records it.
-- [ ] T1343 The next day, the agent reads production again (SC-1313).
-- [ ] T1344 Update the status in `CLAUDE.md`, the runbook §2, master plan §14.4 and `spec.md`. **O3, the real secrets, stays open
+- [X] T1342 **(operator)** Run the drill (step 6; A1, A2, A7, SC-1301, SC-1302, SC-1308). The agent records it.
+- [X] T1343 The next day, the agent reads production again (SC-1313).
+- [X] T1344 Update the status in `CLAUDE.md`, the runbook §2, master plan §14.4 and `spec.md`. **O3, the real secrets, stays open
   for CM-M2.**
 
 ---

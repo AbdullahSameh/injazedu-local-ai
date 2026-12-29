@@ -3,14 +3,21 @@
 namespace Tests\Feature;
 
 use App\Models\LabelRound;
+use App\Models\MetaApp;
 use App\Models\Moderator;
 use App\Models\TelegramChat;
 use App\Models\TelegramUser;
+use App\Models\Tenant;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Services\ChannelService;
+use App\Services\MetaAppService;
+use App\Services\SecretService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\SeedsChannels;
+use Tests\Feature\Concerns\SeedsChannelStatus;
 use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\SeedsSystemHealth;
 use Tests\Support\SignsIn;
@@ -31,6 +38,8 @@ class PanelQueryBudgetTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsAuditEvents;
+    use SeedsChannels;
+    use SeedsChannelStatus;
     use SeedsLabelRounds;
     use SeedsSystemHealth;
     use SignsIn;
@@ -56,6 +65,9 @@ class PanelQueryBudgetTest extends TestCase
 
     /** DE-M1a T1136 (FR-1134): the three labelling screens, everything included, as measured on 2026-12-25. */
     private const LABELLING = ['labelling' => 18, 'label-rounds' => 15, 'label-rounds/1' => 18];
+
+    /** PF-M4b T1449 (SC-1412): the three channel screens, everything included, as measured on 2026-12-28. */
+    private const CHANNELS = ['channels' => 24, 'meta-apps' => 14, 'meta-apps/:app' => 19];
 
     private mixed $warmed = null;
 
@@ -183,6 +195,56 @@ class PanelQueryBudgetTest extends TestCase
         foreach (self::LABELLING as $screen => $measured) {
             $this->assertLessThanOrEqual($measured, $many[$screen], $screen);
         }
+    }
+
+    public function test_the_channel_screens_cost_what_was_measured_and_not_more_with_more_rows(): void
+    {
+        $this->emptyChannelStatus();
+        $superAdmin = $this->signInAsSuperAdmin();
+        $this->get('/admin/injazedu/alert-rules')->assertOk();
+        $shared = $this->app_(null, $superAdmin, 'Shared app');
+        app(MetaAppService::class)->give($superAdmin, $shared, $this->tenant());
+        $measure = function (int $rows) use ($superAdmin, $shared): array {
+            for ($i = 0; $i < $rows; $i++) {
+                $this->addChannel($superAdmin, $shared);
+            }
+            $counts = [];
+            foreach (array_keys(self::CHANNELS) as $screen) {
+                $counts[$screen] = $this->queriesOf(str_replace(':app', (string) $shared->id, $screen));
+            }
+
+            return $counts;
+        };
+        $few = $measure(1);
+        $many = $measure(6);
+
+        $this->assertSame($few, $many, 'A screen made more queries when it had more rows.');
+        foreach (self::CHANNELS as $screen => $measured) {
+            $this->assertLessThanOrEqual($measured, $many[$screen], $screen);
+        }
+    }
+
+    /** An own app with its address, both secrets and a former one, a token, an account through two apps, another that waits, and a number. */
+    private function addChannel(User $superAdmin, MetaApp $shared): void
+    {
+        $manager = $this->managerOf($this->tenant());
+        $app = $this->app_($this->tenant(), $manager);
+        app(SecretService::class)->set($manager, $this->tenant(), $app, bin2hex(random_bytes(8)), leaked: false);
+        $token = app(ChannelService::class)->addToken($manager, $this->tenant(), $app->id, bin2hex(random_bytes(8)));
+        $account = $this->account($superAdmin, $this->tenant(), $app, token: $token->id);
+        app(ChannelService::class)->connect($manager, $this->tenant(), $account->id, $shared->id, null);
+        $this->account($manager, $this->tenant(), $shared, 'Waiting');
+        $this->number($manager, $this->tenant(), $account);
+        $this->addressStatus($app->mainAddress->id);
+        $this->app_(null, $superAdmin, 'Another shared one');
+        app(MetaAppService::class)->give($superAdmin, $shared, $this->anotherTenant());
+    }
+
+    private function anotherTenant(): Tenant
+    {
+        $tenant = Tenant::forceCreate(['slug' => 'budget-'.bin2hex(random_bytes(4)), 'name' => 'Budget', 'is_synthetic' => true, 'default_locale' => 'ar', 'timezone' => 'Asia/Riyadh']);
+
+        return $tenant->refresh();
     }
 
     /** Closed rounds of other groups, bursts with a context that wait, and bursts that two people read differently. */

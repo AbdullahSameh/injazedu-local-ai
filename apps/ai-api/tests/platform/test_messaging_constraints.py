@@ -139,7 +139,9 @@ def test_what_exists_once(
 def test_one_provider_account_belongs_to_one_organisation(
     migrator: Connection, mine: Rows, theirs: Rows
 ) -> None:
-    """MTD-03: the only key across organisations."""
+    """MTD-03: the only key across organisations. Amended by PF-M4b (2026-12-28), 022 data-model §1:
+    on WhatsApp the confirmed account is it (`test_channel_constraints.py`); elsewhere as before."""
+    migrator.execute(text("UPDATE channel_accounts SET provider = 'messenger'"))
     error = _error(
         migrator,
         "UPDATE channel_accounts SET external_id = 'one' WHERE id = :id",

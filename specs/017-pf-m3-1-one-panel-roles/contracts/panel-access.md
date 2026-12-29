@@ -60,6 +60,9 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
   **Amended by DE-M1a (2026-12-25).** Three more screens: Label messages (`labels.create`), Label rounds and one round (`label_rounds.manage`). Their
   actions are in 019's `contracts/labelling.md` X.
 
+  **Amended by PF-M4b (2026-12-28).** Three more screens: Channels (`channels.manage`), Meta apps and one Meta app (super admin). Their actions are in
+  022 `contracts/channels-panel.md` A. Confirming an account is the one act on Channels that only a super admin may do.
+
 - **X3** Open to every signed-in person: Home, "My sign-in security", the language switch, signing out.
 - **X4** A permission is granted only if an organisation is open, the person holds it there (`tenant_member_capabilities`),
   and its feature is on for the system and the organisation. Without an open organisation the answer is always no.
@@ -84,6 +87,7 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
   `role_permissions.manage`, `security.manage`), or edit, reset or archive a role that holds one. The form shows these locked
   to others.
   *Amended by PF-M3.2 (2026-12-24): `audit.view` is a fourth management permission.*
+  *Amended by PF-M4b (2026-12-28): `channels.manage` is a fifth (022 `contracts/channels-panel.md` A1).*
 - **R6** Nobody edits, resets or archives the role they hold, except a super admin.
 - **R7** "Back to defaults" gives a starting role exactly its default permissions, under R4–R6.
 - **R8** A role with active members is not archived. The refusal says how many there are.

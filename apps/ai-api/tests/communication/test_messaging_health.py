@@ -8,7 +8,8 @@ import pytest
 from app.application.communication.health import MessagingCounts, check, count
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from tests.communication.conftest import World, role_url
+from tests.communication.conftest import ONE, World, role_url
+from tests.support import channel_rows
 from tests.support.fake_channel import delivery, message
 
 
@@ -42,6 +43,92 @@ def test_a_delivery_that_needs_somebody(world: World, state: str, error: str, fi
     found = _count(world)
     assert found == MessagingCounts(**{field: 1})
     assert found.needs_attention
+
+
+def test_an_unowned_delivery_counts_for_seven_days(world: World) -> None:
+    """022 U4. Also while another place of it is still being processed."""
+    event = world.record(delivery("nobody"))
+    world.split()
+    assert _count(world) == MessagingCounts(events_unroutable=1)
+    world.age("inbound_events", event, received_at=6.9 * 86400)
+    assert _count(world).events_unroutable == 1
+    world.age("inbound_events", event, received_at=0.2 * 86400)
+    assert _count(world) == MessagingCounts()
+    world.rows(
+        "UPDATE inbound_events SET state = 'pending', process_error = NULL, received_at = now()"
+    )
+    assert _count(world).events_unroutable == 1
+
+
+def test_a_failed_delivery_counts_for_seven_days(world: World) -> None:
+    """022 U4: nobody can clear it, and whoever has an app of their own can cause it (review R9)."""
+    event = world.record(delivery("nobody"))
+    world.rows("UPDATE inbound_events SET state = 'failed', process_error = 'bad_body'")
+    assert _count(world) == MessagingCounts(events_failed=1)
+    world.age("inbound_events", event, received_at=7.1 * 86400)
+    assert _count(world) == MessagingCounts()
+
+
+def _access_token(world: World, ends: str, *, used: bool = True, tenant: int = ONE) -> int:
+    with world.migrator.begin() as conn:
+        app = channel_rows.add_app(conn, tenant)
+        token = channel_rows.add_token(conn, tenant, app)
+        secret = channel_rows.add_secret(conn, "access_token", "t", token=token, tenant=tenant)
+        if used:
+            waba = channel_rows.add_waba(conn, tenant)
+            channel_rows.connect(conn, tenant, waba, app, token=token)
+    today = "(now() AT TIME ZONE 'Asia/Riyadh')::date"
+    world.rows(f"UPDATE vault_secrets SET expires_on = {today} + {ends} WHERE id = :s", s=secret)
+    return secret
+
+
+@pytest.mark.parametrize(
+    ("ends", "counts"), [("15", 0), ("14", 1), ("0", 1), ("-1", 1), ("NULL::integer", 0)]
+)
+def test_an_access_token_that_ends(world: World, ends: str, counts: int) -> None:
+    """022 H3, FR-1421."""
+    secret = _access_token(world, ends)
+    found = _count(world)
+    assert found == MessagingCounts(tokens_ending=counts)
+    assert found.needs_attention is bool(counts)
+    with world.migrator.begin() as conn:
+        channel_rows.end_secret(conn, secret)
+    assert _count(world) == MessagingCounts()
+
+
+def test_tokens_of_every_organisation_that_an_account_uses(world: World, second: World) -> None:
+    _access_token(world, "3")
+    _access_token(world, "3", tenant=second.tenant)
+    _access_token(world, "3", used=False)
+    assert _count(world) == MessagingCounts(tokens_ending=2)
+    world.rows("UPDATE whatsapp_connections SET ended_at = now() WHERE tenant_id = 1")
+    assert _count(world) == MessagingCounts(tokens_ending=1)
+
+
+def test_a_secret_that_its_service_cannot_open(world: World) -> None:
+    """022 H3: a secret counts once, whoever cannot open it, and only while it is in use."""
+    with world.migrator.begin() as conn:
+        app = channel_rows.add_app(conn, ONE)
+        secret = channel_rows.add_secret(conn, "app_secret", "value", app=app, tenant=ONE)
+
+    def check(reader: str, opens: bool) -> None:
+        world.rows(
+            "INSERT INTO vault_checks VALUES (:s, :r, :o, now())"
+            " ON CONFLICT (secret_id, reader) DO UPDATE SET opens = excluded.opens",
+            s=secret, r=reader, o=opens,
+        )  # fmt: skip
+
+    check("ingress", True)
+    check("worker", True)
+    assert _count(world) == MessagingCounts()
+    check("ingress", False)
+    check("worker", False)
+    found = _count(world)
+    assert found == MessagingCounts(secrets_unreadable=1) and found.needs_attention
+    world.rows("UPDATE vault_secrets SET valid_until = now() + interval '1 day'")
+    assert _count(world).secrets_unreadable == 1
+    world.rows("UPDATE vault_secrets SET valid_until = now()")
+    assert _count(world).secrets_unreadable == 0
 
 
 def test_a_processed_delivery_is_not_counted(world: World) -> None:

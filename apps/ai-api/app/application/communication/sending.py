@@ -41,7 +41,8 @@ logger = logging.getLogger(__name__)
 # The pauses before the outcome is stored again (D-CM-21).
 _STORE_AGAIN_S = (0.1, 0.5)
 
-SecretFor = Callable[[int], Secret]
+# Given the connection, the organisation and its number (022 contracts/vault.md O5).
+SecretFor = Callable[[Connection, TenantId, int], Secret]
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ async def send_reply(
     taken = await conn.run_sync(_take, tenant_id, outbound_id, channels)
     if taken is None:
         return await conn.run_sync(_next, tenant_id, outbound_id)
-    outcome = await _call(taken, secret_for, tenant_id)
+    outcome = await _call(conn, taken, secret_for, tenant_id)
     for pause in (*_STORE_AGAIN_S, None):
         try:
             await conn.run_sync(_settle, tenant_id, outbound_id, outcome, taken.attempts)
@@ -82,12 +83,14 @@ async def send_reply(
     return await conn.run_sync(_next, tenant_id, outbound_id)
 
 
-async def _call(taken: Taken, secret_for: SecretFor, tenant_id: TenantId) -> SendOutcome:
-    """O3: no transaction is open. What an adapter did not foresee is `unknown`, because nobody can
-    prove that nothing was sent (D-CM-19)."""
+async def _call(
+    conn: AsyncConnection, taken: Taken, secret_for: SecretFor, tenant_id: TenantId
+) -> SendOutcome:
+    """O3: no transaction is open while the channel is asked. What an adapter did not foresee is
+    `unknown`, because nobody can prove that nothing was sent (D-CM-19)."""
     extra = {"tenant_id": tenant_id, "outbound_id": taken.request.reference}
     try:
-        secret = secret_for(taken.account.id)
+        secret = await conn.run_sync(secret_for, tenant_id, taken.account.id)
     except Exception as exc:
         logger.error("no secret for a channel account (%s)", type(exc).__name__, extra=extra)
         return Rejected("no_secret", retryable=True, provably_not_sent=True)

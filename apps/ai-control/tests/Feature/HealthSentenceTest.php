@@ -97,7 +97,8 @@ class HealthSentenceTest extends TestCase
             "    \"messaging\",\n)" => "    \"messaging\",\n    \"backups\",\n)",
             "    \"moderation_classify\",\n)" => "    \"moderation_classify\",\n    \"generation\",\n)",
             // Amended by DE-M1a (2026-12-25, FR-1132): the scheduler has two jobs.
-            '"label_rounds", "channel_dispatch")' => '"label_rounds", "channel_dispatch", "weekly_report")',
+            // Amended by PF-M4b (2026-12-28, FR-1436): it has four.
+            "    \"vault_upkeep\",\n)" => "    \"vault_upkeep\",\n    \"weekly_report\",\n)",
         ]);
 
         $this->assertSame([

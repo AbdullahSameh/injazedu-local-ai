@@ -3,6 +3,10 @@
 
 The service runs as production starts it, in a process of its own, and everything it writes is read.
 `scripts/check_ingress_logs.sh` repeats this with the real image, nginx and Postgres's own log.
+
+Amended by PF-M4b (2026-12-28): the key, the sealed values, a former secret and the key in the
+address are planted too, and the vault's own errors (specs/022 contracts/webhook-addresses.md Q7,
+Q8).
 """
 
 from __future__ import annotations
@@ -20,19 +24,31 @@ from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import text
 
-from tests.communication.conftest import role_url
-from tests.support.ingress import APP_SECRET, PATH, VERIFY_TOKEN, open_channel, signed
+from tests.communication.conftest import World, role_url
+from tests.support import channel_rows
+from tests.support.channel_rows import TestKey
+from tests.support.ingress import APP_SECRET, VERIFY_TOKEN, OpenedAddress, new_address, signed
 
 WORDS = "planted-words-of-a-customer"
 BODY = json.dumps({"text": WORDS}).encode()
 PASSWORD = "planted-password"
 SIGNATURE = signed(BODY)["X-Hub-Signature-256"].removeprefix("sha256=")
-PLANTED = (WORDS, APP_SECRET, VERIFY_TOKEN, SIGNATURE, PASSWORD, os.environ["AI_INGRESS_PASSWORD"])
+FORMER = "planted-former-secret"
+KEY = TestKey("ingress")
+PLANTED = (
+    WORDS, APP_SECRET, VERIFY_TOKEN, SIGNATURE, PASSWORD, os.environ["AI_INGRESS_PASSWORD"], FORMER,
+    bytes(KEY.private).hex(),
+)  # fmt: skip
 
 
 class Service:
-    def __init__(self, folder: Path, database_url: str | None, before: str = "") -> None:
+    def __init__(
+        self, folder: Path, database_url: str | None, before: str, address: OpenedAddress,
+        planted: tuple[str, ...],
+    ) -> None:  # fmt: skip
+        self.path, self._planted = address.path, (*PLANTED, *planted, address.path[-32:])
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
@@ -63,7 +79,8 @@ class Service:
 
     def post(self, body: bytes = BODY, headers: dict[str, str] | None = None) -> int:
         headers = signed(body) if headers is None else headers
-        return httpx.post(self.url + PATH, content=body, headers=headers, timeout=20).status_code
+        url = self.url + self.path
+        return httpx.post(url, content=body, headers=headers, timeout=20).status_code
 
     def raw(self, data: bytes, *, wait: bool = True) -> bytes:
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as connection:
@@ -77,7 +94,7 @@ class Service:
         self._process.terminate()
         self._process.wait(15)
         written = self._log.read_text()
-        assert not [word for word in PLANTED if word in written], written
+        assert not [word for word in self._planted if word in written], written
         assert "Traceback" not in written
         assert "/webhooks/" not in written and "hub." not in written
         return [json.loads(line) for line in written.splitlines()]
@@ -91,13 +108,26 @@ Start = Callable[..., Service]
 
 
 @pytest.fixture
-def start(tmp_path: Path, head: None) -> Iterator[Start]:
-    open_channel(tmp_path)
+def address(world: World) -> OpenedAddress:
+    opened = new_address(world.migrator, world.meta_app, app_secret=FORMER)
+    with world.migrator.begin() as conn:
+        conn.execute(
+            text("UPDATE vault_secrets SET valid_until = now() + interval '7 days' WHERE id = :s"),
+            {"s": opened.app_secret},
+        )
+        channel_rows.add_secret(conn, "app_secret", APP_SECRET, app=opened.app)
+    return opened
+
+
+@pytest.fixture
+def start(tmp_path: Path, world: World, address: OpenedAddress) -> Iterator[Start]:
+    KEY.write(tmp_path)
+    sealed = tuple(row.sealed.hex() for row in world.rows("SELECT sealed FROM vault_sealed"))
     started: list[Service] = []
     good = role_url("ai_ingress").render_as_string(hide_password=False)
 
     def run(database_url: str | None = good, before: str = "") -> Service:
-        started.append(Service(tmp_path, database_url, before))
+        started.append(Service(tmp_path, database_url, before, address, sealed))
         return started[-1]
 
     yield run
@@ -105,9 +135,10 @@ def start(tmp_path: Path, head: None) -> Iterator[Start]:
         service._process.kill()
 
 
-def test_all_that_can_be_sent(start: Start, world: object) -> None:
+def test_all_that_can_be_sent(start: Start) -> None:
     service = start().ready()
-    handshake = f"{service.url}{PATH}?hub.mode=subscribe&hub.challenge={WORDS}&hub.verify_token="
+    handshake = f"{service.url}{service.path}?hub.mode=subscribe&hub.challenge={WORDS}"
+    handshake += "&hub.verify_token="
     assert httpx.get(handshake + VERIFY_TOKEN).text == WORDS
     assert httpx.get(f"{handshake}{VERIFY_TOKEN}x").status_code == 403
     assert service.post() == 200
@@ -117,10 +148,10 @@ def test_all_that_can_be_sent(start: Start, world: object) -> None:
     assert service.post(b'"' + b"x" * 5_000_000 + b'"') == 413
     # Not HTTP; a caller who leaves in the middle; a header too long; an upgrade.
     assert b"400" in service.raw(f"{WORDS} {VERIFY_TOKEN}\r\n\r\n".encode())
-    head = f"POST {PATH} HTTP/1.1\r\nHost: x\r\nX-Hub-Signature-256: sha256={SIGNATURE}\r\n"
+    head = f"POST {service.path} HTTP/1.1\r\nHost: x\r\nX-Hub-Signature-256: sha256={SIGNATURE}\r\n"
     service.raw(f"{head}Content-Length: 9000\r\n\r\n{WORDS}".encode(), wait=False)
     service.raw(f"{head}X-Long: {VERIFY_TOKEN * 9000}\r\n\r\n".encode(), wait=False)
-    upgrade = f"GET {PATH}?hub.verify_token={VERIFY_TOKEN} HTTP/1.1\r\nHost: x\r\n"
+    upgrade = f"GET {service.path}?hub.verify_token={VERIFY_TOKEN} HTTP/1.1\r\nHost: x\r\n"
     service.raw(f"{upgrade}Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n".encode())
     assert service.post() == 200
     lines = service.end()
@@ -145,14 +176,55 @@ def test_postgres_refuses(start: Start, change: dict[str, object], reason: str) 
     url = role_url("ai_ingress").set(**change)  # type: ignore[arg-type]
     service = start(url.render_as_string(hide_password=False)).ready()
     assert service.post() == 503
-    assert _said(service.end(), f"a delivery was not stored ({reason})")
+    assert _said(service.end(), f"the open addresses could not be read ({reason})")
 
 
-def test_postgres_refuses_the_row(start: Start, world: object) -> None:
+def test_postgres_refuses_to_store(start: Start, world: World) -> None:
+    """The list is known already, and the delivery meets an error that quotes the statement."""
+    service = start().ready()
+    assert service.post() == 200
+    world.rows("REVOKE INSERT (body) ON inbound_events FROM ai_ingress")
+    try:
+        assert service.post(BODY + b" ") == 503
+    finally:
+        world.rows("GRANT INSERT (body) ON inbound_events TO ai_ingress")
+    assert _said(service.end(), "a delivery was not stored (ProgrammingError)")
+
+
+@pytest.mark.parametrize("written", ["", "ff", f"{bytes(KEY.private).hex()}00", None, "other"])
+def test_a_key_that_is_missing_or_wrong(start: Start, tmp_path: Path, written: str | None) -> None:
+    """Q7: the address is closed, and nothing says what was in the file."""
+    file = tmp_path / f"{KEY.name}.key"
+    if written is None:
+        file.unlink()
+    else:
+        other = bytes(TestKey("ingress", "another").private).hex()
+        file.write_text(other if written == "other" else written)
+    service = start().ready()
+    assert service.post() == 404
+    service.end()
+
+
+def test_a_damaged_value_and_a_view_without_rights(start: Start, world: World) -> None:
+    """Q8."""
+    world.rows("UPDATE vault_sealed SET sealed = sealed || '\\x00'::bytea")
+    service = start().ready()
+    assert service.post() == 404
+    service.end()
+    world.rows("REVOKE SELECT ON open_webhook_addresses FROM ai_ingress")
+    try:
+        service = start().ready()
+        assert service.post() == 503
+        assert _said(service.end(), "the open addresses could not be read (ProgrammingError)")
+    finally:
+        world.rows("GRANT SELECT ON open_webhook_addresses TO ai_ingress")
+
+
+def test_postgres_refuses_the_row(start: Start) -> None:
     """Its error quotes the row, and the JSON it could not read."""
     service = start(before="""
             from sqlalchemy import text
-            def refused(conn, channel, body):
+            def refused(conn, channel, body, app, address):
                 conn.execute(
                     text("INSERT INTO inbound_events (provider, body_sha256, body, signature_ok)"
                          " VALUES (:p, 'short', CAST(:b AS jsonb), true)"),
@@ -182,7 +254,8 @@ def test_errors_nobody_foresaw(start: Start) -> None:
             ingress_main.answer_handshake = broken
             ingress_main.claimed_signature = broken
     """).ready()  # fmt: skip
-    assert httpx.get(f"{service.url}{PATH}?hub.verify_token={VERIFY_TOKEN}").status_code == 503
+    query = f"?hub.verify_token={VERIFY_TOKEN}"
+    assert httpx.get(service.url + service.path + query).status_code == 503
     assert service.post() == 503
     lines = service.end()
     assert _said(lines, "no answer could be made (LookupError)")

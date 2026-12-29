@@ -3,9 +3,13 @@ never changes the overall verdict (H2).
 
 The service may only add deliveries, so it cannot report anything by itself. It is asked, and the
 time of the newest delivery is read here.
+
+PF-M4b (022 contracts/webhook-addresses.md T): it is also asked how each address and secret is.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 import httpx
 from sqlalchemy import text
@@ -16,8 +20,17 @@ from app.application.health_service import ComponentReport, ComponentState
 REQUIRED = False
 
 URL = "http://ai-ingress:8080/health"
+STATUS_URL = "http://ai-ingress:8080/status"
 
 PROBE_TIMEOUT_S = 1.0
+
+
+async def status(*, url: str = STATUS_URL, timeout_s: float = 5.0) -> Any:
+    """022 T1, as the service tells it. Anything but its own report raises."""
+    async with httpx.AsyncClient(timeout=timeout_s) as client:
+        answer = await client.get(url)
+    answer.raise_for_status()
+    return answer.json()
 
 
 async def check(

@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Filament\Pages\Alerts;
 use App\Filament\Pages\AuditHistory;
+use App\Filament\Pages\Channels;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Features;
 use App\Filament\Pages\Home;
@@ -11,6 +12,8 @@ use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
 use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
+use App\Filament\Pages\MetaAppDetails;
+use App\Filament\Pages\MetaApps;
 use App\Filament\Pages\PossibleViolations;
 use App\Filament\Pages\Security;
 use App\Filament\Pages\SystemAuditHistory;
@@ -78,6 +81,10 @@ final class AccessMap
         Labelling::class => 'labels.create',
         LabelRounds::class => 'label_rounds.manage',
         LabelRoundDetails::class => 'label_rounds.manage',
+        // PF-M4b (022 contracts/channels-panel.md P).
+        Channels::class => 'channels.manage',
+        MetaApps::class => self::PLATFORM,
+        MetaAppDetails::class => self::PLATFORM,
         Features::class => self::PLATFORM,
         SystemSecurity::class => self::PLATFORM,
         SystemHealth::class => self::PLATFORM,
@@ -116,6 +123,8 @@ final class AccessMap
         '/audit-history' => 'audit.view',
         '/labelling' => 'labels.create',
         '/label-rounds' => 'label_rounds.manage',
+        '/channels' => 'channels.manage',
+        '/meta-apps' => self::PLATFORM,
         '/features' => self::PLATFORM,
         '/system-security' => self::PLATFORM,
         '/system-health' => self::PLATFORM,
@@ -142,6 +151,8 @@ final class AccessMap
         '/audit-history' => AuditHistory::class,
         '/labelling' => Labelling::class,
         '/label-rounds' => LabelRounds::class,
+        '/channels' => Channels::class,
+        '/meta-apps' => MetaApps::class,
         '/features' => Features::class,
         '/system-security' => SystemSecurity::class,
         '/system-health' => SystemHealth::class,
@@ -183,6 +194,39 @@ final class AccessMap
         'settle_disagreement' => 'label_rounds.manage',
         'export_label_counts' => 'label_rounds.manage',
         'close_label_round' => 'label_rounds.manage',
+        'add_number' => 'channels.manage',
+        'edit_number' => 'channels.manage',
+        'number_steps' => 'channels.manage',
+        'pause_number' => 'channels.manage',
+        'resume_number' => 'channels.manage',
+        'disconnect_number' => 'channels.manage',
+        'reconnect_number' => 'channels.manage',
+        'add_whatsapp_account' => 'channels.manage',
+        'edit_whatsapp_account' => 'channels.manage',
+        'connect_through_app' => 'channels.manage',
+        'choose_token' => 'channels.manage',
+        'send_through_app' => 'channels.manage',
+        'end_connection' => 'channels.manage',
+        'add_access_token' => 'channels.manage',
+        'set_access_token' => 'channels.manage',
+        'revoke_access_token' => 'channels.manage',
+        'add_own_app' => 'channels.manage',
+        // On an own app; on a platform app the same acts need the super admin mark (022 contract A).
+        'rename_meta_app' => 'channels.manage',
+        'switch_meta_app' => 'channels.manage',
+        'set_app_secret' => 'channels.manage',
+        'end_former_secret' => 'channels.manage',
+        'revoke_app_secret' => 'channels.manage',
+        'make_verify_token' => 'channels.manage',
+        'revoke_verify_token' => 'channels.manage',
+        'switch_webhook_address' => 'channels.manage',
+        'look_for_owner_again' => self::PLATFORM,
+        'confirm_account' => self::PLATFORM,
+        'suspend_account' => self::PLATFORM,
+        'resume_account' => self::PLATFORM,
+        'add_platform_app' => self::PLATFORM,
+        'give_app' => self::PLATFORM,
+        'withdraw_app' => self::PLATFORM,
         'set_platform_minimum' => self::PLATFORM,
         'switch_system_feature' => self::PLATFORM,
         'switch_organisation_feature' => self::PLATFORM,
@@ -229,6 +273,11 @@ final class AccessMap
         Labelling::class => ['getTitle', 'mount', 'form', 'content', 'save'],
         LabelRounds::class => ['getTitle', 'content', 'table'],
         LabelRoundDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'content', 'table'],
+        // `dehydrateHandlesSecrets` empties typed secrets, and `dehydrateHoldsRowActions` refuses an action that the person may
+        // not do. So a call from a browser does no harm.
+        Channels::class => ['getTitle', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
+        MetaApps::class => ['getTitle', 'table', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
+        MetaAppDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],
         EditTelegramChat::class => ['save', 'saveFormComponentOnly', 'form'],
         AssignmentsRelationManager::class => ['form', 'table'],

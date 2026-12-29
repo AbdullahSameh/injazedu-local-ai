@@ -150,12 +150,19 @@ class FeaturesPageTest extends TestCase
         $service = app(FeatureService::class);
 
         // Amended by DE-M1a (2026-12-25), FR-1127: the screen lists two features, and neither is offered here.
-        $this->assertSame([self::TELEGRAM, 'labelling'], $service->features()->pluck('key')->all());
+        // Amended by PF-M4b (2026-12-28), FR-1438: "Channels" is the third. It is on for InjazEdu, and off here.
+        $this->assertSame([self::TELEGRAM, 'labelling', 'channels'], $service->features()->pluck('key')->all());
+        $this->assertSame(FeatureService::OFF, $service->stateOf($two, 'channels'));
+        $this->assertSame(FeatureService::ON, $service->stateOf($this->tenant(), 'channels'));
         $this->assertSame(FeatureService::UNAVAILABLE, $service->stateOf($two, self::TELEGRAM));
         $this->assertSame(FeatureService::UNAVAILABLE, $service->stateOf($two, 'labelling'));
         $this->assertSame(FeatureService::ON, $service->stateOf($this->tenant(), 'labelling'));
         // The row action has no switch for it: the page offers no feature there.
-        Livewire::test(Features::class)->assertTableActionHidden('switch_organisation_feature', $two);
+        // Amended by PF-M4b (2026-12-28), FR-1438: it offers the one feature that this organisation can have.
+        $offered = Livewire::test(Features::class)->mountTableAction('switch_organisation_feature', $two);
+        $html = $offered->getMountedActionModalHtml();
+        $this->assertStringContainsString('Channels', $html);
+        $this->assertStringNotContainsString('Telegram moderation screens', $html);
         // A forged call is refused by the service itself, and nothing is written.
         foreach ([self::TELEGRAM, 'labelling'] as $feature) {
             try {

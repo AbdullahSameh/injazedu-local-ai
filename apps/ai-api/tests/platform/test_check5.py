@@ -70,6 +70,11 @@ def test_check_sh_runs_check5() -> None:
             {CHANNEL_TASKS: _actor("dispatch_channel_work()")},
             id="the-dispatcher",
         ),
+        pytest.param(
+            # Amended by PF-M4b (2026-12-28), 022 D-PF-146: the look after every secret.
+            {CHANNEL_TASKS: _actor("vault_upkeep()")},
+            id="the-look-after-the-secrets",
+        ),
     ],
 )
 def test_allowed(tmp_path: Path, files: dict[str, str]) -> None:
@@ -139,6 +144,12 @@ def test_allowed(tmp_path: Path, files: dict[str, str]) -> None:
             f"{NEW_TASKS}:5: dispatch_channel_work",
             "does not take tenant_id as its first parameter",
             id="the-dispatchers-name-elsewhere",
+        ),
+        pytest.param(
+            {NEW_TASKS: _actor("vault_upkeep()")},
+            f"{NEW_TASKS}:5: vault_upkeep",
+            "does not take tenant_id as its first parameter",
+            id="the-upkeeps-name-elsewhere",
         ),
         pytest.param(
             {"apps/ai-api/app/workers/tasks/digest.py": _actor("send(*, tenant_id: int)")},

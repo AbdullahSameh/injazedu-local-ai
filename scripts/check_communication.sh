@@ -2,6 +2,7 @@
 # Check 6 — the messaging code keeps its boundaries and logs nobody's words
 # (CM-M1-E7, FR-1234; specs/020 contracts/messaging-core.md B1–B6), and the public webhook service
 # loads almost nothing and logs less (PF-M4a; specs/021 contracts/ingress.md B7, B8).
+# A secret is opened in one place (PF-M4b; specs/022 contracts/vault.md B9, B10).
 # `scripts/check.sh` runs it.
 #
 # Usage: check_communication.sh [ROOT]. ROOT defaults to the repository; the probes in
@@ -41,6 +42,8 @@ PRIVATE = {
     "body", "raw_body", "text", "content", "display_name", "profile_name", "value", "values",
     "provider_message_id", "external_id", "address", "addresses", "emoji", "message", "exc_info",
     "params", "request", "outcome",
+    # B10 (PF-M4b): a secret, sealed or open, and what opens it.
+    "sealed", "opened", "token", "app_secret", "verify_token", "access_token", "private_key",
 }
 LEVELS = {"debug", "info", "warning", "error", "critical", "exception", "log"}
 # B5.
@@ -49,15 +52,28 @@ IMPURE = {"sqlalchemy", "redis", "httpx", "dramatiq", "time", "random", "asyncio
 # B7. The public service, and every module of ours that it loads, may name only these.
 INGRESS = API / "ingress_main.py"
 INGRESS_LOADS = {
-    "app.application.communication.inbox", "app.domain.communication.events",
-    "app.infrastructure.logging", "app.providers.channels.meta_webhook",
+    "app.application.communication.addresses", "app.application.communication.inbox",
+    "app.domain.communication.events", "app.infrastructure.logging", "app.infrastructure.vault",
+    "app.providers.channels.meta_webhook",
 }
-INGRESS_LIBRARIES = {"sqlalchemy", "starlette", "uvicorn"}
+INGRESS_LIBRARIES = {"nacl", "sqlalchemy", "starlette", "uvicorn"}
 # B8. What a caller sends, and what proves who they are.
 INGRESS_PRIVATE = PRIVATE | {
     "query", "query_params", "headers", "path", "scope", "receive", "claimed", "mac", "challenge",
     "secret", "secrets", "app_secret", "verify_token", "token", "signature", "database_url",
+    "key", "path_key", "key_name",
 }
+# B9. The library that opens a secret, our module that uses it, and who may load that module.
+VAULT = "app.infrastructure.vault"
+OPENS = (
+    API / "infrastructure/vault.py", API / "scripts/vault_keys.py",
+    API / "scripts/ingress_drill_setup.py",
+)
+VAULT_USERS = API / "application/communication"
+MAY_OPEN = (
+    INGRESS, API / "workers/tasks", API / "scripts", VAULT_USERS / "addresses.py",
+    VAULT_USERS / "upkeep.py", VAULT_USERS / "credentials.py",
+)
 
 problems = []
 
@@ -138,6 +154,10 @@ for path in sorted(API.rglob("*.py")) if API.is_dir() else []:
             problems.append(f"{path}:{line}: B2: {name} is imported outside the messaging code")
         if name.split(".")[0] in LIBRARIES and not within(path, (API / "providers/channels",)):
             problems.append(f"{path}:{line}: B3: a provider's library outside app/providers/channels")
+        if name.split(".")[0] == "nacl" and path not in OPENS:
+            problems.append(f"{path}:{line}: B9: nacl is imported outside app/infrastructure/vault.py")
+        if under(name, (VAULT,)) and path not in MAY_OPEN and not within(path, MAY_OPEN):
+            problems.append(f"{path}:{line}: B9: this module may not open secrets")
         if within(path, (API / "domain/communication",)) and name.split(".")[0] in IMPURE:
             problems.append(f"{path}:{line}: B5: {name} in the pure part")
     if not within(path, (API / "providers/channels",)):
@@ -172,7 +192,7 @@ if INGRESS.is_file():
                 problems.append(f"{path}:{line}: B7: the public service loads {name}")
             elif not ours and top not in INGRESS_LIBRARIES | set(sys.stdlib_module_names):
                 problems.append(f"{path}:{line}: B7: the public service loads {name}")
-        if path.name in ("ingress_main.py", "meta_webhook.py"):
+        if path.name in ("ingress_main.py", "meta_webhook.py", "addresses.py", "vault.py"):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
                         and node.func.attr in LEVELS and isinstance(node.func.value, ast.Name) \
@@ -189,16 +209,20 @@ for path in sorted(PANEL.rglob("*.php")) if PANEL.is_dir() else []:
     for number, text in enumerate(path.read_text().splitlines(), 1):
         if SERVERS.search(text):
             problems.append(f"{path}:{number}: B3: the panel never calls a provider")
+        if "sodium_" in text and path != PANEL / "Support/Vault.php":
+            problems.append(f"{path}:{number}: B9: the panel seals in app/Support/Vault.php only")
 
 for problem in dict.fromkeys(problems):
     print(problem)
 if problems:
     print(
         "Architecture violation (check 6): see specs/020-cm-m1-messaging-core/contracts/"
-        "messaging-core.md B1–B6 and specs/021-pf-m4a-public-ingress/contracts/ingress.md B7, B8.",
+        "messaging-core.md B1–B6, specs/021-pf-m4a-public-ingress/contracts/ingress.md B7, B8 and "
+        "specs/022-pf-m4b-channels-and-secrets/contracts/vault.md B9, B10.",
         file=sys.stderr,
     )
     sys.exit(1)
 print("  OK: the messaging code keeps its boundaries, and its log calls name no private value")
 print("  OK: the public webhook service loads only its short list")
+print("  OK: a secret is sealed and opened in one place each")
 PYEOF

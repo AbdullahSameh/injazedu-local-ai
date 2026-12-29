@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from tests.platform.conftest import add_user
 from tests.platform.labelling_rows import LABEL, SAMPLE, STRATUM, insert, ready_round
 from tests.platform.messaging_rows import one_of_each
+from tests.support import channel_rows
 
 ONE = TenantId(1)
 
@@ -161,6 +162,65 @@ def test_the_messaging_views_keep_the_organisations_apart(
     ):
         found = migrator.execute(text(f"SELECT tenant_id, {column} FROM {view}")).tuples().all()
         assert sorted(found) == sorted((t, row.ids[table]) for t, row in rows.items()), view
+
+
+def test_a_delivery_and_its_app_keep_the_organisations_apart(
+    migrator: Connection, mirror: Mirror
+) -> None:
+    """Added by PF-M4b (2026-12-28), G3. The actor `process_inbound_part` commits, so its forged
+    pairs are in `tests/communication/test_processing.py`, a shared delivery in
+    `test_resolve_delivery_part.py` and `test_unowned_deliveries.py` there, and every foreign key in
+    `tests/platform/test_channel_constraints.py`."""
+    app = channel_rows.add_app(migrator)
+    event = migrator.scalar(
+        text("""
+        INSERT INTO inbound_events (provider, app_id, signature_ok, body, body_sha256)
+        VALUES ('whatsapp_cloud', :a, true, '{}', repeat('ab', 32)) RETURNING id
+        """),
+        {"a": app},
+    )
+    numbers: dict[int, int] = {}
+    parts: dict[int, int] = {}
+    tokens: dict[int, int] = {}
+    for tenant in (ONE, mirror.two):
+        channel_rows.give(migrator, tenant, app)
+        waba = channel_rows.add_waba(migrator, tenant)
+        numbers[tenant] = channel_rows.add_number(migrator, tenant, waba)
+        token = channel_rows.add_token(migrator, tenant, app)
+        tokens[tenant] = insert_secret(migrator, tenant, token)
+        channel_rows.connect(migrator, tenant, waba, app, token=token)
+        parts[tenant] = channel_rows.insert(
+            migrator, "inbound_event_parts", tenant_id=tenant, event_id=event,
+            business_account=str(tenant), account=str(tenant),
+        )  # fmt: skip
+
+    ready = migrator.execute(
+        text("""
+        SELECT tenant_id, channel_account_id, token_secret_id FROM channel_readiness
+        WHERE channel_account_id = ANY(:ids)
+        """),
+        {"ids": list(numbers.values())},
+    ).tuples()
+    assert sorted(ready) == sorted((t, numbers[t], tokens[t]) for t in numbers)
+    for tenant, other in ((ONE, mirror.two), (mirror.two, ONE)):
+        assert _actor_loads(migrator, "inbound_event_parts", tenant, parts[tenant]) == parts[tenant]
+        with pytest.raises(TenantSubjectMismatch):
+            _actor_loads(migrator, "inbound_event_parts", tenant, parts[other])
+        # One place of a delivery belongs to one organisation, in the whole system (Delivery N4).
+        with (
+            pytest.raises(IntegrityError, match="uq_inbound_event_part"),
+            migrator.begin_nested(),
+        ):
+            channel_rows.insert(
+                migrator, "inbound_event_parts", tenant_id=tenant, event_id=event,
+                business_account=str(other), account=str(other),
+            )  # fmt: skip
+
+
+def insert_secret(conn: Connection, tenant: int, token: int) -> int:
+    for reader in channel_rows.TEST_READERS:
+        channel_rows.add_key(conn, channel_rows.TestKey(reader))
+    return channel_rows.add_secret(conn, "access_token", "t", token=token, tenant=tenant)
 
 
 # Item 4 — an actor given a mismatched (tenant_id, id) pair.

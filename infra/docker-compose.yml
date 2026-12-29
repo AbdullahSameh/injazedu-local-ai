@@ -110,6 +110,9 @@ services:
       # PF-M4a (specs/021 contracts/media-store.md K2): customers' files. Written here alone, read by
       # the panel, and mounted nowhere else. Nothing writes one before CM-M2.
       - media-data:/media
+      # PF-M4b (specs/022 contracts/vault.md K2): the key for access tokens and app secrets. No other
+      # service has it; `make vault-keys` creates it.
+      - ../.secrets/vault/worker:/run/secrets/vault:ro
     mem_limit: 1g
     depends_on:
       postgres:
@@ -211,20 +214,26 @@ services:
 
   # PF-M4a (specs/021-pf-m4a-public-ingress/contracts/ingress.md): the one service that strangers can
   # call, through nginx. It checks a delivery's signature and stores it, as a login that may only add.
-  # It needs Postgres alone: no Redis, no model, and no secret but its own. Without its secrets a channel
-  # is closed. `make ingress-role` creates the login.
+  # It needs Postgres alone: no Redis, no model, and no key but its own. The channels' secrets are in the
+  # database, encrypted for that key. `make ingress-role` creates the login, `make vault-keys` the key.
   ai-ingress:
     build: ../apps/ai-api
     command: ["python", "-m", "app.ingress_main"]
     environment:
       DATABASE_URL: ${INGRESS_DATABASE_URL:-}
+      # Memory of a large body goes back to the system when it is done. Without these the C library
+      # keeps it for later, and a row of large bodies fills the 192 MB (specs/022 research §8.4).
+      MALLOC_MMAP_THRESHOLD_: "131072"
+      MALLOC_TRIM_THRESHOLD_: "131072"
+      MALLOC_ARENA_MAX: "1"
     user: "1000:1000"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     volumes:
-      # Only the drill (scripts/prod/ingress-drill.sh) sets INGRESS_SECRETS_DIR.
-      - ${INGRESS_SECRETS_DIR:-../.secrets/ingress}:/run/secrets/ingress:ro
+      # PF-M4b (specs/022 contracts/vault.md K2): its own key, and not the worker's. Only the drill
+      # (scripts/prod/ingress-drill.sh) sets VAULT_DIR.
+      - ${VAULT_DIR:-../.secrets/vault}/ingress:/run/secrets/vault:ro
     ports:
       - "127.0.0.1:${INGRESS_HOST_PORT:-18090}:8080"
     mem_limit: 192m
@@ -253,6 +262,8 @@ services:
       MODERATION_INCIDENT_MAX_AGE_S: ${MODERATION_INCIDENT_MAX_AGE_S:-86400}
       # TG-M5.3 (attention-metrics C10): the settle gap the attention figures' timeliness reads.
       MODERATION_BURST_GAP_S: ${MODERATION_BURST_GAP_S:-90}
+      # PF-M4b: the base of the webhook addresses that the panel shows. Meta must reach it.
+      WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-https://hooks.injazedu.co}
       # PF-M3.1 (D-PF-79): the one mail the panel sends, the sign-in code. Unset, the mailer is `log`
       # and sending is refused. The production file inherits these.
       MAIL_MAILER: ${MAIL_MAILER:-log}

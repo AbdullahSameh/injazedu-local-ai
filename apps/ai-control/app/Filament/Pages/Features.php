@@ -68,7 +68,7 @@ class Features extends Page implements HasTable
 
         return $schema->components([
             Section::make(__('What a switch does'))
-                ->description(__('A feature is on in an organisation only when it is on for the whole system and for that organisation. Switching it off hides its screens and refuses their addresses from the next request. It stops nothing in the background: for Telegram moderation, the bot keeps recording messages and sending alerts.'))
+                ->description(__('A feature is on in an organisation only when it is on for the whole system and for that organisation. Switching it off hides its screens and refuses their addresses from the next request. It stops nothing in the background: for Telegram moderation, the bot keeps recording messages and sending alerts.').' '.self::channels())
                 ->schema([
                     ...$service->features()->map(fn (Feature $feature): Text => Text::make(fn (): string => __(':feature for the whole system: :state', [
                         'feature' => __($feature->label),
@@ -153,7 +153,13 @@ class Features extends Page implements HasTable
     /** The words every confirmation carries (F2): a switch hides screens, and the background work carries on. */
     private static function confirmation(): string
     {
-        return __('This hides the feature\'s screens and refuses their addresses from the next request, for everyone it covers. The bot keeps recording messages and sending alerts: nothing in the background reads this switch.');
+        return __('This hides the feature\'s screens and refuses their addresses from the next request, for everyone it covers. The bot keeps recording messages and sending alerts: nothing in the background reads this switch.').' '.self::channels();
+    }
+
+    /** PF-M4b (FR-1438). */
+    private static function channels(): string
+    {
+        return __('For channels, customers\' messages keep arriving and are stored.');
     }
 
     /** @return array<string, string> the features the organisation is offered, by key */

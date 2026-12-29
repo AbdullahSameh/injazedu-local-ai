@@ -2,7 +2,10 @@
 answers, and watches the server all the time (PF-M4a; specs/021 contracts/ingress.md T and G).
 
 `scripts/prod/ingress-drill.sh` starts it in a container of its own, after it gave the service a
-database and secrets that exist for the drill only. Do not start it by hand.
+database, a key and an address that exist for the drill only. Do not start it by hand.
+
+Amended by PF-M4b (2026-12-28): the address has a key, and `--short` (specs/022
+contracts/webhook-addresses.md G9, G10).
 
 The guard protects what already runs on the server. It reads the signals every 5 seconds, and at a
 limit the drill sends nothing more and ends with status 3. The limits are our choice (G7).
@@ -38,7 +41,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-CHANNEL_PATH = "/webhooks/whatsapp_cloud"
+# What `ingress_drill_setup` wrote: the address in the path, and its two secrets.
+ADDRESS = Path("/drill")
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
 # --- The guard (contract G) ---
@@ -366,9 +370,9 @@ def pauses() -> Iterator[float]:
     return itertools.chain((1.0, 2.0, 4.0, 8.0, 16.0), itertools.repeat(30.0))
 
 
-def load(minutes: float) -> list[tuple[int, float]]:
+def load(minutes: float, short: bool = False) -> list[tuple[int, float]]:
     """T3.2: deliveries a second, and for how many seconds. Only the last step counts for A1."""
-    return [(5, 30), (10, 30), (20, minutes * 60)]
+    return [(20, 120)] if short else [(5, 30), (10, 30), (20, minutes * 60)]
 
 
 @dataclass(frozen=True)
@@ -392,8 +396,9 @@ class Report:
 
 class Drill:
     def __init__(
-        self, url: str, app_secret: str, verify_token: str, guard: Guard, report: Report
+        self, url: str, path: str, app_secret: str, verify_token: str, guard: Guard, report: Report
     ) -> None:
+        self._path = path
         parts = urlsplit(url)
         self._tls = parts.scheme == "https"
         self._host, self._port = parts.hostname or "", parts.port
@@ -434,7 +439,7 @@ class Drill:
         return text.replace('""', f'"{"x" * max(size - len(text), 0)}"').encode()
 
     def deliver(self, body: bytes) -> int:
-        return self.call("POST", CHANNEL_PATH, body, sign(self._app_secret, body)).status
+        return self.call("POST", self._path, body, sign(self._app_secret, body)).status
 
     # T3.1
 
@@ -442,30 +447,32 @@ class Drill:
         self._report.say("== part 1: one call of each kind")
         secret, body = self._app_secret, self.body()
         query = "?hub.mode=subscribe&hub.challenge=4711&hub.verify_token="
-        good, bad = CHANNEL_PATH + query + self._verify_token, CHANNEL_PATH + query + "x"
+        path, unknown = self._path, self._path[:-32] + secrets.token_hex(16)
+        good, bad = path + query + self._verify_token, path + query + "x"
         unreadable, large = b'{"half', b'"' + b"x" * MAX_BODY_BYTES + b'"'
         wrong = sign("wrong", body)
         cases: list[tuple[str, int, Answer]] = [
             ("the first call, with the right token", 200, self.call("GET", good)),
             ("with a wrong token", 403, self.call("GET", bad)),
-            ("a delivery without a signature", 401, self.call("POST", CHANNEL_PATH, body)),
-            ("with a wrong signature", 401, self.call("POST", CHANNEL_PATH, body, wrong)),
+            ("a delivery without a signature", 401, self.call("POST", path, body)),
+            ("with a wrong signature", 401, self.call("POST", path, body, wrong)),
             (
                 "one byte changed after signing", 401,
-                self.call("POST", CHANNEL_PATH, body + b" ", sign(secret, body)),
+                self.call("POST", path, body + b" ", sign(secret, body)),
             ),
             (
                 "signed, and not readable", 400,
-                self.call("POST", CHANNEL_PATH, unreadable, sign(secret, unreadable)),
+                self.call("POST", path, unreadable, sign(secret, unreadable)),
             ),
             (
                 "over 4 MB", 413,
-                self.call("POST", CHANNEL_PATH, large, sign(secret, large)),
+                self.call("POST", path, large, sign(secret, large)),
             ),
             (
-                "a channel that is not open", 404,
-                self.call("POST", "/webhooks/messenger", body, sign(secret, body)),
+                "an address with an invented key", 404,
+                self.call("POST", unknown, body, sign(secret, body)),
             ),
+            ("the address without a key", 404, self.call("GET", path[:-33] + query + "x")),
             ("a good delivery", 200, Answer(self.deliver(body))),
             ("the same again", 200, Answer(self.deliver(body))),
         ]  # fmt: skip
@@ -485,8 +492,8 @@ class Drill:
 
     # T3.2
 
-    def steady(self, minutes: float) -> None:
-        for rate, seconds in load(minutes):
+    def steady(self, minutes: float, short: bool = False) -> None:
+        for rate, seconds in load(minutes, short):
             self._report.say(f"== part 2: {rate} a second for {seconds:g} seconds")
             self._guard.count(True)
             times, refused = self._at_rate(rate, seconds)
@@ -551,7 +558,7 @@ class Drill:
         body, wrong = b"x" * MAX_BODY_BYTES, sign("wrong", b"x")
         with ThreadPoolExecutor(40) as pool:
             found = list(
-                pool.map(lambda _: self.call("POST", CHANNEL_PATH, body, wrong).status, range(40))
+                pool.map(lambda _: self.call("POST", self._path, body, wrong).status, range(40))
             )
         counts = ", ".join(f"{found.count(s)} times {s or 'none'}" for s in sorted(set(found)))
         # 503: more than 20 at once (W5).
@@ -634,6 +641,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Started by scripts/prod/ingress-drill.sh.")
     parser.add_argument("--url", required=True)
     parser.add_argument("--minutes", type=float, default=10)
+    parser.add_argument("--short", action="store_true", help="4 minutes, without the stop")
     parser.add_argument("--stricter", action="append", default=[], metavar="SIGNAL=LIMIT")
     parser.add_argument("--from-part", type=int, default=1, choices=(1, 2, 3, 4))
     given = parser.parse_args(arguments)
@@ -643,15 +651,18 @@ def main(arguments: Sequence[str] | None = None) -> int:
         name, _, value = setting.partition("=")
         strict[name] = LIMITS[name].stricter(float(value))
 
-    folder = Path("/run/secrets/ingress/whatsapp_cloud")
-    app_secret, token = ((folder / name).read_text() for name in ("app_secret", "verify_token"))
+    path, app_secret, token = (
+        (ADDRESS / name).read_text() for name in ("path", "app_secret", "verify_token")
+    )
     guard = Guard(Host(service_id=os.environ["INGRESS_ID"], model_id=os.environ["MODEL_ID"]))
     report = Report()
-    drill = Drill(given.url, app_secret, token, guard, report)
+    drill = Drill(given.url, path, app_secret, token, guard, report)
     threading.Thread(target=guard.run, daemon=True).start()
     parts: list[Callable[[], None]] = [
-        drill.answers, lambda: drill.steady(given.minutes), drill.large, drill.outage,
+        drill.answers, lambda: drill.steady(given.minutes, given.short), drill.large, drill.outage,
     ]  # fmt: skip
+    if given.short:
+        parts.pop()  # G10
     try:
         report.say(f"== watching the server for {WATCH_S:g} seconds, without any load")
         until = time.monotonic() + WATCH_S

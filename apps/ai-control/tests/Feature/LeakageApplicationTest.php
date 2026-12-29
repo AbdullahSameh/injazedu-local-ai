@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Alerts;
 use App\Filament\Pages\AuditHistory;
+use App\Filament\Pages\Channels;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\Labelling;
@@ -19,8 +20,10 @@ use App\Filament\Resources\Members\Pages\ListMembers;
 use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Models\AuditEvent;
 use App\Models\MessageAttachment;
+use App\Models\Tenant;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Services\ChannelService;
 use App\Support\Audit;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -31,6 +34,7 @@ use Livewire\Livewire;
 use Livewire\Mechanisms\HandleComponents\Checksum;
 use Tests\Feature\Concerns\AllowAttachmentsForTests;
 use Tests\Feature\Concerns\SeedsAttachments;
+use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
@@ -58,11 +62,15 @@ use Tests\TestCase;
  * Extended by DE-M1a (2026-12-25), FR-1134: the labelling screens are in PAGES.
  *
  * Extended by PF-M4a (2026-12-27), FR-1320: the other organisation's file, by its number, in both addresses.
+ *
+ * Extended by PF-M4b (2026-12-28), FR-1437, SC-1409: the Channels page is in PAGES, and an act that names the other organisation's
+ * app, address, account, number, connection or token finds nothing.
  */
 class LeakageApplicationTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsAttachments;
+    use SeedsChannels;
     use SeedsLabelRounds;
     use UsesTenancyFixtures;
 
@@ -85,6 +93,7 @@ class LeakageApplicationTest extends TestCase
         'labelling' => ['/labelling', Labelling::class],
         'label rounds' => ['/label-rounds', LabelRounds::class],
         'one label round' => ['/label-rounds/1', LabelRoundDetails::class],
+        'channels' => ['/channels', Channels::class],
     ];
 
     private function ownerOfTenantOne(): User
@@ -275,6 +284,43 @@ class LeakageApplicationTest extends TestCase
         $this->get("/admin/injazedu/attachments/{$other}")->assertNotFound()->assertDontSee('leak probe');
         $this->get("/admin/leakage-two/attachments/{$other}")->assertNotFound()->assertDontSee('leak probe');
         $this->get("/admin/leakage-two/attachments/{$own}")->assertNotFound();
+    }
+
+    public function test_a_channels_act_that_names_the_other_tenants_row_finds_nothing(): void
+    {
+        $this->ownerOfTenantOne();
+        $superAdmin = $this->superAdmin();
+        $rows = function (Tenant $tenant, string $name) use ($superAdmin): array {
+            $app = $this->app_($tenant, $superAdmin, "{$name} app");
+            $token = app(ChannelService::class)->addToken($superAdmin, $tenant, $app->id, "{$name}-token");
+            $account = $this->account($superAdmin, $tenant, $app, "{$name} account", $token->id);
+
+            return [
+                'rename_meta_app' => ['app' => $app->id], 'set_app_secret' => ['app' => $app->id], 'make_verify_token' => ['address' => $app->mainAddress->id],
+                'edit_whatsapp_account' => ['account' => $account->id], 'choose_token' => ['connection' => $account->connections()->sole()->id],
+                'edit_number' => ['number' => $this->number($superAdmin, $tenant, $account, "{$name} number")->id], 'set_access_token' => ['token' => $token->id],
+            ];
+        };
+        $own = $rows($this->tenant(), 'Own');
+        $theirs = $rows($this->tenant('leakage-two'), 'Leak-Probe');
+        $before = [$this->lastEvent(), DB::table('vault_secrets')->max('id')];
+        $snapshot = $this->snapshotOf('/channels', Channels::class);
+        $page = $this->get('/admin/injazedu/channels')->assertSee('Own number')->assertDontSee('Leak-Probe');
+
+        foreach ($own as $action => $arguments) {
+            // The same update opens the form on the organisation's own row, so the call is well formed.
+            $this->assertSame([$action], $this->mountedActions($this->livewireCall($snapshot, 'mountAction', [$action, $arguments])));
+            $forged = $this->livewireCall($snapshot, 'mountAction', [$action, $theirs[$action]]);
+            if ($forged->status() === 200) { // Its form needs nothing of the row, so the button is pressed as well.
+                $mounted = json_decode($forged->json('components.0.snapshot'), true, flags: JSON_THROW_ON_ERROR);
+                $forged->assertDontSee('Leak-Probe');
+                $forged = $this->livewireCall($mounted, 'callMountedAction', [], ['mountedActions.0.data.value' => 'forged-value']);
+            }
+            $this->assertSame(404, $forged->status(), $action);
+            $forged->assertDontSee('Leak-Probe');
+        }
+        $this->assertSame($before, [$this->lastEvent(), DB::table('vault_secrets')->max('id')]);
+        $page->assertOk();
     }
 
     public function test_the_tenant_menu_lists_only_the_members_active_tenants(): void

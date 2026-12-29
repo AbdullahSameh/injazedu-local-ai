@@ -19,7 +19,8 @@ class PermissionCatalogueTest extends TestCase
         $this->assertSame($database, Permission::keys(), 'Permission and `capabilities` differ in keys or in order.');
         // Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
         // Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two.
-        $this->assertCount(24, Permission::cases());
+        // Amended by PF-M4b (2026-12-28), FR-1437: `channels.manage` is the 25th.
+        $this->assertCount(25, Permission::cases());
     }
 
     public function test_every_action_names_the_permission_that_shows_its_screen(): void
@@ -49,8 +50,8 @@ class PermissionCatalogueTest extends TestCase
         $this->assertSame(Permission::MembersManage, Permission::MembersManage->screenPermission());
     }
 
-    // Amended by PF-M3.2 (2026-12-24), EC-3: `audit.view` makes them four.
-    public function test_management_permissions_are_the_four_governance_ones(): void
+    // Amended by PF-M3.2 (2026-12-24), EC-3: `audit.view` makes them four. By PF-M4b (2026-12-28), A1: `channels.manage` makes them five.
+    public function test_management_permissions_are_the_governance_ones(): void
     {
         $management = array_map(fn (Permission $p) => $p->value, array_filter(Permission::cases(), fn (Permission $p) => $p->isManagement()));
         $governance = Capability::where('is_governance', true)->pluck('key')->all();

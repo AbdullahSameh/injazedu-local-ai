@@ -1,5 +1,6 @@
-"""One delivery, applied as a whole or not at all (CM-M1-E4, E6; specs/020
-contracts/messaging-core.md P, C and S, contracts/messaging-policy.md K)."""
+"""One place of a delivery, applied as a whole or not at all (CM-M1-E4, E6; specs/020
+contracts/messaging-core.md P, C and S, contracts/messaging-policy.md K; specs/022
+contracts/deliveries.md C)."""
 
 from __future__ import annotations
 
@@ -11,13 +12,18 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
-from app.application.communication.accounts import Route, routes
+from app.application.communication.accounts import owner_of
 from app.application.communication.contacts import Writer, find_writer
-from app.application.platform.tenancy import TenantSubjectMismatch, tenant_transaction
+from app.application.platform.tenancy import (
+    TenantSubjectMismatch,
+    load_tenant_subject,
+    tenant_transaction,
+)
 from app.domain.communication.events import (
     ChannelEvent,
     InboundMessage,
     OtherEvent,
+    Place,
     Provider,
     Reaction,
     StatusUpdate,
@@ -35,134 +41,147 @@ MAX_TRIES = 5
 Channels = Mapping[Provider, ChannelAdapter]
 
 
-def process_event(
+def process_part(
     conn: Connection,
     tenant_id: TenantId,
-    event_id: int,
+    part_id: int,
     channels: Channels,
     normalize: Normalizer,
 ) -> None:
-    """P1–P5. Nothing leaves here as an exception: a database error would repeat what a customer
-    wrote (Core B6)."""
+    """P1–P5, for one place of a delivery (022 contracts/deliveries.md C). Nothing leaves here as an
+    exception: a database error would repeat what a customer wrote (Core B6)."""
     with tenant_transaction(conn, tenant_id):
+        try:
+            load_tenant_subject(conn, "inbound_event_parts", tenant_id, part_id)
+        except TenantSubjectMismatch:
+            return  # It has been logged with its ids.
         # A try counts when it starts, in a step of its own, so a delivery that kills the process
         # stops too (D-CM-05).
         tries = conn.scalar(
             text("""
-            UPDATE inbound_events SET attempts = attempts + 1
-            WHERE id = :id AND state = 'pending' RETURNING attempts
+            UPDATE inbound_event_parts SET attempts = attempts + 1
+            WHERE tenant_id = :t AND id = :id AND state = 'pending' RETURNING attempts
             """),
-            {"id": event_id},
+            {"t": tenant_id, "id": part_id},
         )
     if tries is None:
         return
     if tries > MAX_TRIES:
-        _give_up(conn, tenant_id, event_id, "error")
+        _give_up(conn, tenant_id, part_id, "error")
         return
     try:
         with tenant_transaction(conn, tenant_id):
-            _apply(conn, tenant_id, event_id, channels, normalize)
-    except TenantSubjectMismatch:
-        logger.warning(
-            "tenant_subject_mismatch", extra={"tenant_id": tenant_id, "event_id": event_id}
-        )
+            _apply(conn, tenant_id, part_id, channels, normalize)
     except UnreadableBody:
-        _give_up(conn, tenant_id, event_id, "bad_body")
+        _give_up(conn, tenant_id, part_id, "bad_body")
     except Exception as exc:
         logger.error(
             "delivery not processed (%s)",
             type(exc).__name__,
-            extra={"tenant_id": tenant_id, "event_id": event_id},
+            extra={"tenant_id": tenant_id, "part_id": part_id},
         )
         if tries == MAX_TRIES:
-            _give_up(conn, tenant_id, event_id, "error")
+            _give_up(conn, tenant_id, part_id, "error")
         else:
             with tenant_transaction(conn, tenant_id):
                 conn.execute(
                     text("""
-                    UPDATE inbound_events SET process_error = 'error'
-                    WHERE id = :id AND state = 'pending'
+                    UPDATE inbound_event_parts SET process_error = 'error'
+                    WHERE tenant_id = :t AND id = :id AND state = 'pending'
                     """),
-                    {"id": event_id},
+                    {"t": tenant_id, "id": part_id},
                 )
 
 
-def _give_up(conn: Connection, tenant_id: TenantId, event_id: int, error: str) -> None:
+def _give_up(conn: Connection, tenant_id: TenantId, part_id: int, error: str) -> None:
     with tenant_transaction(conn, tenant_id):
-        conn.execute(
+        event_id = conn.scalar(
             text("""
-            UPDATE inbound_events SET state = 'failed', process_error = :error
-            WHERE id = :id AND state = 'pending'
+            UPDATE inbound_event_parts SET state = 'failed', process_error = :error
+            WHERE tenant_id = :t AND id = :id AND state = 'pending' RETURNING event_id
             """),
-            {"id": event_id, "error": error},
+            {"t": tenant_id, "id": part_id, "error": error},
         )
+        if event_id is not None:
+            _settle(conn, event_id)
+
+
+def _settle(conn: Connection, event_id: int) -> None:
+    conn.execute(text("SELECT settle_inbound_event(:id)"), {"id": event_id})
 
 
 def _apply(
     conn: Connection,
     tenant_id: TenantId,
-    event_id: int,
+    part_id: int,
     channels: Channels,
     normalize: Normalizer,
 ) -> None:
-    delivery = conn.execute(
+    part = conn.execute(
         text("""
-        SELECT id, provider, body, received_at FROM inbound_events
-        WHERE id = :id AND state = 'pending' FOR UPDATE
+        SELECT event_id, business_account, account FROM inbound_event_parts
+        WHERE tenant_id = :t AND id = :id AND state = 'pending' FOR UPDATE
         """),
-        {"id": event_id},
+        {"t": tenant_id, "id": part_id},
     ).one_or_none()
-    adapter = None if delivery is None else channels.get(delivery.provider)
-    if delivery is None or adapter is None:
+    if part is None:
+        return
+    delivery = conn.execute(
+        text("SELECT id, provider, app_id, body, received_at FROM inbound_events WHERE id = :id"),
+        {"id": part.event_id},
+    ).one()
+    adapter = channels.get(delivery.provider)
+    if adapter is None:
         return
 
-    accounts = routes(conn, delivery.provider, adapter.accounts(delivery.body))
-    # P3: the dispatcher found this organisation, and it is checked again here.
-    if any(route is not None and route.tenant_id != tenant_id for route in accounts.values()):
-        raise TenantSubjectMismatch
-    parsed = adapter.parse(delivery.body)
-    _lock(conn, tenant_id, parsed.events, accounts)
+    place = Place(part.business_account, part.account)
+    locked = _lock(conn, tenant_id, delivery.provider, place)
+    # C3: asked only now. Whoever suspends the account changes the row that is locked here, so the
+    # answer holds until this step ends (D-PF-155), and only for that row.
+    owner = owner_of(conn, delivery.provider, delivery.app_id, place)
+    if owner.tenant_id != tenant_id or owner.account_id not in (None, locked):
+        conn.execute(
+            text("""
+            UPDATE inbound_event_parts SET state = 'released' WHERE tenant_id = :t AND id = :id
+            """),
+            {"t": tenant_id, "id": part_id},
+        )
+        _settle(conn, delivery.id)
+        return
 
+    parsed = adapter.parse(delivery.body)
     complete = parsed.complete
     for event in parsed.events:
-        route = accounts.get(event.account)
-        if route is None:
+        if event.place != place:
             continue
-        applied = _apply_event(conn, tenant_id, route.account_id, event, delivery, normalize)
+        # C4: news without a number is recognised, and applied by a later milestone.
+        applied = owner.account_id is not None and _apply_event(
+            conn, tenant_id, owner.account_id, event, delivery, normalize
+        )
         complete = applied and complete
-
-    # P4: with an account we do not know, the known parts are applied and the delivery stays open
-    # to another try.
-    routable = bool(accounts) and None not in accounts.values()
     conn.execute(
         text("""
-        UPDATE inbound_events
-        SET state = CASE WHEN :routable THEN 'processed' ELSE 'unroutable' END,
-            processed_at = CASE WHEN :routable THEN now() END,
-            parse_complete = CASE WHEN :routable THEN :complete END,
-            process_error = CASE WHEN :routable THEN NULL ELSE 'unknown_account' END
-        WHERE id = :id
+        UPDATE inbound_event_parts
+        SET state = 'processed', processed_at = now(), parse_complete = :complete,
+            process_error = NULL
+        WHERE tenant_id = :t AND id = :id
         """),
-        {"id": event_id, "routable": routable, "complete": complete},
+        {"t": tenant_id, "id": part_id, "complete": complete},
     )
+    _settle(conn, delivery.id)
 
 
-def _lock(
-    conn: Connection,
-    tenant_id: TenantId,
-    events: tuple[ChannelEvent, ...],
-    accounts: Mapping[str, Route | None],
-) -> None:
-    """C1, D-CM-16: deliveries of one account take turns while a person is looked for. In the order
-    of the ids, so two deliveries never wait for each other."""
-    named = {accounts.get(event.account) for event in events if isinstance(event, InboundMessage)}
-    conn.execute(
+def _lock(conn: Connection, tenant_id: TenantId, provider: str, place: Place) -> int | None:
+    """C1, D-CM-16: deliveries of one number take turns while a person is looked for."""
+    number: int | None = conn.scalar(
         text("""
-        SELECT id FROM channel_accounts WHERE tenant_id = :t AND id = ANY (:ids)
-        ORDER BY id FOR NO KEY UPDATE
+        SELECT id FROM channel_accounts
+        WHERE tenant_id = :t AND provider = :provider AND external_id = :account
+        FOR NO KEY UPDATE
         """),
-        {"t": tenant_id, "ids": [route.account_id for route in named if route is not None]},
+        {"t": tenant_id, "provider": provider, "account": place.account},
     )
+    return number
 
 
 def _apply_event(

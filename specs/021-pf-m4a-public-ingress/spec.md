@@ -3,7 +3,7 @@
 **Feature Branch**: `pf-m4a/public-ingress` (suggested; the operator creates it)
 **Created**: 2026-12-26
 **Status**: Approved for development by the operator on 2026-12-27, with changes to EC-5…EC-9. The production deploy needs CM-M1's
-next-day check and an approval of its own.
+next-day check and an approval of its own. *2026-12-28:* live since 2026-12-27 and closed (`research.md` §4.13).
 **Input**: "Start the Milestone (PF-M4a)" (operator, 2026-12-26). The sources are:
 - the plan of record, `docs/plan/platform/intelligence-platform-master-plan.md` §14.4 (E1, E3, E6, E7, E8; A1–A5, A7; O1–O4), with
   §5.5 (R-1…R-12), §11 (the amendments) and §12 (ISS-21, ISS-29, ISS-30, ISS-50);

@@ -55,6 +55,7 @@ final class HealthSentence
         'retention_daily' => 'Daily retention count',
         'label_rounds' => 'Label round check',
         'channel_dispatch' => 'Message dispatch',
+        'vault_upkeep' => 'Secret check',
     ];
 
     public const SENTENCES = [
@@ -94,6 +95,8 @@ final class HealthSentence
         'events_unroutable' => 'Channel messages for a number that is not registered here: :count',
         'sends_waiting' => 'Replies waiting to be sent: :count, oldest :duration',
         'sends_unconfirmed' => 'Replies not confirmed in the last 24 hours: :count',
+        'secrets_unreadable' => 'Secrets that their service cannot open: :count',
+        'tokens_ending' => 'Access tokens that end within 14 days: :count',
     ];
 
     public static function part(string $part): string

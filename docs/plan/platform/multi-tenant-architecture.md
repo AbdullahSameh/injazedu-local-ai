@@ -63,7 +63,7 @@ PF-M5, PF-M6a, PF-M6b, PF-M7, PF-M8, PF-M9 and decisions MTD-01…MTD-20.
   - Postgres row-level security before a second tenant exists (PF-M5), enforced by `create_tenant()` itself;
   - global users with per-tenant memberships: three roles in the pilot (owner, admin, agent), supervisor and viewer
     with CM-M7; MFA for owners and admins;
-  - a write-only credentials vault (built in PF-M4b; the pilot token sits in a server secret file until then);
+  - a write-only credentials vault (built in PF-M4b, which comes before the first real token since 2026-12-27);
   - the tenant carried explicitly through every layer: SQL, PHP, workers, Redis, files, logs, caches, retrieval;
   - retention by a registry of data classes and definer functions, with every class's purge shipped by the
     milestone that creates it (R-11).
@@ -159,13 +159,13 @@ PF-M5, PF-M6a, PF-M6b, PF-M7, PF-M8, PF-M9 and decisions MTD-01…MTD-20.
 |---|---|---|---|
 | MTD-01 | Shared schema. Every tenant-owned table carries `tenant_id bigint NOT NULL REFERENCES tenants(id)`. Tenant 1, InjazEdu, is seeded by the PF-M3 revision. | Per-database, per-schema | §3 |
 | MTD-02 | `UNIQUE (tenant_id, id)` on every tenant-owned table. Every FK to a tenant-owned parent is composite: `(tenant_id, parent_id) REFERENCES parent (tenant_id, id)`. | Single-column FKs | The database itself refuses a child pointing at another tenant's parent |
-| MTD-03 | Natural keys and indexes lead with `tenant_id`. The exception is a routing key unique by nature: `channel_accounts (provider, external_id)` is global, because one number or Page belongs to one tenant. | Global natural keys | Per-tenant uniqueness and tenant-first plans |
-| MTD-04 | Platform-global tables: `tenants`, `users`, `model_profiles`, `model_runs` (gains a nullable attribution `tenant_id` in PF-M8), `inbound_events` (captured before routing), and the retention registry `retention_classes` and `purge_events` (PF-M6b, built before `tenants` exists; a nullable attribution `tenant_id` arrives with PF-M6a). Everything else is tenant-owned.<br>**Amended by PF-M3.1 (2026-12-20)**. Two more: `features` and `platform_security_settings` (017, `data-model.md` §2 and §9).<br>**Amended by PF-M3.2 (2026-12-24)**. One more: `system_health` (018, `data-model.md` §1). | Everything tenant-owned | These tables describe the platform or exist before a tenant is known |
+| MTD-03 | Natural keys and indexes lead with `tenant_id`. The exception is a routing key unique by nature: `channel_accounts (provider, external_id)` is global, because one number or Page belongs to one tenant.<br>**Amended 2026-12-27** (master §4.7; 022 D-PF-123). Only a **confirmed** WhatsApp account holds its global key, so nobody can block or receive another's by typing its ID first. A WhatsApp number has no global key: the account decides (022 D-PF-159, 2026-12-28). A confirmed account keeps its organisation for ever, and can only be suspended (022 D-PF-161). From CM-M2 on a number that Meta has confirmed belongs to one organisation (022 D-PF-168, 2026-12-29). | Global natural keys | Per-tenant uniqueness and tenant-first plans |
+| MTD-04 | Platform-global tables: `tenants`, `users`, `model_profiles`, `model_runs` (gains a nullable attribution `tenant_id` in PF-M8), `inbound_events` (captured before routing), and the retention registry `retention_classes` and `purge_events` (PF-M6b, built before `tenants` exists; a nullable attribution `tenant_id` arrives with PF-M6a). Everything else is tenant-owned.<br>**Amended by PF-M3.1 (2026-12-20)**. Two more: `features` and `platform_security_settings` (017, `data-model.md` §2 and §9).<br>**Amended by PF-M3.2 (2026-12-24)**. One more: `system_health` (018, `data-model.md` §1).<br>**Amended 2026-12-27.** PF-M4b adds the vault's public keys and the Meta apps. An app belongs to the platform or to one organisation, so PF-M5 needs a policy of its own for it. | Everything tenant-owned | These tables describe the platform or exist before a tenant is known |
 | MTD-05 | **RLS.** `ENABLE ROW LEVEL SECURITY` with one policy per table (§6). An unset context gives no rows and refuses inserts. **No `FORCE`:** tables are owned by `ai_migrator`, whose migrations backfill across tenants. Runtime roles are never owners and never `BYPASSRLS` (tested). **No RLS-bypassing role exists**; platform reports loop over tenants. | App-only filtering; FORCE plus BYPASSRLS on the migrator (changing a role attribute needs a superuser step on the server) | Defence in depth with the fewest moving parts |
 | MTD-06 | Users are global. `tenant_memberships` gives a role per tenant. `is_panel_operator` keeps its meaning: access to `/admin`, the platform operator.<br>**Amended by PF-M3.1 (2026-12-20)**. `is_panel_operator` is no longer read. `/admin` access is an active membership, or the super admin mark (`specs/017-pf-m3-1-one-panel-roles/`, D7). | Users per tenant | One person can belong to several tenants; C-6 |
 | MTD-07 | Roles, with the matrix in §7.2. **The pilot has three: `owner`, `admin`, `agent`** (decided 2026-12-08). `supervisor` and `viewer` arrive with CM-M7's teams, which they depend on. Laravel policies and Filament `can*` methods enforce the matrix; SQL functions re-check membership for the writes they perform.<br>**Amended by PF-M3 (2026-12-16)**. §7.2 is each capability's **default**. Owners and admins adjust the admin and agent roles per tenant on `/inbox`'s Role permissions page; only the owner changes the admin role; the owner role always holds every capability; the agent role can never hold a governance capability (`members.manage`, `role_permissions.manage`). `tenant_member_capabilities` is the one definition of "may do" (operator decision 4; `specs/016-pf-m3-tenancy-identity/`).<br>**Amended by PF-M3.1 (2026-12-20)**. Each organisation creates its own roles, starting from Owner, Admin, Agent and Telegram moderator. Only the owner or a super admin grants a management permission, to any role (017, FR-923…FR-929). | Five roles from the start; ad-hoc flags; a permissions package | Small, auditable, testable; the two later roles mean little without teams |
 | MTD-08 | The tenant is explicit everywhere (§8): actors take `tenant_id` first; Redis `t:{tenant_id}:…`; files `tenants/{tenant_id}/…`; `tenant_id` in logs; prefixed caches; mandatory in retrieval scopes. Machine-wide lanes and breakers stay global. | An ambient "current tenant" global | Explicit is testable, and a missing tenant is a visible failure |
-| MTD-09 | **Credentials vault:** libsodium sealed boxes. The panel encrypts with a public key; only the Python sender containers hold the private key; a `key_id` allows rotation (§9). | Plaintext env per tenant; a symmetric key in the panel; an external KMS or Vault | A panel compromise reveals no secret; no extra service on a full VPS |
+| MTD-09 | **Credentials vault:** libsodium sealed boxes. The panel encrypts with a public key; only the Python sender containers hold the private key; a `key_id` allows rotation (§9).<br>**Amended 2026-12-27** (master §4.7; 022 D-PF-118, D-PF-119). It also holds app secrets and verify tokens. **Two keys:** the webhook service holds one, which opens only app secrets and verify tokens; the worker holds the other, for access tokens and app secrets. | Plaintext env per tenant; a symmetric key in the panel; an external KMS or Vault | A panel compromise reveals no secret; no extra service on a full VPS |
 | MTD-10 | Filament tenancy on a new `inbox` panel. `admin` stays platform-level and serves tenant 1's moderation until PF-M7.<br>**Amended by PF-M3.1 (2026-12-20)**. One panel: tenancy moves to `admin` (`/admin/{organisation}`), and `inbox` goes away. Moderation screens stay InjazEdu-only until PF-M7, by a guard in code (017, D1, FR-909). | Tenancy retrofitted into `admin` | C-10: the existing screens stay as they are |
 | MTD-11 | MFA (TOTP plus recovery codes) is required for owners, admins and `/admin` operators. For agents it is ❓ (G6). ⚠ Verify Filament 5's built-in MFA API at PF-M3.<br>**Amended by PF-M3 (2026-12-16)**. G6 decided: MFA is **optional for agents**. It is required of a person who is an `/admin` operator or an owner or admin in any active membership, at both panels. Filament 5's built-in app MFA with recovery codes is used (research F19).<br>**Amended by PF-M3.1 (2026-12-20)**. A minimum per organisation replaces this rule and applies to every role: password only, password and email code, or password and authenticator. InjazEdu starts at password only, and others at email code. A super admin can switch either method off (017, FR-933…FR-941). | Optional MFA | The panel is public and was probed (ISS-25) |
 | MTD-12 | Legacy tables migrate expand-only in PF-M7 (§11). | A big-bang rewrite | C-3, C-7 |
@@ -209,6 +209,8 @@ CREATE INDEX ix_conversations_tenant_status ON conversations (tenant_id, status,
    from `ai_app` and gives back a few columns of it, as `0014` did for `telegram_updates`. No login gains a right.
    **Amended by PF-M4a (2026-12-27)**. One more: `ai_ingress`, the login of the public webhook service, may insert four columns of
    `inbound_events`, and nothing else (`0020`).
+   **Amended by PF-M4b (2026-12-28)**. Two more for `ai_ingress`: the columns `app_id` and `address_id`, and SELECT on one view, `open_webhook_addresses`, which runs
+   with its owner's rights and is the only such view (`0021`, 022 D-PF-140). For `ai_control`, UPDATE on `channel_accounts` became narrower.
 4. Every view over tenant tables is created `WITH (security_invoker = true)` (finding S12).
 5. Shared transitions are SQL functions (R-8), `SECURITY INVOKER` so RLS applies. Each takes `p_tenant_id` and
    asserts it equals the context. *Amended 2026-12-08:* the only `SECURITY DEFINER` functions are routing (§6.3)
@@ -320,7 +322,7 @@ exists yet. **PF-M5 makes it the definer function above.** The name and the answ
 |---|---|---|---|---|---|
 | Tenant profile and settings | ✓ | ✓ | — | — | — |
 | Members and roles | ✓ | ✓ (cannot change the owner) | — | — | — |
-| Channel accounts; write credentials; enable or pause sending | ✓ | ✓ | — | — | — |
+| Channel accounts; write credentials; enable or pause sending (`channels.manage`, PF-M4b; a shared Meta app only by a super admin) | ✓ | ✓ | — | — | — |
 | Teams and team membership (CM-M7) | ✓ | ✓ | own teams | — | — |
 | See conversations | all | all | all | pilot: all · CM-M7: own teams' and assigned | own teams' (read-only) |
 | Reply, notes, labels | ✓ | ✓ | ✓ | pilot: assigned or unassigned · CM-M7: assigned or own teams' | — |
@@ -384,6 +386,29 @@ IP addresses are either not stored or stored truncated (❓).
 ---
 
 ## 9. Credentials vault (designed here, built in PF-M4b)
+
+**Amended 2026-12-27** (master §4.7; `specs/022-pf-m4b-channels-and-secrets/`). You want every channel secret managed in the panel, for shared and own Meta
+apps. Where the text below differs, this holds:
+- **Also in the vault:** the Meta app secret and the webhook verify token. Only the vault's private keys and the database passwords stay platform secrets on
+  the server. PF-M4b comes before the first real secret, so none is ever kept in a server file.
+- **What a secret belongs to:** the app secret to a Meta app, the verify token to a webhook address, the access token to an organisation and an app. An
+  access token can serve several WhatsApp accounts of its organisation. It does not belong to a number (`channel_account_id`).
+- **Two key pairs, one per reader.** A value is sealed once for each service that needs it:
+
+  | Secret | `ai-ingress` | `ai-worker` |
+  |---|---|---|
+  | App secret | ✓ checks signatures | ✓ checks tokens (CM-M2); Embedded Signup later |
+  | Verify token | ✓ | — |
+  | Access token | — | ✓ sends, media |
+
+  So `ai-ingress` does hold a private key, but never one that opens an access token. The panel, `ai-api`, the scheduler and `ai-classifier` hold none.
+- **Not append-only for ever:** the sealed value of a replaced or revoked secret is erased. Its row stays, with kind, fingerprint, author and time.
+- **An app secret has a former one** that is accepted for receiving for 7 more days, or not at all if it leaked.
+- **Administration:** a platform app's secrets by a super admin; an organisation's own by whoever holds `channels.manage` there.
+
+**Amended by PF-M4b (2026-12-28)**, as built (`0021`; 022 `data-model.md` §3). `channel_credentials` became `vault_secrets` (one row per secret, without the value) and
+`vault_sealed` (the encrypted value, one per reader). The worker opens an access token for each message and keeps nothing; the 5 minutes below are not used
+(D-PF-150). The public service keeps its opened secrets for 10 seconds, 30 at most. Keys are made and rotated by `scripts/vault_keys.sh`.
 
 Until PF-M4b, the pilot's WhatsApp token, the Meta app secret and the verify token live in server secret files
 (master §14.4). The vault and the panel credentials form come before any credential is entered in the panel.
@@ -686,7 +711,15 @@ stays compatible until step 5.
 - Self-service signup and onboarding.
 - Plans, billing and invoices.
 - Per-tenant quotas, including fair shares of the model lane.
-- The Meta Tech Provider path: business verification, App Review, Embedded Signup v4, coexistence for customers.
+- The Meta Tech Provider path: business verification, App Review, Embedded Signup (version 5 since 2026-10-20), coexistence for customers. PF-M4b's
+  data is laid out for it (022, "Ready for Embedded Signup").
+  *Amended 2026-12-29* (master §4.8; 022 `research.md` §11). It needs, in this order:
+  - a Meta business for the platform, separate from InjazEdu's (G25), with an app of its own; Business Verification; App Review for each permission;
+  - what Meta's terms ask of a Tech Provider: each client's data kept separate (PF-M5), used only for that client, a list of the clients, and deletion when asked (PF-M6a);
+  - the exchange of a signup's code for a token. The right for a Python service to store one comes with CM-M2 (omnichannel CM-M2-E16; §9: only the panel can today);
+  - **Release:** an organisation gives a WhatsApp account up. Its history stays, and nobody can connect the account for 8 days, longer than Meta's 7 days of repeats
+    (022 D-PF-166). Never a transfer;
+  - turns between the organisations of one app when deliveries are sorted (022 F127). The pilot measures how much there is.
 - White-label domains and branding.
 - A tenant console.
 - A DPA and terms; offboarding export.
@@ -706,7 +739,9 @@ stays compatible until step 5.
 | A second real tenant before RLS | `create_tenant()` refuses it (MTD-18) |
 | An erasure undone by a restore | The off-host ledger and `reapply_erasures()` (§10, ISS-56) |
 | A stolen password | MFA, per-account throttling |
-| Panel compromise | The vault is write-only from the panel; no private key; no platform calls from the panel (R-3) |
+| Panel compromise | The vault is write-only from the panel; no private key; no platform calls from the panel (R-3). What is typed after a break-in can still be read by the intruder (022 `research.md` §3.1) |
+| An organisation that signs deliveries for another's number with its own Meta app | A delivery counts only for accounts connected to the app that signed it (PF-M4b, 022 EC-5) |
+| An organisation that registers another's number | Only a confirmed account counts (PF-M4b, 022 EC-4) |
 | An agent overreaching | The role matrix; audit; exports limited to owner and admin |
 | Context reused across requests | MTD-15; a test |
 | A SQL function misused | `SECURITY INVOKER`; tenant parameter asserted |
@@ -801,12 +836,16 @@ CM-M1, KB-M1, PF-M4a.
 **Needs:** CM-M1, so the communication tables exist. **Timing:** before tenant #2 (master §13.2, step 16). KB and
 DE tables created before it are born with `tenant_id` and composite keys; PF-M5 enables RLS on them with the rest,
 and `create_tenant()` refuses a real second tenant until it has (MTD-18).
+**Amended 2026-12-27** (master §4.7): right after the pilot (step 9a), because Labbik, the second organisation, follows it. The KB and DE
+tables then come later and are born with RLS.
 
 **Engineering**
 - **PF-M5-E1** RLS and the policy on every tenant-owned table outside the legacy allowlist.
 - **PF-M5-E2** `security_invoker` on every view over tenant tables.
 - **PF-M5-E3** `resolve_channel_account`, owned by `ai_routing` (MTD-17).
   **Amended by CM-M1 (2026-12-26)**: it exists since `0019`; this task changes its owner and its rights.
+  **Amended 2026-12-27**: PF-M4b adds a second lookup without an organisation, by WhatsApp account, and the one read right of `ai_ingress` (the open webhook
+  addresses). Both need the same care. `meta_apps` has rows without an organisation: a member may see their own and the shared ones they were given.
 - **PF-M5-E4** PHP set and reset of the context (MTD-15). Python `tenant_transaction` everywhere.
 - **PF-M5-E5** The conformance test also requires RLS and the policy.
   **Amended by CM-M1 (2026-12-26)**: the daily retention count (`retention_dry_run`) reads tenant tables without an organisation, and must then go
@@ -1018,7 +1057,7 @@ chosen.
   7a and 13; rows 2, 10 and 11 depend on this review.
 - G6: MFA for agents (the three pilot roles decided 2026-12-08). **Amended by PF-M3 (2026-12-16)**. Decided 2026-12-16: optional for agents (MTD-11). **Amended by PF-M3.1 (2026-12-20)**. Set per organisation, for every role (MTD-11).
 - G7: whether moderation becomes a product, and therefore when PF-M7 happens.
-- G12: the Tech Provider path.
+- G12: when to take the Tech Provider path. *How* is decided (2026-12-29, master §4.8). G25: the company of the platform's Meta business.
 - G19 and G20: decided 2026-12-10 (option C; E10 approved, after the pilot).
 - G21: the periods for sensitive documents, deferred to CM-M3 and PF-M6a and the legal review (§10.1 row 7a).
 - How long suppression records are kept (⚠ legal review).

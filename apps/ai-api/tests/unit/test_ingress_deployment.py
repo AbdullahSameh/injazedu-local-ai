@@ -2,6 +2,10 @@
 FR-1311, FR-1313, FR-1315, FR-1332; specs/021 contracts/ingress.md W5, S1, S4, X2–X6, N4).
 
 `make check-ingress-logs` runs the same files with nginx and Postgres.
+
+Amended by PF-M4b (2026-12-28): each key folder is in one service only, the address has a key, and
+`set-secret.sh` is gone: secrets are entered in the panel (specs/022 contracts/vault.md K2,
+contracts/webhook-addresses.md X2, X4).
 """
 
 from __future__ import annotations
@@ -9,13 +13,13 @@ from __future__ import annotations
 import json
 import os
 import re
-import stat
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app import ingress_main
+from app.infrastructure import vault
 
 ROOT = Path(__file__).resolve().parents[4]
 SITE = (ROOT / "infra/nginx/hooks.injazedu.co.conf").read_text()
@@ -42,7 +46,10 @@ def services(request: pytest.FixtureRequest) -> dict[str, Any]:
 
 def test_the_service_has_no_more_than_it_needs(services: dict[str, Any]) -> None:
     ingress = services["ai-ingress"]
-    assert list(ingress["environment"]) == ["DATABASE_URL"]
+    # Three settings of the C library, no secrets: large blocks go back to the system (022 §8.4).
+    malloc = {name for name in ingress["environment"] if name.startswith("MALLOC_")}
+    assert set(ingress["environment"]) - malloc == {"DATABASE_URL"}
+    assert malloc == {"MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_", "MALLOC_ARENA_MAX"}
     assert "//ai_ingress:" in ingress["environment"]["DATABASE_URL"]
     assert ingress["user"] == "1000:1000"
     assert ingress["read_only"] is True
@@ -52,11 +59,11 @@ def test_the_service_has_no_more_than_it_needs(services: dict[str, Any]) -> None
     assert list(ingress["depends_on"]) == ["postgres"]
     assert [port["host_ip"] for port in ingress["ports"]] == ["127.0.0.1"]
     (mount,) = ingress["volumes"]
-    assert (mount["target"], mount["read_only"]) == (str(ingress_main.SECRETS_DIR), True)
-    assert mount["source"].endswith("secrets/ingress")
+    assert (mount["target"], mount["read_only"]) == (str(vault.FOLDER), True)
+    assert mount["source"].endswith("secrets/vault/ingress")
     if services["name"] == "production":
         # Next to the checkout, not in it, and it comes back by itself.
-        assert Path(mount["source"]).parents[1] == ROOT.parent
+        assert Path(mount["source"]).parents[2] == ROOT.parent
         assert ingress["restart"] == "unless-stopped"
         assert ingress["logging"]["options"]["max-size"] == "10m"
 
@@ -66,8 +73,26 @@ def test_postgres_and_the_others_do_not_know_the_new_login(services: dict[str, A
     for name, service in services.items():
         if name not in ("name", "ai-ingress"):
             told = json.dumps(service)
-            for word in ("ai_ingress", "CHANGE_ME_INGRESS", "AI_INGRESS", "secrets/ingress"):
+            for word in ("ai_ingress", "CHANGE_ME_INGRESS", "AI_INGRESS", "vault/ingress"):
                 assert word not in told, name
+
+
+def test_the_workers_key_is_in_one_service(services: dict[str, Any]) -> None:
+    """022 K2, N2: neither the panel nor the classifier, which runs the same code, has a key."""
+    production = services.pop("name") == "production"
+    holders = {}
+    for name, service in services.items():
+        for mount in service.get("volumes", []):
+            if mount["target"] == str(vault.FOLDER):
+                holders[name] = mount
+    assert set(holders) == {"ai-ingress", "ai-worker"}
+    mount = holders["ai-worker"]
+    assert mount["source"].endswith("secrets/vault/worker") and mount["read_only"] is True
+    if production:
+        assert Path(mount["source"]).parents[2] == ROOT.parent
+    assert "/vault" not in json.dumps(services["ai-control"])
+    address = services["ai-control"]["environment"]["WEBHOOK_BASE_URL"]
+    assert address == "https://hooks.injazedu.co"
 
 
 def test_the_limits_of_the_service() -> None:
@@ -82,9 +107,11 @@ def test_the_limits_of_the_service() -> None:
 
 def test_nginx_forwards_one_path_and_logs_nothing_a_caller_wrote() -> None:
     site, shared = _directives(SITE), _directives(SHARED)
-    path = "/webhooks/whatsapp_cloud"
-    assert re.findall(r"location ([^{]+) \{", site) == [f"= {path}", "/"]
-    assert set(path.rsplit("/")[-1:]) == set(ingress_main.CHANNELS)
+    pattern = "^/webhooks/whatsapp_cloud/[A-Za-z0-9]{32}$"
+    assert re.findall(r"location (.+) \{\n", site) == [f'~ "{pattern}"', "/"]
+    assert pattern.split("/")[2:3] == list(ingress_main.CHANNELS)
+    # What the log says of it has no key (022 X4).
+    assert f'"~{pattern}" /webhooks/whatsapp_cloud;' in shared
     assert site.count("proxy_pass") == 1
     assert "limit_except GET POST" in site
     assert "client_max_body_size 4m;" in site
@@ -108,58 +135,23 @@ def test_certbot_leaves_the_redirect_to_the_file() -> None:
     assert "ai-control.injazedu.co ai.injazedu.co hooks.injazedu.co" in script
 
 
-# --- scripts/prod/set-secret.sh ---
-
-VALUE = "planted-secret-value"
-
-
-def _set(folder: Path, *arguments: str, value: str = VALUE) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["bash", str(ROOT / "scripts/prod/set-secret.sh"), *arguments],
-        input=value, capture_output=True, text=True, timeout=30,
-        env={"PATH": os.environ["PATH"], "INGRESS_SECRETS_ROOT": str(folder)},
-    )  # fmt: skip
+def test_the_key_folders_exist_before_a_service_starts() -> None:
+    """022 K4, T1466: Docker would make them for root, and no service could read them."""
+    deploy = (ROOT / "scripts/prod/deploy.sh").read_text()
+    before, after = deploy.split("scripts/prod/vault-keys.sh prepare")
+    assert "git checkout" in before and '"$dc" up' not in before
+    assert '"$dc" up -d --remove-orphans' in after
 
 
-@pytest.fixture
-def folder(tmp_path: Path) -> Path:
-    for reader in ("ingress", "sender"):
-        (tmp_path / reader).mkdir()
-    return tmp_path
-
-
-def test_a_secret_is_stored_and_not_shown(folder: Path) -> None:
-    first = _set(folder, "whatsapp_cloud", "app_secret", value=f"  {VALUE}\r\n")
-    assert first.returncode == 0, first.stderr
-    stored = folder / "ingress/whatsapp_cloud/app_secret"
-    assert stored.read_text() == VALUE
-    assert stat.S_IMODE(stored.stat().st_mode) == 0o600
-    assert stat.S_IMODE(stored.parent.stat().st_mode) == 0o700
-    assert "still closed" in first.stdout
-    second = _set(folder, "whatsapp_cloud", "verify_token")
-    assert "is OPEN" in second.stdout
-    third = _set(folder, "whatsapp_cloud", "access_token", value="another")
-    assert (folder / "sender/whatsapp_cloud/access_token").read_text() == "another"
-    for run in (first, second, third):
-        assert VALUE not in run.stdout + run.stderr and "another" not in run.stdout
-    assert sorted(p.name for p in stored.parent.iterdir()) == ["app_secret", "verify_token"]
-
-
-@pytest.mark.parametrize(
-    ("arguments", "value"),
-    [
-        ((), VALUE), (("whatsapp_cloud",), VALUE), (("messenger", "app_secret"), VALUE),
-        (("whatsapp_cloud", "../x"), VALUE), (("whatsapp_cloud", "app_secret", VALUE), VALUE),
-        (("whatsapp_cloud", "app_secret"), " \n"),
-    ],
-)  # fmt: skip
-def test_what_it_refuses(folder: Path, arguments: tuple[str, ...], value: str) -> None:
-    run = _set(folder, *arguments, value=value)
-    assert run.returncode != 0
-    assert [p for p in folder.rglob("*") if p.is_file()] == []
-
-
-def test_an_empty_answer_keeps_the_old_secret(folder: Path) -> None:
-    _set(folder, "whatsapp_cloud", "app_secret")
-    assert _set(folder, "whatsapp_cloud", "app_secret", value="\n").returncode == 1
-    assert (folder / "ingress/whatsapp_cloud/app_secret").read_text() == VALUE
+def test_preparing_the_folders_twice_changes_nothing(tmp_path: Path) -> None:
+    vault_root = tmp_path / "secrets" / "vault"
+    run = {"DC": "false", "VAULT_ROOT": str(vault_root), "PATH": os.environ["PATH"]}
+    for said in (4, 0):
+        done = subprocess.run(
+            [ROOT / "scripts/vault_keys.sh", "prepare"], env=run, capture_output=True, text=True
+        )
+        assert (done.returncode, done.stdout.count("created")) == (0, said)
+        for folder in (vault_root, vault_root / "ingress", vault_root / "worker"):
+            assert folder.stat().st_mode & 0o777 == 0o700
+        (vault_root / "worker" / "a.key").write_text("kept")
+    assert (vault_root / "worker" / "a.key").read_text() == "kept"

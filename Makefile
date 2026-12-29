@@ -88,6 +88,11 @@ ingress-role: ## Create the login of the public webhook service in both developm
 	$(refuse_in_production)
 	@DC="$(COMPOSE)" scripts/ingress_role.sh "$$(grep '^POSTGRES_DB=' .env | cut -d= -f2)" injaz_ai_test
 
+.PHONY: vault-keys
+vault-keys: ## Keys of the channels' secrets (CMD="prepare|create|status|rotate <reader>|new <reader>") (PF-M4b)
+	$(refuse_in_production)
+	@DC="$(COMPOSE)" VAULT_ROOT=.secrets/vault scripts/vault_keys.sh $${CMD:?set CMD}
+
 .PHONY: check-ingress-logs
 check-ingress-logs: ## Prove that no secret reaches a log of the public webhook service, whatever fails (PF-M4a contract Q)
 	$(refuse_in_production)

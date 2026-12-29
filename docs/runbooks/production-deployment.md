@@ -50,9 +50,10 @@ answers. `ai-ingress` needs Postgres alone: no Redis, no model, and no setting b
 /var/www/injazedu-ai/
 ├── repo/          git checkout (detached at the deployed commit); .env lives here (mode 600)
 ├── fixtures/      real labelled messages for smoke/qualify (0700, files 0600) — never in Git
-├── secrets/       channels' secrets (0700, files 0600), written only by scripts/prod/set-secret.sh
-│   ├── ingress/   the app secret and the verify token; ai-ingress reads them at every call
-│   └── sender/    the access token, for ai-worker from CM-M2 on
+├── secrets/vault/ the keys that open the channels' secrets (0700, files 0600), written only by
+│   │              scripts/prod/vault-keys.sh. The secrets themselves are in the database, encrypted (PF-M4b)
+│   ├── ingress/   mounted in ai-ingress only: app secrets and verify tokens
+│   └── worker/    mounted in ai-worker only: app secrets and access tokens
 └── dumps/         pg_dump files written before each migration (§9)
 ```
 
@@ -74,6 +75,7 @@ answers. `ai-ingress` needs Postgres alone: no Redis, no model, and no setting b
 | `DEPLOYMENT_ENV` | `production` | |
 | `OLLAMA_BASE_URL` | `http://ollama:11434` | Feeds the `/health` probe only |
 | `API_HOST_PORT` / `CONTROL_HOST_PORT` | 18000 / 18080 | |
+| `WEBHOOK_BASE_URL` | `https://hooks.injazedu.co` | The base of every webhook address that the panel shows. Without the line this is the default |
 | `INGRESS_HOST_PORT` | 18090 | nginx's file names it too. `scripts/prod/ingress-role.sh` adds this line, `AI_INGRESS_PASSWORD` and `INGRESS_DATABASE_URL` |
 | `WORKER_PROCESSES` | 1 | |
 | `MODERATION_PROMPT_VERSION` | `classify_v2` | |
@@ -98,15 +100,22 @@ changes. You read it, then run it yourself and type the sudo password in your ow
 | `scripts/prod/sudo/00-readonly-report.sh` | Before deploying, and any time | **Nothing.** Prints ufw, `nginx -t`, journal size and top writers (counts only), unattended-upgrades runs, and certificate names and expiry |
 | `scripts/prod/sudo/01-bootstrap.sh` | Once | `/var/www/injazedu-ai/{repo,dumps,fixtures}`, a 4 GiB `/swapfile` plus its fstab line, `vm.swappiness=10` |
 | `scripts/prod/sudo/02-nginx-certbot.sh` | Once DNS resolves (§4), and again when a release adds a site | Five nginx files plus three symlinks, never over an existing one; `nginx -t` (rolls back on failure), reload, `certbot --nginx` per domain |
+| `scripts/prod/sudo/05-hooks-address.sh` | Once, after PF-M4b's deploy | One line of `hooks.injazedu.co`'s site file and the log format in `conf.d`, with a dated copy first. `nginx -t`, reload, one test call; it puts both files back if anything is wrong. Running it again changes nothing |
 | `scripts/prod/sudo/03-maintenance-journald.sh` | Maintenance window only (§13) | Dry run by default; `--apply` caps the journal at 1 GiB |
 
-**Without sudo,** also run by the operator (PF-M4a):
+**Without sudo,** also run by the operator (PF-M4a, PF-M4b):
 
 | Script | When | Changes |
 |---|---|---|
-| `scripts/prod/ingress-role.sh` | Before the first deploy that holds `0020`, and on a new server | Creates the login `ai_ingress` on the running database, three lines in `.env`, and the folder `secrets/`. Postgres keeps running |
-| `scripts/prod/set-secret.sh <channel> <name>` | When a channel is connected (CM-M2) | One secret file. Asks for the value without showing it. No restart |
-| `scripts/prod/ingress-drill.sh` | Once after PF-M4a's deploy, in a quiet hour, before any secret is set | Nothing in the end. For about 19 minutes the service has a database and secrets of its own. A guard stops it when the server gets busy |
+| `scripts/prod/ingress-role.sh` | Before the first deploy that holds `0020`, and on a new server | Creates the login `ai_ingress` on the running database, and three lines in `.env`. Postgres keeps running |
+| `scripts/prod/vault-keys.sh prepare` | Before the first deploy that holds `0021`; the deploy does it too | The key folders. Running it again changes nothing |
+| `scripts/prod/vault-keys.sh create` | Once, after that deploy | One key for each of the two services. Until then the panel refuses to save a secret, and says why |
+| `scripts/prod/vault-keys.sh status` | Any time | **Nothing.** Per service: its key, and how many values it can open |
+| `scripts/prod/vault-keys.sh rotate <ingress\|worker>` | When a key may have leaked, or as a habit once a year | A new key; every value is encrypted again. Deliveries go on |
+| `scripts/prod/vault-keys.sh new <ingress\|worker>` | When a key file is lost | A new key. The values of that service must be entered again in the panel |
+| `scripts/prod/ingress-drill.sh` | Once after PF-M4a's deploy (19 minutes), once after PF-M4b's (`--short`, 4 minutes); in a quiet hour, while no address receives | Nothing in the end. Meanwhile the service has a database, keys and secrets of its own. A guard stops it when the server gets busy |
+
+Channel secrets are entered in the panel: Platform › Meta apps, and Organisation › Channels. No script and no file holds one (PF-M4b).
 
 Scripts 00 and 01 run before the repository is on the server, so copy them from the Mac first:
 
@@ -208,6 +217,7 @@ scripts/prod/deploy.sh <commit-sha>
 
 `deploy.sh` does the following:
 - refuses if tracked files changed;
+- creates the folders of the vault's keys if they are missing (PF-M4b); it needs no key;
 - checks out the commit and builds every image, including the `migrate` tool image;
 - if migrations are pending, lists them, writes a dump to `../dumps/`, and asks before applying them
   (`CONFIRM_MIGRATIONS=yes` answers for you);
@@ -421,6 +431,8 @@ scripts/prod/dc up -d
    `ingress-role.sh`, because the dump's grants name both logins.
 2. `pg_restore -d injaz_ai` the dump; owners and grants come with it, because initdb created the roles.
 3. Then `deploy.sh`, which finds the database already at head.
+4. **The channels' secrets** (PF-M4b): a dump holds them encrypted, and never the keys. Copy `secrets/vault/` from the old server directly, not
+   through a backup. Without it, run `scripts/prod/vault-keys.sh new ingress` and `new worker`, and enter every secret again in the panel.
 
 **Rollback:**
 - **Code only** (no migration ran): `scripts/prod/deploy.sh <previous sha>`. The previous deploy printed
@@ -432,6 +444,9 @@ scripts/prod/dc up -d
 - **Its restore is whole-VPS only:** it rolls back every site on the host. It is the last resort.
 - A file-level copy of a running Postgres is not guaranteed consistent; the dumps are the reliable
   restore point for this database.
+- **It holds the vault's keys beside the encrypted secrets,** because it copies the whole disk (PF-M4b). So whoever gets into the Contabo account can
+  open them, as they could read `.env` before. Two-factor sign-in on that account is the protection. A dump file alone opens nothing: never copy
+  `secrets/vault/` to where the dumps are kept.
 
 ## 10. Switching the inference endpoint (a future GPU host)
 
@@ -592,8 +607,12 @@ oldest entries, so archive first.
 | Ollama is killed (OOM) | `docker inspect -f '{{.State.OOMKilled}}' $(scripts/prod/dc ps -q ollama)`. Check that only one model is loaded, then check `OLLAMA_MEM_LIMIT` |
 | Very slow answers (under 1 token/s) | `scripts/prod/dc logs ollama \| grep n_threads`: it must equal the number of CPUs in `OLLAMA_CPUSET` (§8) |
 | Slow answers | `docker stats` for CPU steal and saturation; §7's latency query. CPU inference is the limit, and §10 is the way out |
-| The webhook address answers 404 | Closed, on purpose: a secret of the channel is missing (`secrets/ingress/<channel>/`), or the path is wrong |
-| The webhook address answers 401 | The app secret here and in the Meta app differ. System health counts them. After changing it in Meta, run `set-secret.sh` |
+| The webhook address answers 404 | The key in the address is wrong; or the address or its app is off, does not receive yet (before CM-M2 none does), or lacks a secret. The panel says which: Platform › Meta apps |
+| The webhook address answers 401 | The app secret here and in the Meta app differ. System health and the app's page count them. After changing it in Meta, press **Replace** beside the app secret |
+| The panel says "Cannot be opened" beside a secret | The service lacks the key or the value is damaged: `scripts/prod/vault-keys.sh status`. Entering the secret again repairs one value; a lost key needs `new` |
+| The panel says "The server has no key for this secret yet" | `scripts/prod/vault-keys.sh create` |
+| A channel secret leaked | In Meta: make a new one. In the panel: **Replace**, "It leaked". The old value stops at once. Then look at the audit history for who else changed something |
+| A key file leaked | `scripts/prod/vault-keys.sh rotate <service>`, then replace every secret of that service in Meta and in the panel, because a copy of the database could have been opened with it |
 | The webhook address answers 502, 503 or 504 | `ai-ingress` is stopped, or cannot store: its logs and its `/health` (§7). Nothing is lost, the provider sends again |
 | Certificate renewal fails | `sudo certbot renew --dry-run`. If the Cloudflare proxy was switched on, see §4 |
 | 409 conflicts in the `ai-telegram` logs | Another poller uses the token (§11) |

@@ -2,6 +2,9 @@
 
 Amended by PF-M4a (2026-12-27): every case runs as the public service's login too, which may only
 add (FR-1305; specs/021 contracts/ingress.md D2).
+
+Amended by PF-M4b (2026-12-28): a repeat is recognised within one app (FR-1429, F111; specs/022
+contracts/webhook-addresses.md D2).
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from app.domain.communication.events import UnreadableBody
 from sqlalchemy import Engine
 
 from tests.communication.conftest import World
+from tests.support import channel_rows
 
 pytestmark = pytest.mark.usefixtures("storing")
 
@@ -27,9 +31,11 @@ def storing(request: pytest.FixtureRequest, world: World) -> Engine:
     return world.app
 
 
-def _record(world: World, raw: bytes, provider: str = "whatsapp_cloud") -> bool:
+def _record(
+    world: World, raw: bytes, provider: str = "whatsapp_cloud", app: int | None = None
+) -> bool:
     with world.app.begin() as conn:
-        return record_inbound(conn, provider, raw)  # type: ignore[arg-type]
+        return record_inbound(conn, provider, raw, app)  # type: ignore[arg-type]
 
 
 def test_a_delivery_is_stored_once_as_it_arrived(world: World) -> None:
@@ -98,3 +104,18 @@ def test_two_copies_at_the_same_moment_give_one_row(world: World) -> None:
             assert answers == [True]
             world.rows("DELETE FROM inbound_events")
     assert answers == [True, False]
+
+
+def test_a_repeat_is_recognised_within_one_app(world: World) -> None:
+    """Whoever owns an app may sign anything. A copy through another app must not hide this one."""
+    with world.migrator.begin() as conn:
+        other = channel_rows.add_app(conn, 1)
+        address, _ = channel_rows.add_address(conn, world.meta_app)
+    apps = (None, world.meta_app, other)
+    assert [_record(world, b"{}", app=app) for app in apps] == [True, True, True]
+    assert [_record(world, b"{}", app=app) for app in apps] == [False, False, False]
+    with world.app.begin() as conn:  # Another address of the same app is no other delivery.
+        assert not record_inbound(conn, "whatsapp_cloud", b"{}", world.meta_app, address)
+        assert record_inbound(conn, "whatsapp_cloud", b"[]", world.meta_app, address)
+    row = world.rows("SELECT app_id, address_id FROM inbound_events ORDER BY id DESC LIMIT 1")[0]
+    assert tuple(row) == (world.meta_app, address)

@@ -5,6 +5,9 @@
 The labels (W, V, D, S, X, Q, H, T, G, B, N, L) are local to this contract. *Changed on 2026-12-27, after the operator's approval:* W6–W8, D5,
 X3–X6, Q, H1, T2–T5 and G.
 
+**Amended by PF-M4b (2026-12-28).** An address has a key of its own, and its secrets come from the database, encrypted. 022 `contracts/webhook-addresses.md` replaces the clauses
+that are marked below. What has no mark still holds.
+
 ## W — What it answers
 
 `ai-ingress` serves `app.ingress_main:app` (Starlette) on port 8080. Production publishes it on `127.0.0.1:18090`, for nginx only.
@@ -22,16 +25,21 @@ X3–X6, Q, H1, T2–T5 and G.
   | the database refuses, fails or is too slow | 503 | unknown; a repeat is safe |
   | stored now, or stored before | 200, after the commit | yes, once |
 
+  *Amended by PF-M4b (2026-12-28): `POST /webhooks/{channel}/{key}`; the table is 022 `contracts/webhook-addresses.md` W1.*
+
 - **W2** `GET /webhooks/{channel}`: 404 if unknown or closed. 200 with `hub.challenge` as `text/plain` if `hub.mode` is `subscribe` and
   `hub.verify_token` matches. Otherwise 403.
+  *Amended by PF-M4b (2026-12-28): with the key in the path (022 `contracts/webhook-addresses.md` W2).*
 - **W3** Every answer but the challenge has an empty body. No answer says why.
 - **W4** The known channels are a list in the code: `whatsapp_cloud`. CM-M5 adds `messenger` and `instagram`, here and in nginx.
+  *Amended by PF-M4b (2026-12-28): still so; which addresses exist is read from the database (022 `contracts/webhook-addresses.md` V).*
 - **W5** At most 20 requests at once (`--limit-concurrency 20`); one more gets 503 from the server. A body is held in one buffer, and its
   signature is computed while it arrives.
 - **W6** `GET /health`, not reachable through nginx: 200 or 503 with
   `{"can_store": bool, "channels_open": n, "signatures_refused_1h": n, "unreadable_1h": n}`. `signatures_refused_1h` counts the answers
   401, and `unreadable_1h` the answers 400. `can_store` is a query as the service's own login:
   `has_column_privilege('inbound_events', 'body', 'INSERT')`.
+  *Amended by PF-M4b (2026-12-28): `channels_open` counts the open addresses that receive. A second report, `/status`, is 022 `contracts/webhook-addresses.md` T.*
 - **W7** An error that nobody foresaw is caught around the whole application: 503, and a log line with its class only.
 - **W8** The process is started as `python -m app.ingress_main`, so that its own code sets the server up: no access log, no server header, at
   most 20 requests, 5 seconds to finish at a stop, and one log format for every line, the server's included. That format never writes an
@@ -51,6 +59,7 @@ X3–X6, Q, H1, T2–T5 and G.
 
 - **D1** The login is `ai_ingress`: LOGIN, no other attribute, a member of nothing. Its only right is INSERT on `provider`,
   `body_sha256`, `body` and `signature_ok` of `inbound_events` ([data-model](../data-model.md) §1).
+  *Amended by PF-M4b (2026-12-28): also on `app_id` and `address_id`, and it may read one view, `open_webhook_addresses` (022 `contracts/webhook-addresses.md` D1).*
 - **D2** Storing goes through `record_inbound()` (020 I1). Its statement becomes `INSERT … ON CONFLICT DO NOTHING`, without a conflict
   target and without `RETURNING`: both would need the right to read (F75). "New" is the number of rows inserted.
 - **D3** Connecting may take 2 seconds and a statement 2 seconds, so every answer comes within 5. The pool has 5 connections, and checks
@@ -70,6 +79,8 @@ X3–X6, Q, H1, T2–T5 and G.
     sender/whatsapp_cloud/access_token     600   mounted nowhere before CM-M2
   ```
   `ai-ingress` gets `secrets/ingress` only, read-only, at `/run/secrets/ingress`. In development the folder is `.secrets/`, ignored by Git.
+  *Amended by PF-M4b (2026-12-28): S1 to S4 are replaced. Secrets are entered in the panel and stored encrypted; the server holds only the key of each
+  service, in `secrets/vault/` (022 `contracts/vault.md` K, S). `set-secret.sh` is gone, and the folders above were never used.*
 - **S2** A channel is open while both its files exist, are readable and are not empty after removing white space around the value.
 - **S3** The files are read on every request, so a new or removed one counts at once.
 - **S4** `scripts/prod/set-secret.sh <channel> <app_secret|verify_token|access_token>` asks for the value without showing it, writes a
@@ -82,9 +93,11 @@ X3–X6, Q, H1, T2–T5 and G.
 - **X1** `infra/nginx/hooks.injazedu.co.conf`, installed by `scripts/prod/sudo/02-nginx-certbot.sh`, which gets a third hostname. The
   script adds what is missing and leaves the two existing sites, their limits file and their certificates unchanged.
 - **X2** One path is forwarded: `= /webhooks/whatsapp_cloud`, GET and POST only. Everything else gets 404. `client_max_body_size 4m`.
+  *Amended by PF-M4b (2026-12-28): one pattern, with the key of 32 letters and digits (022 `contracts/webhook-addresses.md` X2).*
 - **X3** Its own zone, `injazedu_ai_hooks`: 50 requests a second per address, 200 more at once, then 429.
 - **X4** `infra/nginx/injazedu-ai-hooks.conf` (installed in `conf.d`) holds the zone and a log format of its own: time, address, method,
   the forwarded path or `other`, status, sizes and times. Nothing else that the caller wrote is in it: no query, no other path, no header.
+  *Amended by PF-M4b (2026-12-28): the forwarded path is written without its key (022 `contracts/webhook-addresses.md` X4).*
 - **X5** `error_log /dev/null crit` for this server. nginx writes the whole request line of a failed call, the verify token included, at the
   level `error` (F77) and in some failures at `crit` too (F85). The statuses and times in the access log tell what failed.
 - **X6** certbot adds the certificate and the TLS listener only (`--no-redirect`). The redirect is in our file: any call over plain HTTP
@@ -142,9 +155,11 @@ The unit tests repeat Q4 to Q6 inside `make check`. There is no service for exce
 `scripts/prod/ingress-drill.sh`, run by the operator on the server, with the sender `app/scripts/ingress_drill.py`.
 
 - **T1** It refuses if `channel_accounts` or `inbound_events` has a row, or if a secret is set: then the address is in use.
+  *Amended by PF-M4b (2026-12-28): it refuses if an address receives, or if a delivery or a number exists (022 `contracts/webhook-addresses.md` G8). `--short` is G10 there.*
 - **T2** It creates the database `injaz_ai_drill_test` with a copy of the empty table `inbound_events` and its rights, writes two random
   secrets into a temporary folder, and starts `ai-ingress` with both. Its ending, also after an error or Ctrl-C, starts the service with
   its normal settings, drops that database and deletes that folder.
+  *Amended by PF-M4b (2026-12-28): the copy holds the whole empty schema, an app, an address and secrets, encrypted for a key pair of its own (022 `contracts/webhook-addresses.md` G9).*
 - **T3** The sender calls the public address, over HTTPS, with synthetic signed deliveries, and signs with code of its own. The name is looked up
   once, before anything is changed (D-PF-116). In order:
   1. one call per row of W1's table that can be made from outside, and W2;
@@ -190,15 +205,19 @@ The unit tests repeat Q4 to Q6 inside `make check`. There is no service for exce
 - **B7** `app/ingress_main.py`, with everything it imports from `app`, directly or not, may use only: itself,
   `app.application.communication.inbox`, `app.domain.communication.events`, `app.providers.channels.meta_webhook` and
   `app.infrastructure.logging`; and of other libraries only Starlette, SQLAlchemy and Uvicorn. Its image is the shared one; what it loads is this list.
+  *Amended by PF-M4b (2026-12-28): also `app.application.communication.addresses`, `app.infrastructure.vault` and the library `nacl` (022 `contracts/webhook-addresses.md` B7).*
 - **B8** Its log calls follow B4, and name no query, path, header, signature, secret or token either. It never calls `print()`.
+  *Amended by PF-M4b (2026-12-28): nor a key, a sealed or an opened value (022 `contracts/webhook-addresses.md` B8).*
 
 ## N — Never
 
 - **N1** No 200 before the commit, and none for something that is not stored.
 - **N2** No body, signature, token, secret, query or error text in a log, an answer or a health note.
 - **N3** No read of a table by the service, and no call to any other service.
+  *Amended by PF-M4b (2026-12-28): it reads one view, and still no table (022 `contracts/webhook-addresses.md` D1).*
 - **N4** No port of `ai-ingress` on another address than `127.0.0.1`.
 - **N5** No drill while a real number or secret exists.
+  *Amended by PF-M4b (2026-12-28): no drill while an address receives, or a number or delivery exists. A registered app does not stop it (022 `contracts/webhook-addresses.md` G8).*
 
 ## L — Limitations
 
@@ -206,6 +225,7 @@ The unit tests repeat Q4 to Q6 inside `make check`. There is no service for exce
   monitor (PF-M0) can call `https://hooks.injazedu.co/webhooks/whatsapp_cloud`: 403 means open, 404 means closed or gone.
 - **L2** The number of refused signatures is kept in memory and starts again at 0 with the service.
 - **L3** Who set a secret is not recorded before PF-M4b.
+  *Amended by PF-M4b (2026-12-28): it is now, in the history (022 `contracts/channels-panel.md` H).*
 - **L4** Meta's "test" button may send a sample for an invented number. It would be stored and marked "not registered here" (020 D2).
   CM-M2's checklist says so.
 - **L5** Messenger stops sending to a webhook that fails for an hour. That matters from CM-M5 on; WhatsApp keeps trying for 7 days.

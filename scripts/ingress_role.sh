@@ -4,7 +4,8 @@
 #   scripts/ingress_role.sh <database>...      through `make ingress-role` or scripts/prod/ingress-role.sh
 #
 # Postgres is not restarted, and no container gets the password but ai-ingress itself. Adds what is
-# missing to .env and creates the folders for the secrets. Prints no value. Safe to run again.
+# missing to .env. Prints no value. Safe to run again. The channels' secrets are in the database since
+# PF-M4b; scripts/vault_keys.sh makes their keys.
 # DC is the docker compose command to use.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,9 +38,4 @@ for database in "$@"; do
   # On standard input, so that the password is in no argument list.
   { printf '\\set ingress_password %s\n' "$password"; cat infra/postgres/ingress-role.sql; } \
     | $DC exec -T postgres psql -qAt -v ON_ERROR_STOP=1 -U "$(env_value POSTGRES_USER)" -d "$database"
-done
-
-secrets="${INGRESS_SECRETS_ROOT:-.secrets}"
-for folder in "$secrets" "$secrets/ingress" "$secrets/sender"; do
-  [ -d "$folder" ] || { mkdir -m 700 "$folder"; echo "  created ${folder}"; }
 done

@@ -23,6 +23,7 @@ _EXTRA_KEYS = (
     "row_count",
     # CM-M1 (specs/020 contracts/messaging-core.md B4): our own ids, never a provider's number.
     "event_id",
+    "part_id",
     "conversation_id",
     "outbound_id",
     "channel_account_id",

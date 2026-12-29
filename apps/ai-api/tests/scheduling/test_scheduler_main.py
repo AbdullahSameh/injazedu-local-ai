@@ -186,19 +186,22 @@ def test_registry_enqueues_its_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
     # Amended by DE-M1a (2026-12-25, sampling J1): `label_rounds` is the second job.
     # Amended by CM-M1 (2026-12-26, 020 Core D1): `channel_dispatch` is the third. Its mark in Redis
     # is tested in tests/communication/test_dispatch_inbound.py.
+    # Amended by PF-M4b (2026-12-28, 022 Vault C1): `vault_upkeep` is the fourth, with a mark of its
+    # own, tested in tests/communication/test_vault_upkeep.py.
     jobs = scheduler_main.build_registry()
     assert [(job.name, job.interval_s) for job in jobs] == [
         ("retention_daily", 86_400),
         ("label_rounds", 60),
         ("channel_dispatch", 5),
+        ("vault_upkeep", 30),
     ]
     validate_registry(jobs, 5)
 
-    from app.workers.tasks.channels import request_dispatch
+    from app.workers.tasks.channels import request_dispatch, request_upkeep
     from app.workers.tasks.labelling import draw_label_rounds
     from app.workers.tasks.retention import run_retention
 
-    assert jobs[2].send is request_dispatch
+    assert (jobs[2].send, jobs[3].send) == (request_dispatch, request_upkeep)
     actors = ((run_retention, ()), (draw_label_rounds, (1,)))
     for job, (actor, args) in zip(jobs[:2], actors, strict=True):
         broker = StubBroker()

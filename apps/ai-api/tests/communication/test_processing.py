@@ -1,4 +1,8 @@
-"""One delivery (CM-M1-A1; FR-1203…FR-1209, SC-1201; specs/020 contracts/messaging-core.md P, C)."""
+"""One delivery (CM-M1-A1; FR-1203…FR-1209, SC-1201; specs/020 contracts/messaging-core.md P, C).
+
+Amended by PF-M4b (2026-12-28), 022 contracts/deliveries.md C: a delivery is processed in parts, one
+per place, each with its own state and tries. The last section is new.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,9 @@ from typing import Any
 import pytest
 
 from tests.communication.conftest import World, add_account
+from tests.support import channel_rows
 from tests.support.fake_channel import (
+    business_of,
     deliveries,
     delivery,
     message,
@@ -53,7 +59,8 @@ def test_a_first_message_makes_a_person_and_a_conversation(world: World) -> None
         ("message_received", "customer", {"message_id": row.id}),
     ]
     done = world.event(event)
-    assert (done.state, done.attempts, done.parse_complete) == ("processed", 1, True)
+    assert (done.state, done.parse_complete, done.parts_expected) == ("processed", True, 1)
+    assert world.part(event).attempts == 1
     assert (done.process_error, done.body is not None) == (None, True)
 
 
@@ -85,13 +92,13 @@ def test_the_same_delivery_processed_again_changes_nothing(world: World) -> None
     before = _stored(world)
     for _ in range(3):
         world.rows(
-            "UPDATE inbound_events"
+            "UPDATE inbound_event_parts"
             " SET state = 'pending', processed_at = NULL, parse_complete = NULL"
         )
         world.process(event)
     assert _stored(world) == before
     world.process(event)  # Processed: not even a try.
-    assert world.event(event).attempts == 4
+    assert world.part(event).attempts == 4
 
 
 def test_a_person_known_by_phone_keeps_both_addresses(world: World) -> None:
@@ -192,12 +199,13 @@ def test_an_error_leaves_nothing_and_the_fifth_try_is_the_last(world: World) -> 
     )  # fmt: skip
     for tries in range(1, 6):
         world.process(event)
-        row = world.event(event)
+        row = world.part(event)
         assert set(_stored(world).values()) == {0}
         assert (row.attempts, row.process_error) == (tries, "error")
-        assert row.state == ("failed" if tries == 5 else "pending")
+        assert row.state == world.event(event).state == ("failed" if tries == 5 else "pending")
     world.process(event)
-    assert world.event(event).attempts == 5
+    assert world.part(event).attempts == 5
+    assert world.event(event).process_error == "error"
     assert world.event(event).processed_at is None
     assert world.event(event).body is not None
 
@@ -205,41 +213,45 @@ def test_an_error_leaves_nothing_and_the_fifth_try_is_the_last(world: World) -> 
 def test_a_delivery_that_killed_the_worker_each_time_stops_too(world: World) -> None:
     """P1: five tries were counted and none came to its end."""
     event = world.record(delivery(world.external_id, message(world.person)))
-    world.rows("UPDATE inbound_events SET attempts = 5")
+    world.split()
+    world.rows("UPDATE inbound_event_parts SET attempts = 5")
     world.process(event)
-    row = world.event(event)
+    row = world.part(event)
     assert (row.state, row.process_error, row.attempts) == ("failed", "error", 6)
     assert _stored(world)["messages"] == 0
 
 
 def test_an_error_that_passes_is_forgotten(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     event = world.record(delivery(world.external_id, message(world.person)))
+    world.split()
     with monkeypatch.context() as patch:
         patch.setattr(world.channel, "parse", lambda body: 1 / 0)
         world.process(event)
-    assert world.event(event).process_error == "error"
+    assert world.part(event).process_error == "error"
     world.process(event)
-    row = world.event(event)
+    row = world.part(event)
     assert (row.state, row.process_error, row.attempts) == ("processed", None, 2)
+    assert (world.event(event).state, world.event(event).process_error) == ("processed", None)
 
 
 # --- Organisations and accounts ---
 
 
 def test_a_delivery_in_the_wrong_organisation_is_refused(world: World, second: World) -> None:
-    """P3, ISS-64: a forged pair of organisation and delivery."""
+    """P3, ISS-64, MTD-19: a forged pair of organisation and part."""
     event = world.record(delivery(second.external_id, message(world.person)))
-    world.process(event)
+    world.split()
+    world.process_part(second.part(event).id)
     assert set(_stored(world).values()) == {0}
-    assert world.event(event).state == "pending"
+    assert (world.event(event).state, second.part(event).attempts) == ("pending", 0)
     second.process(event)
     assert world.event(event).state == "processed"
     assert world.one("SELECT DISTINCT tenant_id FROM messages") == second.tenant
 
 
 def test_a_partly_unknown_delivery_can_be_processed_again(world: World) -> None:
-    """P4."""
-    later = "not-yet"
+    """P4, as 022 U3 says it: the next look finds the owner. No row is reset for it."""
+    later = "77777"
     event = world.record(
         deliveries(
             delivery(world.external_id, message(world.person, "known")),
@@ -251,9 +263,12 @@ def test_a_partly_unknown_delivery_can_be_processed_again(world: World) -> None:
     row = world.event(event)
     assert (row.state, row.process_error) == ("unroutable", "unknown_account")
 
-    account, external_id = add_account(world.migrator, world.tenant)
-    world.rows("UPDATE channel_accounts SET external_id = :e WHERE id = :a", e=later, a=account)
-    world.rows("UPDATE inbound_events SET state = 'pending', process_error = NULL")
+    with world.migrator.begin() as conn:
+        waba = channel_rows.add_waba(conn, world.tenant, waba_id=business_of(later))
+        channel_rows.connect(conn, world.tenant, waba, world.meta_app)
+        channel_rows.add_number(conn, world.tenant, waba, external_id=later)
+    world.age("inbound_events", event, dispatched_at=3601)
+    world.split()
     world.process(event)
     assert world.event(event).state == "processed"
     texts = world.rows("SELECT text FROM messages ORDER BY id")

@@ -1,5 +1,9 @@
 """Who may do what with the messaging tables, through each real login, with a statement for every
-refusal (FR-1221, FR-1232; specs/020 data-model.md §7)."""
+refusal (FR-1221, FR-1232; specs/020 data-model.md §7).
+
+Amended by PF-M4b (2026-12-28), 022 data-model §6: the panel changes a number column by column, and
+the worker writes how a delivery was split. `test_privileges_0021.py` asks for every column.
+"""
 
 from __future__ import annotations
 
@@ -30,8 +34,8 @@ HELD = {
         "messages": READ, "message_status_events": READ, "policy_decisions": READ,
         "message_attachments": READ, "message_templates": READ, "contact_identities": READ,
         "channel_threads": READ,
-        "channel_accounts": CHANGE, "contacts": CHANGE, "conversations": CHANGE, "labels": CHANGE,
-        "quick_replies": CHANGE,
+        "channel_accounts": ADD,  # And some columns.
+        "contacts": CHANGE, "conversations": CHANGE, "labels": CHANGE, "quick_replies": CHANGE,
         "conversation_labels": {"SELECT", "INSERT", "DELETE"},
     },
 }  # fmt: skip
@@ -39,6 +43,7 @@ HELD = {
 COLUMNS = {
     "inbound_events": {
         "state", "dispatched_at", "processed_at", "attempts", "process_error", "parse_complete",
+        "parts_expected", "unowned_reasons",
     },
     "outbound_messages": {
         "send_state", "delivery_state", "provider_message_id", "error_code", "attempts",

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The proof that no secret and no customer's words reach a log of the public webhook service, whatever
-# fails (PF-M4a, EC-8; specs/021-pf-m4a-public-ingress/contracts/ingress.md Q).
+# fails (PF-M4a, EC-8; specs/021-pf-m4a-public-ingress/contracts/ingress.md Q; and since PF-M4b also no
+# key, no sealed value and no key of an address: specs/022 contracts/webhook-addresses.md Q).
 #
-#   make check-ingress-logs            about a minute and a half; development only
+#   make check-ingress-logs            about two minutes; development only
 #
 # It starts the real image, a Postgres with the real migrations and nginx 1.24 with the real files, on a
 # network of their own. Everything is removed afterwards. It plants words, causes every failure of Q1–Q5,
-# and searches all logs of all three. Then it switches off the two protections, and the same search must
+# Q7 and Q8, and searches all logs of all three. Then it switches off the two protections, and the same search must
 # find the words: a search that cannot fail proves nothing. (Q6 is tests/communication/test_ingress_logs.py.)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -21,12 +22,10 @@ cleanup() {
 trap cleanup EXIT
 
 secret() { python3 -I -c 'import secrets; print(secrets.token_hex(16))'; }
-signs_with="planted-app-$(secret)" token="planted-token-$(secret)" db_password="$(secret)$(secret)"
+db_login_value="$(secret)$(secret)"
 words="planted-words-$(secret)" wrong_password="planted-password-$(secret)"
 body="{\"text\": \"$words\"}"
 sign() { printf '%s' "$1" | openssl dgst -sha256 -hmac "$signs_with" | awk '{print $NF}'; }
-signature="$(sign "$body")"
-planted=("$signs_with" "$token" "$db_password" "$words" "$wrong_password" "$signature")
 failed=0
 
 say() { printf '  %-58s %s\n' "$1" "$2"; }
@@ -45,19 +44,40 @@ docker run -d --name "$n-postgres" --network "$n" --network-alias postgres \
 psql() { docker exec -i "$n-postgres" psql -qAt -v ON_ERROR_STOP=1 -U postgres "$@"; }
 # Over TCP: while the first start prepares the cluster, it listens on its socket only.
 until docker exec "$n-postgres" pg_isready -qh 127.0.0.1; do sleep 0.5; done
-{ printf '\\set ingress_password %s\n' "$db_password"; cat infra/postgres/ingress-role.sql; } | psql >/dev/null
+{ printf '\\set ingress_password %s\n' "$db_login_value"; cat infra/postgres/ingress-role.sql; } | psql >/dev/null
 docker run --rm --network "$n" -e DATABASE_URL=x -e REDIS_URL=x \
   -e MIGRATOR_DATABASE_URL=postgresql+psycopg://ai_migrator:x@postgres/postgres \
   "$image" alembic upgrade head >/dev/null 2>&1
 
-mkdir -p "$work/secrets/whatsapp_cloud"
-printf '%s' "$signs_with" > "$work/secrets/whatsapp_cloud/app_secret"
-printf '%s' "$token" > "$work/secrets/whatsapp_cloud/verify_token"
-chmod -R a+rX "$work"
-docker run -d --name "$n-ingress" --network "$n" --network-alias ingress --user 1000:1000 --read-only \
+# One address with a key and secrets of its own, made as the drill makes them. The first app secret
+# becomes the former one, and a second takes its place: both must stay out of the logs.
+mkdir "$work/drill"
+chmod a+rX "$work"
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$work/drill:/drill" -e PYTHONDONTWRITEBYTECODE=1 \
+  "$image" python -m app.scripts.ingress_drill_setup /drill | psql >/dev/null
+former="$(cat "$work/drill/address/app_secret")" token="$(cat "$work/drill/address/verify_token")"
+path="$(cat "$work/drill/address/path")" signs_with="planted-app-$(secret)"
+key_file="$(ls "$work"/drill/vault/ingress/*.key)"
+public="$(psql -c "SELECT encode(public_key, 'hex') FROM vault_keys")"
+sealed="$(docker run --rm --network none "$image" python -c "
+import sys
+from nacl.public import PublicKey, SealedBox
+print(SealedBox(PublicKey(bytes.fromhex(sys.argv[1]))).encrypt(sys.argv[2].encode()).hex())" "$public" "$signs_with")"
+psql >/dev/null <<SQL
+UPDATE vault_secrets SET valid_until = now() + interval '7 days' WHERE kind = 'app_secret';
+INSERT INTO vault_secrets (kind, app_id, fingerprint) SELECT 'app_secret', id, '00000000' FROM meta_apps;
+INSERT INTO vault_sealed (secret_id, key_id, sealed) SELECT s.id, k.id, '\x$sealed' FROM vault_secrets s, vault_keys k
+WHERE s.kind = 'app_secret' AND s.valid_until IS NULL;
+SQL
+signature="$(sign "$body")"
+planted=("$signs_with" "$former" "$token" "$db_login_value" "$words" "$wrong_password" "$signature" "${path##*/}" "$(cat "$key_file")")
+while IFS= read -r value; do planted+=("$value"); done < <(psql -c "SELECT encode(sealed, 'hex') FROM vault_sealed")
+[ "${#planted[@]}" -eq 12 ] || { echo "the planted values are not complete" >&2; exit 1; }
+
+docker run -d --name "$n-ingress" --network "$n" --network-alias ingress --user "$(id -u):$(id -g)" --read-only \
   --cap-drop ALL --security-opt no-new-privileges:true --memory 192m \
-  -v "$work/secrets:/run/secrets/ingress:ro" \
-  -e "DATABASE_URL=postgresql+psycopg://ai_ingress:$db_password@postgres/postgres" \
+  -v "$work/drill/vault/ingress:/run/secrets/vault:ro" \
+  -e "DATABASE_URL=postgresql+psycopg://ai_ingress:$db_login_value@postgres/postgres" \
   "$image" python -m app.ingress_main >/dev/null
 
 # The real nginx files. Changed: the address of the service, and the TLS listener that certbot adds.
@@ -87,7 +107,7 @@ site_curl() {
   curl -sk --max-time 25 --resolve "hooks.injazedu.co:$https:127.0.0.1" \
     --resolve "hooks.injazedu.co:$http:127.0.0.1" "$@"
 }
-hook="https://hooks.injazedu.co:$https/webhooks/whatsapp_cloud"
+hook="https://hooks.injazedu.co:$https$path"
 status() { site_curl -o /dev/null -w '%{http_code}' "$@" || true; }
 post() { status -X POST -H "X-Hub-Signature-256: sha256=$signature" --data-binary "$body" "$@" "$hook"; }
 query="hub.mode=subscribe&hub.challenge=$words&hub.verify_token"
@@ -97,22 +117,28 @@ until [ "$(shake "")" = 200 ]; do sleep 0.5; done
 echo "== Q1 the first call"
 expect "the right token" 200 "$(shake "")"
 expect "a wrong token" 403 "$(shake x)"
-plain="http://hooks.injazedu.co:$http/webhooks/whatsapp_cloud?$query=$token"
+plain="http://hooks.injazedu.co:$http$path?$query=$token"
 expect "over plain HTTP" "301 https://hooks.injazedu.co/" "$(site_curl -o /dev/null -w '%{http_code} %{redirect_url}' "$plain")"
 expect "the token in another path" 404 "$(status "https://hooks.injazedu.co:$https/$token?x=$token")"
+expect "the address without its key" 404 "$(status "https://hooks.injazedu.co:$https/webhooks/whatsapp_cloud?$query=$token")"
+expect "an invented key" 404 "$(status "${hook%/*}/$(secret)?$query=$token")"
+expect "a key that is too long" 404 "$(status "${hook}x?$query=$token")"
 expect "a delivery" 200 "$(post)"
+expect "one signed with the former secret" 200 "$(status -H "X-Hub-Signature-256: sha256=$(signs_with="$former" sign "$body ")" --data-binary "$body " "$hook")"
 expect "a delivery with a wrong signature" 401 "$(status -H "X-Hub-Signature-256: sha256=$(sign x)" --data-binary "$body" "$hook")"
 
 echo "== Q3 callers who misbehave"
 head -c 5000000 /dev/zero > "$work/long"
 expect "5 MB" 413 "$(status -H "X-Hub-Signature-256: sha256=$signature" --data-binary "@$work/long" "$hook")"
 head -c 3000000 /dev/zero > "$work/long"
-expect "3 MB without a signature" 401 "$(status --data-binary "@$work/long" "$hook")"
-python3 -I - "$http" "$https" "$token" "$words" "$signature" <<'PY'
+# 502 is right too: the service answers without reading the body, and nginx may still be sending it (022 webhook-addresses Q).
+unsigned="$(status --data-binary "@$work/long" "$hook")"
+expect "3 MB without a signature" 401 "${unsigned/502/401}"
+python3 -I - "$http" "$https" "$token" "$words" "$signature" "$path" <<'PY'
 import socket, ssl, sys
-http, https, token, words, signature = sys.argv[1:]
+http, https, token, words, signature, path = sys.argv[1:]
 context = ssl._create_unverified_context()
-path = f"/webhooks/whatsapp_cloud?hub.verify_token={token}"
+path = f"{path}?hub.verify_token={token}"
 for data in (
     f"POST {path} HTTP/1.1\r\nHost: hooks.injazedu.co\r\nX-Hub-Signature-256: sha256={signature}\r\n"
     f"Content-Length: 9000\r\n\r\n{words}",          # Hangs up half-way.
@@ -146,7 +172,7 @@ psql -c "GRANT INSERT (body) ON inbound_events TO ai_ingress"
 drop="SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ai_ingress'"
 psql -c "ALTER ROLE ai_ingress NOLOGIN" -c "$drop" >/dev/null;    expect "the login is closed" 503 "$(post)"
 psql -c "ALTER ROLE ai_ingress LOGIN"
-docker run --rm --network "$n" -v "$work/secrets:/run/secrets/ingress:ro" --name "$n-wrong" -d \
+docker run --rm --network "$n" -v "$work/drill/vault/ingress:/run/secrets/vault:ro" --user "$(id -u):$(id -g)" --name "$n-wrong" -d \
   -e "DATABASE_URL=postgresql+psycopg://ai_ingress:$wrong_password@postgres/postgres" \
   "$image" python -m app.ingress_main >/dev/null
 sleep 2
@@ -170,6 +196,27 @@ with psycopg.connect(os.environ['DATABASE_URL'].replace('+psycopg', '')) as c:
     except psycopg.DataError as e: print(type(e).__name__)"
 }
 expect "JSON that it cannot read" InvalidTextRepresentation "$(bad_json)"
+psql -c "ALTER TABLE inbound_events DROP CONSTRAINT planted"
+
+echo "== Q7, Q8 the key or a sealed value is broken"
+restart() { # The service keeps an opened list, so that each case starts it again.
+  docker restart -t 5 "$n-ingress" >/dev/null
+  until docker exec "$n-ingress" python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8080/health')" 2>/dev/null; do sleep 0.5; done
+  reload
+}
+good="$(cat "$key_file")"
+for broken in "" "${good}00" "$(secret)$(secret)"; do
+  printf '%s' "$broken" > "$key_file"; restart
+  expect "a key file with ${#broken} characters that does not fit" 404 "$(post)"
+done
+mv "$key_file" "$key_file.gone"; restart; expect "no key file" 404 "$(post)"; mv "$key_file.gone" "$key_file"
+printf '%s' "$good" > "$key_file"
+psql -c "UPDATE vault_sealed SET sealed = sealed || '\x00'"; restart; expect "damaged sealed values" 404 "$(post)"
+psql -c "UPDATE vault_sealed SET sealed = substr(sealed, 1, length(sealed) - 1)"; restart; expect "repaired" 200 "$(post)"
+psql -c "REVOKE SELECT ON open_webhook_addresses FROM ai_ingress"
+docker restart -t 5 "$n-ingress" >/dev/null; sleep 2; reload
+expect "the addresses cannot be read" 503 "$(post)"
+psql -c "GRANT SELECT ON open_webhook_addresses TO ai_ingress"; restart
 
 echo "== Q2 the service fails"
 docker pause "$n-ingress" >/dev/null;    expect "frozen" 504 "$(shake "")"; docker unpause "$n-ingress" >/dev/null

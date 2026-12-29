@@ -194,9 +194,10 @@ class OldAddressesTest extends TestCase
             ],
             // Amended by DE-M1a (2026-12-25), FR-1126: the Labelling group.
             'Labelling' => ['/admin/injazedu/labelling', '/admin/injazedu/label-rounds'],
-            'Organisation' => ['/admin/injazedu/members', '/admin/injazedu/roles', '/admin/injazedu/security', '/admin/injazedu/audit-history'],
+            // Amended by PF-M4b (2026-12-28), FR-1427: Channels, and Meta apps under Platform.
+            'Organisation' => ['/admin/injazedu/members', '/admin/injazedu/roles', '/admin/injazedu/security', '/admin/injazedu/audit-history', '/admin/injazedu/channels'],
             'Platform' => [
-                '/admin/injazedu/organisations', '/admin/injazedu/users',
+                '/admin/injazedu/organisations', '/admin/injazedu/users', '/admin/injazedu/meta-apps',
                 '/admin/injazedu/permissions', '/admin/injazedu/features', '/admin/injazedu/system-security',
                 '/admin/injazedu/system-health', '/admin/injazedu/system-audit-history', '/admin/injazedu/model-profiles',
             ],

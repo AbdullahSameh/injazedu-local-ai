@@ -4,11 +4,14 @@ namespace App\Support;
 
 use App\Models\AuditEvent;
 use App\Models\Capability;
+use App\Models\ChannelNumber;
 use App\Models\Feature;
+use App\Models\MetaApp;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Models\WhatsappAccount;
 
 /**
  * The names behind the ids of one page of audit events, each kind read once (PF-M3.2, D-PF-91; contracts/audit-history.md
@@ -32,6 +35,15 @@ final class AuditNames
     /** @var array<int, string> */
     private array $organisations;
 
+    /** @var array<int, string> */
+    private array $apps;
+
+    /** @var array<int, string> */
+    private array $accounts;
+
+    /** @var array<int, string> */
+    private array $numbers;
+
     /** @var array<string, string>|null */
     private ?array $permissions = null;
 
@@ -41,7 +53,7 @@ final class AuditNames
     /** @param iterable<AuditEvent> $events */
     public function __construct(iterable $events, private readonly ?Tenant $organisation = null)
     {
-        $people = $roles = $organisations = [];
+        $people = $roles = $organisations = $apps = $accounts = $numbers = [];
         foreach ($events as $event) {
             $people[] = $event->actor_user_id;
             $people[] = $event->subject_type === 'user' ? $event->subject_id : null;
@@ -53,7 +65,14 @@ final class AuditNames
             foreach (['role_id', 'from_role_id', 'to_role_id'] as $key) {
                 $roles[] = self::id($event, $key);
             }
+            // PF-M4b (022 contracts/channels-panel.md H).
+            $apps[] = self::appId($event);
+            $accounts[] = self::accountId($event);
+            $numbers[] = self::numberId($event);
         }
+        $this->apps = $this->namesOfApps(self::ids($apps));
+        $this->accounts = $this->namesOfChannelRows(WhatsappAccount::class, 'name', self::ids($accounts));
+        $this->numbers = $this->namesOfChannelRows(ChannelNumber::class, 'display_name', self::ids($numbers));
         $this->people = $this->namesOfPeople(self::ids($people));
         $this->roles = $this->namesOfRoles(self::ids($roles));
         $this->organisations = $organisation
@@ -95,6 +114,37 @@ final class AuditNames
     public function organisation(?int $id): string
     {
         return self::shown($this->organisations, $id);
+    }
+
+    /** PF-M4b: today's name of the Meta app an event is about. */
+    public function app(AuditEvent $event): string
+    {
+        return self::shown($this->apps, self::appId($event));
+    }
+
+    public function account(AuditEvent $event): string
+    {
+        return self::shown($this->accounts, self::accountId($event));
+    }
+
+    public function number(AuditEvent $event): string
+    {
+        return self::shown($this->numbers, self::numberId($event));
+    }
+
+    private static function appId(AuditEvent $event): ?int
+    {
+        return $event->subject_type === 'meta_app' ? $event->subject_id : self::id($event, 'app_id');
+    }
+
+    private static function accountId(AuditEvent $event): ?int
+    {
+        return $event->subject_type === 'whatsapp_account' ? $event->subject_id : self::id($event, 'account_id');
+    }
+
+    private static function numberId(AuditEvent $event): ?int
+    {
+        return $event->subject_type === 'channel_number' ? $event->subject_id : null;
     }
 
     public function permission(string $key): string
@@ -164,6 +214,32 @@ final class AuditNames
         return TenantRole::query()->withoutGlobalScopes()->whereKey($ids)
             ->when($this->organisation, fn ($query) => $query->where('tenant_id', $this->organisation->getKey()))
             ->get()->mapWithKeys(fn (TenantRole $role): array => [$role->getKey() => $role->label()])->all();
+    }
+
+    /**
+     * An organisation reads the names of its own apps and of the platform's apps it was given (022 H5).
+     *
+     * @param  list<int>  $ids
+     * @return array<int, string>
+     */
+    private function namesOfApps(array $ids): array
+    {
+        return $ids === [] ? [] : MetaApp::query()->whereKey($ids)
+            ->when($this->organisation, fn ($query) => $query->whereHas('access',
+                fn ($query) => $query->where('tenant_id', $this->organisation->getKey())))
+            ->pluck('name', 'id')->all();
+    }
+
+    /**
+     * @param  class-string<\App\Models\ChannelRow>  $model
+     * @param  list<int>  $ids
+     * @return array<int, string>
+     */
+    private function namesOfChannelRows(string $model, string $column, array $ids): array
+    {
+        return $ids === [] ? [] : $model::query()->whereKey($ids)
+            ->when($this->organisation, fn ($query) => $query->where('tenant_id', $this->organisation->getKey()))
+            ->pluck($column, 'id')->all();
     }
 
     /** The people with a membership row in the organisation, active or ended, as a subquery of ids. */

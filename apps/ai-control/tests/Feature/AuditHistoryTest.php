@@ -8,12 +8,14 @@ use App\Models\Tenant;
 use App\Models\TenantFeature;
 use App\Models\TenantRole;
 use App\Models\User;
+use App\Services\MetaAppService;
 use App\Support\Audit;
 use App\Support\AuditSentence;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\SeedsAuditEvents;
+use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Support\SignsIn;
 use Tests\TestCase;
 
@@ -26,6 +28,7 @@ class AuditHistoryTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsAuditEvents;
+    use SeedsChannels;
     use SignsIn;
 
     private const ADDRESS = '/admin/injazedu/audit-history';
@@ -79,6 +82,10 @@ class AuditHistoryTest extends TestCase
                     $kind === 'method' => 'app',
                     $kind === 'scope' => 'own',
                     $kind === 'keys' => ['alerts.view'],
+                    // Amended by PF-M4b (2026-12-28), FR-1439.
+                    $kind === 'fingerprint' => '0a1b2c3d',
+                    $kind === 'secret_kind' => 'access_token',
+                    $kind === 'reader' => 'worker',
                 };
             }
             $this->event($action, $tenant, $this->superAdmin, $metadata, 'user', $this->outsider->id);
@@ -169,6 +176,31 @@ class AuditHistoryTest extends TestCase
         $this->page()->assertTableColumnStateSet('what', "Added \u{2068}Rana Member\u{2069} as #{$role->id}", $event)->assertDontSee('Foreign Role');
     }
 
+    /** PF-M4b T1448 (H2, H5): a platform app has its name in the events of an organisation that got it, and in no other's. */
+    public function test_the_name_of_a_platform_app_is_for_those_who_got_it(): void
+    {
+        $second = $this->tenant('leakage-two');
+        $shared = $this->app_(null, $this->superAdmin, 'Shared app');
+        $foreign = $this->app_($second, $this->superAdmin, 'Foreign app');
+        $theirs = $this->account($this->superAdmin, $second, $foreign, 'Foreign account');
+        app(MetaAppService::class)->give($this->superAdmin, $shared, $this->tenant());
+        $given = AuditEvent::where('action', 'meta_app.given')->latest('id')->first();
+        $this->owner();
+        $this->page()->assertTableColumnStateSet('what', "Given the Meta app \u{2068}Shared app\u{2069}", $given)
+            ->assertTableColumnStateSet('who', 'Platform', $given)->filterTable('kind', 'channels')->assertCanSeeTableRecords([$given]);
+        // After it is withdrawn, the history still says which app it was.
+        app(MetaAppService::class)->withdraw($this->superAdmin, $shared, $this->tenant());
+        $withdrawn = AuditEvent::where('action', 'meta_app.withdrawn')->latest('id')->first();
+        $this->page()->assertTableColumnStateSet('what', "Withdrew the Meta app \u{2068}Shared app\u{2069}", $withdrawn);
+        // An id of something that is not this organisation's stays a number.
+        $forged = $this->event('whatsapp_connection.added', $this->tenant(), $this->superAdmin, ['account_id' => $theirs->id, 'app_id' => $foreign->id]);
+        $this->page()->assertTableColumnStateSet('what', "Connected the WhatsApp account #{$theirs->id} through #{$foreign->id}", $forged)
+            ->assertDontSee('Foreign app')->assertDontSee('Foreign account');
+        // The other organisation has never seen the shared one.
+        $this->openPanel($this->member('Second Owner', 'owner', $second), $second);
+        $this->page()->assertDontSee('Shared app')->assertSee('Foreign app');
+    }
+
     public function test_the_person_filter_offers_the_organisations_people_and_a_forged_one_matches_nothing(): void
     {
         $member = $this->member('Rana Member');
@@ -197,7 +229,8 @@ class AuditHistoryTest extends TestCase
         $this->owner();
         $offered = $this->page()->instance()->getTable()->getFilter('kind')->getFormField()->getOptions();
         // Amended by DE-M1a (2026-12-25), FR-1128: a label round belongs to its organisation.
-        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling'], array_values($offered));
+        // Amended by PF-M4b (2026-12-28), FR-1439: and so do its channels.
+        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling', 'Channels'], array_values($offered));
         $this->assertSame(AuditSentence::ORGANISATION_GROUPS, array_keys($offered));
     }
 

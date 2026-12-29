@@ -49,7 +49,12 @@ QUEUES: tuple[str, ...] = (
     "moderation_attention",
     "moderation_classify",
 )
-JOBS: tuple[str, ...] = ("retention_daily", "label_rounds", "channel_dispatch")
+JOBS: tuple[str, ...] = (
+    "retention_daily",
+    "label_rounds",
+    "channel_dispatch",
+    "vault_upkeep",
+)
 
 # H3, H4: every note code, with exactly the fields it carries.
 NOTE_FIELDS: dict[str, tuple[str, ...]] = {
@@ -91,6 +96,9 @@ NOTE_FIELDS: dict[str, tuple[str, ...]] = {
     "events_unroutable": ("count",),
     "sends_waiting": ("count", "oldest_s"),
     "sends_unconfirmed": ("count",),
+    # PF-M4b (specs/022 contracts/webhook-addresses.md H3).
+    "secrets_unreadable": ("count",),
+    "tokens_ending": ("count",),
 }
 
 # The queues each worker part answers for (`--queues` in infra/docker-compose.yml).
@@ -319,6 +327,8 @@ def _messaging(report: ComponentReport | None) -> Verdict:
             ("events_unroutable", None),
             ("sends_waiting", "sends_oldest_s"),
             ("sends_unconfirmed", None),
+            ("secrets_unreadable", None),
+            ("tokens_ending", None),
         )
         if found[code]
     ]

@@ -1,5 +1,7 @@
 """The contract of a channel (CM-M1-E3; FR-1229, FR-1230; specs/020 contracts/messaging-core.md A).
-CM-M2's WhatsApp channel joins `CHANNELS_UNDER_TEST` and passes the same checks."""
+CM-M2's WhatsApp channel joins `CHANNELS_UNDER_TEST` and passes the same checks.
+
+Amended by PF-M4b (2026-12-28), 022 contracts/deliveries.md P1–P4: places instead of accounts."""
 
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ from app.domain.communication.events import (
     Accepted,
     InboundMessage,
     OtherEvent,
+    Place,
     Reaction,
     Rejected,
     SendRequest,
@@ -27,6 +30,7 @@ from app.providers.channels.registry import CHANNELS
 from tests.support.fake_channel import (
     SIGNATURE_HEADER,
     FakeChannel,
+    business_of,
     deliveries,
     delivery,
     message,
@@ -82,7 +86,8 @@ def test_parse_reads_every_kind_and_changes_nothing(channel: FakeChannel) -> Non
     assert {address.kind for address in first.addresses} == {"wa_bsuid", "phone"}
     assert first.occurred_at.tzinfo is not None
     assert parsed.complete
-    assert channel.accounts(body) == {"100", "200"}
+    assert channel.places(body) == {Place(business_of(n), n) for n in ("100", "200")}
+    assert {event.place for event in parsed.events} == channel.places(body)
     assert channel.parse(body) == parsed
     assert json.dumps(body) == before
 
@@ -98,10 +103,23 @@ def test_an_unknown_kind_is_kept_and_the_body_is_not_complete(channel: FakeChann
 
 @pytest.mark.parametrize("body", [{}, {"entries": 1}, {"entries": [{}]}, {"entries": [None]}])
 def test_a_foreign_body_is_unreadable_and_says_nothing(channel: FakeChannel, body: dict) -> None:
-    for read in (channel.parse, channel.accounts):
+    for read in (channel.parse, channel.places):
         with pytest.raises(UnreadableBody) as error:
             read(body)
         assert str(error.value) == ""
+
+
+def test_a_place_is_named_also_without_an_event_or_a_number(channel: FakeChannel) -> None:
+    """022 P2, P3."""
+    body = deliveries(
+        delivery("100", business="1"),
+        delivery("100", message(PERSON), business="2"),
+        delivery(None, {"type": "account_update"}, business="3"),
+    )
+    assert channel.places(body) == {Place("1", "100"), Place("2", "100"), Place("3", None)}
+    news = channel.parse(body).events[-1]
+    assert isinstance(news, OtherEvent) and news.account is None
+    assert "100" not in repr(Place("1", "100")) and "1" not in repr(Place("1", None))
 
 
 async def test_every_scripted_outcome_and_the_count_of_calls() -> None:

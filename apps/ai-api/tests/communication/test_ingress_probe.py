@@ -13,12 +13,11 @@ import pytest
 from app.application.health_parts import STOPPED, UNKNOWN, WORKING, Verdict, _ingress, note
 from app.application.health_service import ComponentState, ProbeSpec, run_health_check
 from app.application.probes import ingress as probe
-from app.ingress_main import Ingress
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from tests.communication.conftest import World, role_url
-from tests.support.ingress import client
+from tests.support.ingress import client, service
 
 TOLD = {"can_store": True, "channels_open": 0, "signatures_refused_1h": 0, "unreadable_1h": 0}
 
@@ -107,8 +106,8 @@ async def test_it_works(engine: AsyncEngine, world: World) -> None:
 async def test_the_real_service_gives_the_report_that_is_read(
     engine: AsyncEngine, tmp_path: Path
 ) -> None:
-    service = Ingress(role_url("ai_ingress").render_as_string(hide_password=False), tmp_path)
-    async with client(service) as http:
+    ingress = service(role_url("ai_ingress"), tmp_path)
+    async with client(ingress) as http:
         told = (await http.get("/health")).json()
-    await service.close()
+    await ingress.close()
     assert told == TOLD

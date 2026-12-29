@@ -43,6 +43,7 @@ class ChannelAdapter(Protocol):
   removes `\u0000`, inserts, and ignores a repeated one. It returns whether the row is new.
   *Amended by PF-M4a (2026-12-27): the statement is `INSERT … ON CONFLICT DO NOTHING`, without a conflict target and without
   `RETURNING`, because `ai_ingress` may not read (021 F75). "New" is the number of rows inserted. The behaviour is the same.*
+  *Amended by PF-M4b (2026-12-28): it also takes the app and the address, and a repeat is recognised within one app (022 `contracts/webhook-addresses.md` D2).*
 - **I2** It is called only after the signature was found valid. PF-M4a's ingress calls it; in CM-M1 only tests do.
 
 ## D — The dispatcher
@@ -60,6 +61,9 @@ class ChannelAdapter(Protocol):
   | accounts of more than one organisation | `unroutable`, `several_organisations` |
   | at least one known account, of one organisation | `dispatched_at = now()`, and after the commit `process_inbound_event(tenant_id, id)` |
 
+  *Amended by PF-M4b (2026-12-28): replaced by 022 `contracts/deliveries.md` F and D. A delivery is split into places, each with its own organisation, so several organisations in
+  one delivery are normal; an unowned place is looked at again.*
+
 - **D3** **Replies.** For each active organisation, in its own context: up to 100 replies that are `queued`, due (`not_before`),
   the first open one of their conversation, and not handed out in the last 60 s. After the commit: `send_outbound(tenant_id, id)`.
 - **D4** In the same pass, a reply that is `sending` for more than two minutes becomes `unknown`.
@@ -74,8 +78,10 @@ class ChannelAdapter(Protocol):
   and set the state. All of it or nothing.
 - **P3** It finds the accounts again. One that belongs to another organisation raises `TenantSubjectMismatch`: nothing is applied,
   and only the ids are logged.
+  *Amended by PF-M4b (2026-12-28): replaced by 022 `contracts/deliveries.md` C. The task is `process_inbound_part(tenant_id, part_id)`.*
 - **P4** With an account that is unknown beside known ones, the known parts are applied, and the row becomes `unroutable`. Set
   back to `pending` after the account exists, it is processed again, and nothing doubles.
+  *Amended by PF-M4b (2026-12-28): nobody sets a row back any more; the dispatcher looks again by itself for 7 days, and on request at any age (022 `contracts/deliveries.md` D1, U).*
 - **P5** On an error everything is rolled back, and `process_error = 'error'` is stored in a transaction of its own. After the
   fifth try the state is `failed`.
 - **P6** `parse_complete` is `ParsedBody.complete` and "every event was one that this version applies, and found what it needed".
@@ -164,6 +170,9 @@ class ChannelAdapter(Protocol):
   | a delivery is `failed` or `unroutable`; a reply became `unknown` in the last 24 hours; or a delivery or due reply waits more than 2 minutes | attention | the notes below that are not zero |
   | otherwise | working | `events_waiting` if any |
 
+  *Amended by PF-M4b (2026-12-28): an unowned delivery counts for 7 days only (022 `contracts/deliveries.md` U4), and two notes more: `secrets_unreadable` and `tokens_ending`
+  (022 `contracts/webhook-addresses.md` H3).*
+
 - **H3** Replies are counted per organisation, in its context, so that PF-M5 changes nothing here.
 
 | Code | English | Arabic |
@@ -194,4 +203,5 @@ class ChannelAdapter(Protocol):
 - **L3** A failed or unroutable delivery can be tried again only by the operator's database access until CM-M4's list. Nothing
   real can arrive before PF-M4a.
 - **L4** A delivery for two organisations is not processed. To be solved before two real organisations share one Meta app.
+  *Amended by PF-M4b (2026-12-28): solved (022 `contracts/deliveries.md`).*
 - **L5** Edited and deleted messages of a customer are not handled; their delivery is "not fully read". CM-M2 decides.
