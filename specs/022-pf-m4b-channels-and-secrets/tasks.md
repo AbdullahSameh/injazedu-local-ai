@@ -330,12 +330,12 @@ task.
 ## Phase 11: The operator's steps
 
 - [X] T1473 **(operator)** Close PF-M4a: T1342 (the search for the token), then the agent does T1343 and T1344.
-- [ ] T1474 **(operator)** Commit, open the PR and merge.
-- [ ] T1475 **(operator, O5)** The key folders, the deploy alone, the keys (quickstart §2, step 2). The agent runs the read-only checks of step 3.
-- [ ] T1476 **(operator, O6)** The nginx step. The agent checks from outside: the new address and the old one give 404, the other sites are as before.
-- [ ] T1477 **(operator, O7)** The short drill (SC-1410), and the search for its token. The agent records it.
-- [ ] T1478 The next day, the agent reads production again (SC-1413).
-- [ ] T1479 Update the status in `CLAUDE.md`, the runbook §2, master plan §14.4 and `spec.md`. **O3 (b), the real values, is entered when CM-M0 has
+- [X] T1474 **(operator)** Commit, open the PR and merge. *(2026-12-29, `093f527`, PR #38.)*
+- [X] T1475 **(operator, O5)** The key folders, the deploy alone, the keys (quickstart §2, step 2). The agent runs the read-only checks of step 3.
+- [X] T1476 **(operator, O6)** The nginx step. The agent checks from outside: the new address and the old one give 404, the other sites are as before.
+- [X] T1477 **(operator, O7)** The short drill (SC-1410), and the search for its token. The agent records it.
+- [X] T1478 The next day, the agent reads production again (SC-1413).
+- [X] T1479 Update the status in `CLAUDE.md`, the runbook §2, master plan §14.4 and `spec.md`. **O3 (b), the real values, is entered when CM-M0 has
   them** (quickstart §3).
 
 ---

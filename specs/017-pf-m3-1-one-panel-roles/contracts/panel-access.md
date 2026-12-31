@@ -63,6 +63,9 @@ The labels (A, X, R, B, P, F, K, N, L) are local to this contract. It amends 016
   **Amended by PF-M4b (2026-12-28).** Three more screens: Channels (`channels.manage`), Meta apps and one Meta app (super admin). Their actions are in
   022 `contracts/channels-panel.md` A. Confirming an account is the one act on Channels that only a super admin may do.
 
+  **Amended by CM-M2 (2026-12-30).** Two more pages: one number and one WhatsApp account, both `channels.manage`. Their acts are in 023 `contracts/channels-panel.md`
+  A. "Confirm" is gone; suspending and resuming an account stay with the super admin.
+
 - **X3** Open to every signed-in person: Home, "My sign-in security", the language switch, signing out.
 - **X4** A permission is granted only if an organisation is open, the person holds it there (`tenant_member_capabilities`),
   and its feature is on for the system and the organisation. Without an open organisation the answer is always no.

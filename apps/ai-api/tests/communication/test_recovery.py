@@ -19,16 +19,16 @@ import pytest
 from app.application.communication import dispatch as dispatch_module
 from app.application.communication import processing, sending
 from app.infrastructure.config import Settings
-from app.providers.channels.base import Secret
 from app.workers.tasks import channels
 from dramatiq.brokers.redis import RedisBroker
 
-from tests.communication.conftest import World, role_url
+from tests.communication.conftest import CREDENTIALS, World, role_url
 from tests.scheduling.conftest import redis_url
 from tests.support.fake_channel import delivery, message, status
 
 NAMESPACE = "cm-m1-recovery"
-ACTORS = (channels.dispatch_channel_work, channels.process_inbound_part, channels.send_outbound)
+# Amended by CM-M2 (2026-12-30): every task of the module, so that none reaches development's Redis.
+ACTORS = tuple(task for task in vars(channels).values() if isinstance(task, dramatiq.Actor))
 
 
 @dataclass
@@ -66,7 +66,7 @@ def running(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Running]:
     monkeypatch.setattr(channels, "load_settings", lambda: settings)
     monkeypatch.setattr(channels, "CHANNELS", world.channels)
     monkeypatch.setattr(channels, "WAITING_MARK", f"{NAMESPACE}:waiting")
-    monkeypatch.setattr(channels, "_secret_for", lambda *_: Secret("s"))
+    monkeypatch.setattr(channels, "_credentials_for", lambda *_: CREDENTIALS)
     system = Running(broker)
     system.empty()
     yield system
@@ -164,9 +164,9 @@ def _die(*args: Any, **kwargs: Any) -> None:
     raise Killed
 
 
-@pytest.mark.parametrize("step", ["_apply", "_lock", "_message", "_stop_or_start"])
+@pytest.mark.parametrize("step", ["_apply", "_lock", "_message", "stop_or_start"])
 def test_a_death_while_processing(world: World, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
-    event = world.record(delivery(world.external_id, message(world.person, "STOP")))
+    event = world.record(delivery(world.external_id, message(world.person, "stop all")))
     with monkeypatch.context() as patch:
         patch.setattr(processing, step, _die)
         with pytest.raises(Killed):

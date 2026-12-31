@@ -233,6 +233,11 @@ The default privileges give `ai_app` and `ai_control` everything on a new table,
 Nobody but the migrator deletes anything, except `vault_sealed` rows (by `ai_app`). This narrows `ai_control` on `channel_accounts`, a right of
 `0019` that nothing uses yet.
 
+*Amended by CM-M2 (2026-12-30) (`0022`; 023 `data-model.md` §7): `ai_control` may also change `channel_accounts.sending_enabled` and
+`webhook_addresses.receiving`, and no longer `whatsapp_accounts.confirmed_*` without Meta's answer. `ai_app` may add an access token and its sealed
+value in the place of one that is in use, and may change only `confirmed_at` of `channel_accounts`. `ai_ingress` may add `body_bytes`.
+`vault_secrets.expires_on` is gone.*
+
 **A dated exception** for multi-tenant §5 rule 3: `ai_ingress` may read one view, and add two more columns.
 
 ## 7. Catalogue

@@ -212,7 +212,9 @@ class _BreaksHalfway:
 
 
 @pytest.fixture
-def log_lines(monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[dict[str, Any]]]:
+def log_lines(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> Callable[[], list[dict[str, Any]]]:
     """Everything any logger writes, through the production formatter."""
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
@@ -222,7 +224,7 @@ def log_lines(monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[dict[str, An
         monkeypatch.setattr(log, "disabled", False)
         monkeypatch.setattr(log, "propagate", True)
     monkeypatch.setattr(logging.getLogger(), "handlers", [handler])
-    monkeypatch.setattr(logging.getLogger(), "level", logging.DEBUG)
+    caplog.set_level(logging.DEBUG)  # Not the attribute: loggers remember what they skipped.
     return lambda: [json.loads(line) for line in stream.getvalue().splitlines()]
 
 

@@ -162,9 +162,16 @@ The panel cannot undo it (D-PF-161). Not possible in production before Labbik: u
          SELECT FROM channel_accounts n
          JOIN channel_threads t ON t.tenant_id = n.tenant_id AND t.channel_account_id = n.id
          WHERE n.tenant_id = a.tenant_id AND n.whatsapp_account_id = a.id);
+   UPDATE channel_accounts n SET status = 'disconnected', sending_enabled = false
+   FROM whatsapp_accounts a
+   WHERE a.id = <id> AND a.confirmed_at IS NULL
+     AND n.tenant_id = a.tenant_id AND n.whatsapp_account_id = a.id;
    ALTER TABLE whatsapp_accounts ENABLE TRIGGER whatsapp_account_fixed;
    COMMIT;
    ```
+   **Amended by CM-M2 (2026-12-30):** the second `UPDATE` is new, and only the first one must say `UPDATE 1`. Since `0022` a number exists once in the whole
+   system until its organisation disconnects it, so the wrong organisation has to let go of it. "Confirm it" is now "Test connection" and "Connect this
+   account".
    Then add the account to the right organisation, connect it and confirm it. It gets what waited within seconds. The wrong organisation's entry stays in the
    list as "Not confirmed yet": do not confirm it again. Write down who did what, when and why: this step is not in the panel's history.
 4. **Something was stored: a privacy incident.** The account stays suspended. The operator decides, and tells whoever must be told. The way: a dump; delete the

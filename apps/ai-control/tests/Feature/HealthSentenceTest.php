@@ -94,11 +94,12 @@ class HealthSentenceTest extends TestCase
         $planted = strtr($this->python(), [
             "    \"no_answer\": (),\n" => "    \"no_answer\": (),\n    \"disk_full\": (\"count\",),\n",
             // Amended by CM-M1 (2026-12-26, 020 FR-1235): a ninth part, two more queues and a third job.
-            "    \"messaging\",\n)" => "    \"messaging\",\n    \"backups\",\n)",
+            // Amended by CM-M2 (2026-12-30, 023 Panel S1): the files are the last part.
+            "    \"files\",\n)" => "    \"files\",\n    \"backups\",\n)",
             "    \"moderation_classify\",\n)" => "    \"moderation_classify\",\n    \"generation\",\n)",
             // Amended by DE-M1a (2026-12-25, FR-1132): the scheduler has two jobs.
-            // Amended by PF-M4b (2026-12-28, FR-1436): it has four.
-            "    \"vault_upkeep\",\n)" => "    \"vault_upkeep\",\n    \"weekly_report\",\n)",
+            // Amended by PF-M4b (2026-12-28, FR-1436): it has four. Amended by CM-M2 (2026-12-30, Panel S2): six.
+            "    \"channel_tidy\",\n)" => "    \"channel_tidy\",\n    \"weekly_report\",\n)",
         ]);
 
         $this->assertSame([

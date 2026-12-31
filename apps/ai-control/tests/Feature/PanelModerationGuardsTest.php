@@ -11,11 +11,15 @@ use App\Filament\Resources\Moderators\RelationManagers\AssignmentsRelationManage
 use App\Filament\Resources\TelegramChats\Pages\EditTelegramChat;
 use App\Filament\Resources\TelegramChats\Pages\ListTelegramChats;
 use App\Models\AuditEvent;
+use App\Models\ChannelToken;
 use App\Models\MetaApp;
+use App\Models\MetaQuestion;
 use App\Models\Moderator;
 use App\Models\TelegramChat;
 use App\Models\TelegramUser;
 use App\Models\User;
+use App\Models\WhatsappConnection;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
@@ -142,8 +146,19 @@ class PanelModerationGuardsTest extends TestCase
         Http::assertNothingSent();
         Queue::assertNothingPushed();
         Bus::assertNothingDispatched();
-        // Every action of the panel is in this list (AccessWalkTest), and none of these is there until CM-M2.
-        foreach ([...$this->forbiddenActionNames(), 'test_connection', 'send_test_message', 'switch_receiving', 'switch_sending'] as $name) {
+        // Amended by CM-M2 (2026-12-30), 023 N5: a question to Meta is a row, and the worker asks it. No job starts here either.
+        $token = ChannelToken::where('app_id', $app->id)->sole();
+        $connection = WhatsappConnection::where('app_id', $app->id)->sole();
+        $this->submit(Livewire::test(Channels::class), 'choose_token', ['token_id' => $token->id], ['connection' => $connection->id])->assertHasNoErrors();
+        $this->assertSame(['connection'], MetaQuestion::where('connection_id', $connection->id)->whereNull('answered_at')->pluck('kind')->all());
+        $this->metaAnswered(MetaQuestion::where('connection_id', $connection->id)->sole()->id, 'ok', ago: 60);
+        Livewire::test(Channels::class)->callAction(TestAction::make('test_connection')->arguments(['connection' => $connection->id]))->assertNotified('Asking Meta…');
+        $this->assertSame(2, MetaQuestion::where('connection_id', $connection->id)->count());
+        Http::assertNothingSent();
+        Queue::assertNothingPushed();
+        Bus::assertNothingDispatched();
+        // Every action of the panel is in this list (AccessWalkTest), and none of these is there.
+        foreach ($this->forbiddenActionNames() as $name) {
             $this->assertArrayNotHasKey($name, AccessMap::ACTIONS);
         }
     }

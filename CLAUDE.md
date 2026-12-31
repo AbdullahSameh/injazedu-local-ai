@@ -1,11 +1,37 @@
 <!-- SPECKIT START -->
-Active feature: **PF-M4b — Channels, Meta apps and encrypted secrets** (`specs/022-pf-m4b-channels-and-secrets/`), branch
-`pf-m4b/channels-and-secrets` (created by the operator). Step 6b of the platform order, before CM-M2. The order changed on 2026-12-27 (master plan
-§4.7): PF-M4b, CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), PF-M5, then a second organisation (Labbik).
+Active feature: **CM-M2 — WhatsApp, for real** (`specs/023-cm-m2-whatsapp-channel/`), suggested branch `cm-m2/whatsapp-channel` (the operator creates
+it). Step 7 of the platform order (master plan §4.7): CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), CM-M8a (notifications and campaigns, for any company), PF-M5, then a second organisation (Labbik).
 
-> **Status (2026-12-28): built and tested in development; not merged, not deployed.** T1401–T1472 and T1480–T1488 are done. Evidence in
-> `research.md` §8, the independent review and its fixes in §8.4; the operator's three questions in §9, permanent ownership and its review in §10.
-> - **Open, all the operator's:** T1474–T1477 (commit and merge, deploy, the nginx step, the short drill). `quickstart.md` §2.
+> **Status (2026-12-31): built, and tried in development with Meta's test number; nothing committed or deployed.** Open: a phone that was silent for a day (T1557), the stops with a phone (T1611) and
+> the operator's steps (T1603–T1609). The independent review (T1601) is done, §10.13. Evidence is in `research.md` §10. The Meta app "Communication Lab Dev" and its WhatsApp account in development are real: never delete them.
+> - **An app must be published in Meta,** or no message of a phone arrives. A business that is only not verified blocks nothing (D-CM-77).
+> - **The drill of PF-M4b passed on 2026-12-31,** so our own rule no longer holds back a real app secret in production. It is entered after the deploy of CM-M2 (T1609).
+> - `WEBHOOK_BASE_URL` in development's `.env` is the address of an ngrok window (`quickstart.md` §1). A new window may have a new address, which then goes into `.env` and into Meta.
+> - One deploy after all steps, with a new service `ai-media` and one nginx step for uploads to the panel (`06-panel-uploads.sh`).
+
+Read first for CM-M2:
+- `spec.md`: FR-1501…FR-1566, SC-1501…SC-1517, EC-1…EC-14. The plan of record is the communication plan's §15 CM-M2.
+- `plan.md` (seven steps, one deploy), `research.md` (F129–F165, D-CM-23…D-CM-65), `data-model.md` (revision `0022`, all rights), `tasks.md`
+  (T1501–T1611) and `quickstart.md`.
+- `contracts/asking-meta.md` (G, Q, A, B, C, R, T, M, N, L), `contracts/receiving.md` (P, I, S, W, F, X, N, L), `contracts/sending.md` (O, U, M, E, R, D, N,
+  L) and `contracts/channels-panel.md` (P, A, C, D, R, H, S, W, N, L), with every English and Arabic string.
+
+In one line: **Meta itself confirms an account; a message and its file reach the right person's conversation; a reply leaves at most once and within
+WhatsApp's rules; and a lost access is noticed and ended by the system.**
+- **Every question to Meta is a row** (`meta_questions`): the panel or a job adds it, the worker asks. News is only a reason to ask; the answer decides.
+- **Only `app/providers/channels/whatsapp_cloud/` calls Meta.** No address of a call is ever logged: two of Meta's calls carry secrets in it.
+- **"Paused" is a person's, "blocked" is Meta's.** Neither changes the other.
+- **A phone number never joins two WhatsApp IDs,** and a stop holds for the whole organisation (`contact_consent_state`).
+- **A stop of offers is not a stop of everything** (`stops.py`, `keywords_v2`, D-CM-81). A bare "STOP" stops offers and asks once. No stop button is ever added to a template by itself.
+- **The rules are asked before the upload and again before the message.** 1, 131000 and silence are "unknown", never sent again. "Wait" is no try.
+- **No automatic test calls Meta:** `tests/support/scripted_meta.py` plays it, and `tests/support/no_network.py` refuses every other computer and fails the
+  test that tried (D-CM-76).
+
+Previous active feature: **PF-M4b — Channels, Meta apps and encrypted secrets** (`specs/022-pf-m4b-channels-and-secrets/`), branch
+`pf-m4b/channels-and-secrets` (created by the operator). Step 6b of the platform order, before CM-M2.
+
+> **Status (2026-12-31): live in production, with no app and no account; closed.** Merged as `093f527` (PR #38) and deployed alone (`0020 → 0021`) on
+> 2026-12-29. The short drill passed on 2026-12-31. T1401–T1488 are done; evidence in `research.md` §8…§12. The real values (O3 (b)) come after CM-M2's deploy.
 > - Labbik has its own Meta business, so its own Meta app (G23). No Telegram moderation for it now (G24).
 > - **A confirmed account belongs to its organisation for ever** (D-PF-161): triggers refuse any change of its organisation, ID and confirmation, and its
 >   deletion, for every login. It is suspended and resumed. After a mistake: `quickstart.md` §8, by hand. An own app is locked the same way (D-PF-162).

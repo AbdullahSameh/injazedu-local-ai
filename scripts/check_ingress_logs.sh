@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # The proof that no secret and no customer's words reach a log of the public webhook service, whatever
 # fails (PF-M4a, EC-8; specs/021-pf-m4a-public-ingress/contracts/ingress.md Q; and since PF-M4b also no
-# key, no sealed value and no key of an address: specs/022 contracts/webhook-addresses.md Q).
+# key, no sealed value and no key of an address: specs/022 contracts/webhook-addresses.md Q; and since
+# CM-M2 an app over its limit: specs/023 contracts/receiving.md X1).
 #
 #   make check-ingress-logs            about two minutes; development only
 #
 # It starts the real image, a Postgres with the real migrations and nginx 1.24 with the real files, on a
 # network of their own. Everything is removed afterwards. It plants words, causes every failure of Q1–Q5,
-# Q7 and Q8, and searches all logs of all three. Then it switches off the two protections, and the same search must
-# find the words: a search that cannot fail proves nothing. (Q6 is tests/communication/test_ingress_logs.py.)
+# Q7, Q8 and Q9, and searches all logs of all three. Then it switches off the two protections, and the same search
+# must find the words: a search that cannot fail proves nothing. (Q6 is tests/communication/test_ingress_logs.py;
+# the worker and the file service are tests/communication/test_no_text_in_logs.py.)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -217,6 +219,15 @@ psql -c "REVOKE SELECT ON open_webhook_addresses FROM ai_ingress"
 docker restart -t 5 "$n-ingress" >/dev/null; sleep 2; reload
 expect "the addresses cannot be read" 503 "$(post)"
 psql -c "GRANT SELECT ON open_webhook_addresses TO ai_ingress"; restart
+
+echo "== Q9 an app that has sent too much (specs/023 contracts/receiving.md X1)"
+# The bodies here hold a customer's name, number and words, a file's name and address, as Meta's do.
+body="{\"name\": \"$words\", \"wa_id\": \"$words\", \"filename\": \"$words.pdf\", \"url\": \"https://lookaside.example/$words\"}"
+signature="$(sign "$body")"; planted+=("$signature")
+expect "below its limit" 200 "$(post)"
+psql -c "INSERT INTO meta_app_load (app_id, over_since) SELECT id, now() FROM meta_apps"
+restart; expect "over it" 503 "$(post)"
+psql -c "DELETE FROM meta_app_load"; restart; expect "below it again" 200 "$(post)"
 
 echo "== Q2 the service fails"
 docker pause "$n-ingress" >/dev/null;    expect "frozen" 504 "$(shake "")"; docker unpause "$n-ingress" >/dev/null

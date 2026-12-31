@@ -4,8 +4,13 @@ namespace App\Support;
 
 use App\Models\ChannelNumber;
 use App\Models\ChannelToken;
+use App\Models\MessageTemplate;
 use App\Models\MetaApp;
 use App\Models\MetaAppAccess;
+use App\Models\MetaAppLoad;
+use App\Models\MetaConnectionState;
+use App\Models\MetaNumber;
+use App\Models\MetaQuestion;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VaultSecret;
@@ -105,11 +110,19 @@ final class ChannelsOverview
                 'secret' => $managed ? $secret : null,
                 'former' => $managed ? $this->secrets->where('app_id', $id)->whereNotNull('valid_until')->first() : null,
                 'addresses' => $managed ? $this->addressesOf($app) : [],
+                'load' => $managed ? $this->loads()->get($id) : null,
                 'looked_at' => $this->isLookedAt($app),
             ];
         }
 
         return $cards;
+    }
+
+    /** @return Collection<int, MetaAppLoad> by app; of a platform app only on its own page (R7) */
+    private function loads(): Collection
+    {
+        return $this->once('loads', fn (): Collection => MetaAppLoad::query()
+            ->whereKey($this->apps->where('owner_tenant_id', $this->tenant?->getKey())->keys()->all())->get()->keyBy('app_id'));
     }
 
     /** @return list<array<string, mixed>> */
@@ -142,7 +155,7 @@ final class ChannelsOverview
             ->orderBy('id')->get()->keyBy('id'));
     }
 
-    /** @return Collection<int, ChannelNumber> each with `steps` */
+    /** @return Collection<int, ChannelNumber> each with `ready`, its row of `channel_readiness`, and `steps` */
     public function numbers(): Collection
     {
         return $this->once('numbers', function (): Collection {
@@ -150,8 +163,180 @@ final class ChannelsOverview
 
             return ChannelNumber::query()->where('tenant_id', $this->tenant?->getKey())->where('provider', ChannelNumber::PROVIDER)
                 ->orderBy('id')->get()
-                ->each(fn (ChannelNumber $number) => $number->setRelation('steps', ChannelStatus::steps($readiness[$number->getKey()])));
+                ->each(function (ChannelNumber $number) use ($readiness): void {
+                    $ready = $readiness[$number->getKey()];
+                    $number->setRelation('ready', $ready);
+                    $number->setRelation('steps', ChannelStatus::steps($ready, (bool) $this->states()->get($ready->connection_id)?->subscribed));
+                });
         });
+    }
+
+    /**
+     * 023 R7: how much came in and went out in the last 24 hours. Counts only, and no word of anybody (N2).
+     *
+     * @return array{in: array<string, int>, files: array<string, int>, out: array<string, int>}
+     */
+    public function lastDay(ChannelNumber $number): array
+    {
+        $rows = DB::select(<<<'SQL'
+            WITH came AS (
+                SELECT id, kind FROM messages
+                WHERE tenant_id = :t AND channel_account_id = :n AND direction = 'in' AND received_at > now() - interval '24 hours')
+            SELECT 'in' AS part, kind AS word, count(*) AS n FROM came GROUP BY kind
+            UNION ALL
+            SELECT 'files', a.download_state, count(*) FROM came JOIN message_attachments a ON a.tenant_id = :t2 AND a.message_id = came.id
+            GROUP BY a.download_state
+            UNION ALL
+            SELECT 'out', send_state, count(*) FROM outbound_messages
+            WHERE tenant_id = :t3 AND channel_account_id = :n2 AND created_at > now() - interval '24 hours' GROUP BY send_state
+            SQL, ['t' => $number->tenant_id, 't2' => $number->tenant_id, 't3' => $number->tenant_id, 'n' => $number->getKey(), 'n2' => $number->getKey()]);
+        $counts = ['in' => [], 'files' => [], 'out' => []];
+        foreach ($rows as $row) {
+            $counts[$row->part][$row->word] = $row->n;
+        }
+
+        return $counts;
+    }
+
+    // --- What Meta says (CM-M2, 023 R2) ---
+
+    /** @return Collection<int, MetaConnectionState> by connection */
+    private function states(): Collection
+    {
+        return $this->once('states', fn (): Collection => MetaConnectionState::query()->where('tenant_id', $this->tenant?->getKey())
+            ->get()->keyBy('connection_id'));
+    }
+
+    /** @return Collection<int, MetaQuestion> for each connection and kind the one that waits, and the last answered one */
+    private function questions(): Collection
+    {
+        return $this->once('questions', fn (): Collection => MetaQuestion::query()->where('tenant_id', $this->tenant?->getKey())
+            ->distinct(['connection_id', 'kind', 'channel_account_id', DB::raw('answered_at IS NULL')])
+            ->orderBy('connection_id')->orderBy('kind')->orderBy('channel_account_id')->orderByRaw('answered_at IS NULL, answered_at DESC, asked_by_user_id IS NULL, taken_at')
+            ->get());
+    }
+
+    public function answer(WhatsappConnection $connection): MetaAnswer
+    {
+        $secret = $connection->token_id === null ? null : $this->current('token_id', $connection->token_id);
+
+        return MetaAnswer::of($this->accounts()[$connection->whatsapp_account_id], $secret?->getKey(), $this->states()->get($connection->getKey()),
+            $this->questions()->where('connection_id', $connection->getKey())->where('kind', '<>', MetaQuestion::REGISTER));
+    }
+
+    /** The connection that decides about an account, if one sends. */
+    public function sendingAnswer(WhatsappAccount $account): ?MetaAnswer
+    {
+        $connection = $this->connections()->where('whatsapp_account_id', $account->getKey())->firstWhere('for_sending', true);
+
+        return $connection === null ? null : $this->answer($connection);
+    }
+
+    /** P6: an answer is on its way, so the page looks again soon. */
+    public function isAsking(): bool
+    {
+        return $this->questions()->contains(fn (MetaQuestion $question): bool => $question->isBeingAsked());
+    }
+
+    /** @return array{waiting: bool, last: ?MetaQuestion} the registration of a number */
+    public function registration(ChannelNumber $number): array
+    {
+        $asked = $this->questions()->where('kind', MetaQuestion::REGISTER)->where('channel_account_id', $number->getKey());
+
+        return ['waiting' => $asked->contains(fn (MetaQuestion $question): bool => $question->isBeingAsked()), 'last' => $asked->firstWhere('answered_at', '!=', null)];
+    }
+
+    /** @return array{waiting: bool, last: ?MetaQuestion} the reading of the templates through a connection */
+    public function templatesReading(WhatsappConnection $connection): array
+    {
+        $asked = $this->questions()->where('kind', MetaQuestion::TEMPLATES)->where('connection_id', $connection->getKey());
+
+        return ['waiting' => $asked->contains(fn (MetaQuestion $question): bool => $question->isBeingAsked()), 'last' => $asked->firstWhere('answered_at', '!=', null)];
+    }
+
+    /**
+     * 023 R8: the current version of each template, and last those that Meta has no more.
+     *
+     * @return array{shown: Collection<int, MessageTemplate>, all: int}
+     */
+    public function templates(WhatsappAccount $account, int $most): array
+    {
+        $shown = MessageTemplate::query()->where('tenant_id', $account->tenant_id)->where('whatsapp_account_id', $account->getKey())
+            ->whereNull('replaced_at')->select('*')->selectRaw('count(*) OVER () AS in_all')
+            ->orderByRaw("status = 'DELETED', name, language")->limit($most)->get();
+
+        return ['shown' => $shown, 'all' => (int) ($shown->first()->in_all ?? 0)];
+    }
+
+    /** 023 W1: how many people may be written to first in a day. Null while Meta has not said it. */
+    public function limitOf(MetaNumber $meta): ?string
+    {
+        return match (true) {
+            $meta->unlimited => __('No limit'),
+            $meta->people_limit === null => null,
+            default => __('Limit :limit people a day, :used used', ['limit' => number_format($meta->people_limit), 'used' => number_format($this->peopleToday())]),
+        };
+    }
+
+    /** 023 P8, the same people as the rules count (`rules.py`): outside their 24 hours, within the last day, for the whole organisation. */
+    private function peopleToday(): int
+    {
+        return $this->once('people_today', fn (): int => (int) DB::scalar(<<<'SQL'
+            SELECT count(DISTINCT i.contact_id) FROM outbound_messages s
+            JOIN conversations c ON c.tenant_id = s.tenant_id AND c.id = s.conversation_id
+            JOIN channel_threads t ON t.tenant_id = c.tenant_id AND t.id = c.thread_id
+            JOIN contact_identities i ON i.tenant_id = t.tenant_id AND i.id = t.contact_identity_id
+            WHERE s.tenant_id = ? AND s.outside_window AND s.claimed_at > now() - interval '24 hours'
+              AND s.send_state IN ('sending', 'accepted', 'unknown')
+            SQL, [$this->tenant?->getKey()]));
+    }
+
+    /** @return Collection<int, MetaNumber> Meta's list of an account, without what is not on it any more */
+    public function listedNumbers(WhatsappAccount $account): Collection
+    {
+        return $this->metaNumbers()->where('whatsapp_account_id', $account->getKey())->where('listed', true);
+    }
+
+    /** @return array<string, string> the numbers of Meta's list that are not here yet (023 A3) */
+    public function numberOptions(?int $accountId): array
+    {
+        $here = $this->numbers()->pluck('external_id')->all();
+
+        return $this->metaNumbers()->where('whatsapp_account_id', $accountId)->where('listed', true)->whereNotIn('external_id', $here)
+            ->mapWithKeys(fn (MetaNumber $number): array => [$number->external_id => $number->title()])->all();
+    }
+
+    /** @return array<int, string> the accounts for which Meta lists this number */
+    public function accountsOf(ChannelNumber $number): array
+    {
+        $listing = $this->metaNumbers()->where('external_id', $number->external_id)->where('listed', true)->pluck('whatsapp_account_id')->all();
+
+        return $this->accounts()->filter(fn (WhatsappAccount $account): bool => $account->id === $number->whatsapp_account_id
+            || $account->isConnected() && in_array($account->id, $listing, true))->map(self::accountTitle(...))->all();
+    }
+
+    /** @return array<int, string> the accounts that can take a number: Meta has confirmed them (D-CM-79) */
+    public function accountOptions(): array
+    {
+        return $this->accounts()->filter(fn (WhatsappAccount $account): bool => $account->isConnected())->map(self::accountTitle(...))->all();
+    }
+
+    private static function accountTitle(WhatsappAccount $account): string
+    {
+        return "{$account->name} · {$account->waba_id}";
+    }
+
+    /** What Meta says about a number of ours. */
+    public function metaNumber(ChannelNumber $number): ?MetaNumber
+    {
+        return $this->metaNumbers()->where('whatsapp_account_id', $number->whatsapp_account_id)->firstWhere('external_id', $number->external_id);
+    }
+
+    /** @return Collection<int, MetaNumber> */
+    private function metaNumbers(): Collection
+    {
+        return $this->once('meta_numbers', fn (): Collection => MetaNumber::query()->where('tenant_id', $this->tenant?->getKey())
+            ->orderBy('display_phone')->orderBy('id')->get());
     }
 
     /** @return list<array{token: ChannelToken, secret: ?VaultSecret}> */
@@ -195,7 +380,7 @@ final class ChannelsOverview
         $options = [];
         foreach ($this->tokens() as ['token' => $token, 'secret' => $secret]) {
             if ($token->app_id === $appId && $secret !== null) {
-                $options[$token->getKey()] = $secret->fingerprint.' · '.ChannelStatus::endDate($secret->expires_on);
+                $options[$token->getKey()] = $secret->fingerprint.' · '.ChannelStatus::tokenEnd($token, $secret)['text'];
             }
         }
 

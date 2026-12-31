@@ -5,8 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A WhatsApp number (PF-M4b FR-1409): a row of `channel_accounts` of CM-M1, which holds the numbers of every channel.
- * `sending_enabled` is locked for the panel's login until CM-M2.
+ * A WhatsApp number (PF-M4b FR-1409): a row of `channel_accounts` of CM-M1, which holds the numbers of every channel. What Meta
+ * says about it is a `MetaNumber`; `status` is what a person decided (CM-M2 EC-4).
  */
 class ChannelNumber extends ChannelRow
 {
@@ -21,7 +21,7 @@ class ChannelNumber extends ChannelRow
 
     protected function casts(): array
     {
-        return ['account_in_use' => 'boolean', 'sending_enabled' => 'boolean', 'created_at' => 'datetime'];
+        return ['account_in_use' => 'boolean', 'sending_enabled' => 'boolean', 'confirmed_at' => 'datetime', 'created_at' => 'datetime'];
     }
 
     public function account(): BelongsTo

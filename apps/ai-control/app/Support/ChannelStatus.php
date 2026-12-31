@@ -2,13 +2,14 @@
 
 namespace App\Support;
 
+use App\Models\ChannelToken;
 use App\Models\VaultSecret;
 use App\Models\WebhookAddressStatus;
 use Illuminate\Support\Carbon;
 
 /**
  * How a secret, an address and a number are, in words (PF-M4b FR-1411, FR-1421, FR-1434, FR-1435; specs/022
- * contracts/vault.md C3 and contracts/channels-panel.md R). The services report, `ChannelsOverview` reads their reports, and
+ * contracts/vault.md C3 and contracts/channels-panel.md R; CM-M2, 023 R1, R5). The services report, `ChannelsOverview` reads their reports, and
  * this class only chooses the words. It asks no service and not Meta (P5).
  */
 final class ChannelStatus
@@ -19,7 +20,7 @@ final class ChannelStatus
     /** R3, T4: the report on an address is written every 30 seconds. */
     public const ADDRESS_FRESH_S = 120;
 
-    /** FR-1421, our choice. */
+    /** 022 FR-1421, 023 T6. Our choice. */
     public const TOKEN_WARNING_DAYS = 14;
 
     public const IN_USE = 'in_use';
@@ -50,14 +51,41 @@ final class ChannelStatus
         'unreadable' => 'Its service cannot open the app secret',
     ];
 
-    /** R1, in this order. */
+    /** 023 R1, in this order. */
     public const STEPS = [
         'secret' => 'Set the app secret',
         'address' => 'Enter the webhook address in Meta',
-        'account' => 'The account is confirmed by the platform, and not suspended',
         'token' => 'Choose an access token',
-        'connect' => 'Connect to WhatsApp',
+        'account' => 'Test the connection, then connect the account',
+        'number' => "Choose the number from Meta's list",
+        'registered' => 'Register the number',
+        'receiving' => 'Switch receiving on',
+        'sending' => 'Switch sending on',
     ];
+
+    /** 023 W1: Meta's four words for the quality of a number. */
+    public const QUALITY = [
+        'GREEN' => 'Quality high', 'YELLOW' => 'Quality medium', 'RED' => 'Quality low', 'UNKNOWN' => 'Quality not known',
+    ];
+
+    /** 023 R7: `messages.kind`, `message_attachments.download_state` and `outbound_messages.send_state`, in the order of the page. */
+    public const LAST_DAY = [
+        'in' => [
+            'text' => 'Texts', 'image' => 'Images', 'audio' => 'Voice and audio', 'video' => 'Videos', 'document' => 'Documents',
+            'sticker' => 'Stickers', 'location' => 'Locations', 'contacts' => 'Contact cards', 'button' => 'Pressed buttons',
+            'reaction' => 'Reactions', 'unsupported' => 'Other kinds',
+        ],
+        'files' => [
+            'stored' => 'Stored', 'pending' => 'Not fetched yet', 'failed' => 'Could not be fetched', 'expired' => 'No longer available',
+            'rejected' => 'Not stored', 'purged' => 'Removed',
+        ],
+        'out' => [
+            'accepted' => 'Sent', 'queued' => 'Not sent yet', 'sending' => 'Being sent', 'rejected' => 'Refused', 'blocked' => 'Not allowed',
+            'unknown' => 'Not confirmed', 'cancelled' => 'Cancelled',
+        ],
+    ];
+
+    public const QUALITY_COLORS = ['GREEN' => 'success', 'YELLOW' => 'warning', 'RED' => 'danger', 'UNKNOWN' => 'gray'];
 
     /**
      * C3, the first match wins. The public service looks only at secrets of an address that is on, so for the others its
@@ -95,38 +123,42 @@ final class ChannelStatus
     }
 
     /**
-     * R1: the steps of a number, done or not. `$readiness` is its row of the view `channel_readiness`.
+     * R1: the steps of a number, done or not. `$readiness` is its row of the view `channel_readiness`, and `$subscribed` says
+     * whether Meta lists our app for its account.
      *
      * @return array<string, bool>
      */
-    public static function steps(object $readiness): array
+    public static function steps(object $readiness, bool $subscribed): array
     {
         return [
             'secret' => $readiness->app_in_use && $readiness->app_secret_set,
             'address' => (bool) $readiness->address_verified,
-            'account' => (bool) $readiness->account_in_use,
             'token' => $readiness->token_secret_id !== null,
-            'connect' => false, // CM-M2.
+            'account' => $readiness->account_confirmed && $readiness->account_in_use && $subscribed,
+            'number' => (bool) $readiness->number_confirmed,
+            'registered' => (bool) $readiness->registered,
+            'receiving' => (bool) $readiness->receiving,
+            'sending' => (bool) $readiness->sending_enabled,
         ];
     }
 
-    /** R5: "soon" or "over" for a token that ends, or null. The end date is the token's last day. */
-    public static function ending(?Carbon $lastDay): ?string
+    /**
+     * 023 R5: when an access token ends, as Meta said it (FR-1554). What was asked about a former value says nothing.
+     *
+     * @return array{text: string, color: string} "gray" needs nobody's attention
+     */
+    public static function tokenEnd(ChannelToken $token, VaultSecret $secret): array
     {
-        if ($lastDay === null) {
-            return null;
-        }
-        $days = self::daysUntil($lastDay);
+        $date = $token->expires_at === null ? null : self::time($token->expires_at);
 
-        return $days < 0 ? 'over' : ($days <= self::TOKEN_WARNING_DAYS ? 'soon' : null);
-    }
-
-    public static function endDate(?Carbon $lastDay): string
-    {
         return match (true) {
-            $lastDay === null => __('No end date'),
-            self::daysUntil($lastDay) < 0 => __('Ended on :date', ['date' => $lastDay->format('Y-m-d')]),
-            default => __('Ends in :count days', ['count' => self::daysUntil($lastDay)]),
+            $token->checked_secret_id !== $secret->getKey() => ['text' => __('Not asked yet'), 'color' => 'gray'],
+            $date === null => ['text' => $token->never_ends ? __('Never ends') : __('Not asked yet'), 'color' => 'gray'],
+            $token->expires_at->isPast() => ['text' => __('Ended on :date', ['date' => $date]), 'color' => 'danger'],
+            default => [
+                'text' => __('Renews by itself, ends :date', ['date' => $date]),
+                'color' => $token->expires_at->lessThanOrEqualTo(now()->addDays(self::TOKEN_WARNING_DAYS)) ? 'warning' : 'gray',
+            ],
         };
     }
 
@@ -165,14 +197,26 @@ final class ChannelStatus
         return $lines;
     }
 
+    /**
+     * 023 R7: one line for messages, files or replies. Their total first, then what there is of each.
+     *
+     * @param  array<string, int>  $counts
+     */
+    public static function lastDay(string $part, array $counts): string
+    {
+        $words = [];
+        foreach (self::LAST_DAY[$part] as $key => $word) {
+            if ($counts[$key] ?? 0) {
+                $words[] = __($word).': '.$counts[$key];
+            }
+        }
+
+        return implode(' · ', [array_sum($counts), ...$words]);
+    }
+
     public static function time(Carbon $time): string
     {
         return $time->copy()->timezone('Asia/Riyadh')->format('Y-m-d H:i');
-    }
-
-    private static function daysUntil(Carbon $day): int
-    {
-        return (int) Carbon::today('Asia/Riyadh')->diffInDays(Carbon::parse($day->format('Y-m-d'), 'Asia/Riyadh'), false);
     }
 
     private static function olderThan(?Carbon $time, int $seconds): bool

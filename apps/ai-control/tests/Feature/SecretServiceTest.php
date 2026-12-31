@@ -20,6 +20,8 @@ use Tests\TestCase;
 /**
  * PF-M4b T1423 (FR-1417…FR-1420; specs/022 contracts/vault.md E1–E4, channels-panel.md A8, A9): what each change does to the
  * former values. That the sealed values of ended secrets are erased is the worker's part (`test_vault_upkeep.py`).
+ *
+ * Amended by CM-M2 (2026-12-30), 023 FR-1554, Panel A4: nobody types the end date of a token any more.
  */
 class SecretServiceTest extends TestCase
 {
@@ -156,7 +158,6 @@ class SecretServiceTest extends TestCase
     /** A8, K4: after a key was lost, the same value is what the person has. It repairs, and a former secret keeps its days. */
     public function test_a_value_that_cannot_be_opened_is_entered_again(): void
     {
-        $this->emptyChannelStatus();
         $first = VaultSecret::where('app_id', $this->app_->id)->firstOrFail();
         $lost = $this->appSecret('value-2');
         $this->vaultCheck($lost->id, 'ingress');
@@ -179,28 +180,23 @@ class SecretServiceTest extends TestCase
             fn () => $this->appSecret('value-2'), 'This is the value already in use. Nothing was changed.', 'value',
         );
 
-        $token = app(ChannelService::class)->addToken($this->actor, $this->tenant, $this->app_->id, 'token-1', null);
+        $token = app(ChannelService::class)->addToken($this->actor, $this->tenant, $this->app_->id, 'token-1');
         $this->vaultCheck(VaultSecret::where('token_id', $token->id)->value('id'), 'worker', opens: false);
         $this->secrets->set($this->actor, $this->tenant, $token, 'token-1');
         $this->assertSame([[Vault::fingerprint('token-1'), false, 'replaced'], [Vault::fingerprint('token-1'), false, null]],
             $this->history('token_id', $token->id));
     }
 
-    public function test_an_access_token_is_replaced_at_once_and_has_an_end_date(): void
+    public function test_an_access_token_is_replaced_at_once(): void
     {
         $before = $this->lastEvent();
-        $token = app(ChannelService::class)->addToken($this->actor, $this->tenant, $this->app_->id, 'token-1', '2027-02-01');
+        $token = app(ChannelService::class)->addToken($this->actor, $this->tenant, $this->app_->id, 'token-1');
         $this->assertOneEvent($before, 'secret.set', $this->tenant->id, [
             'kind' => 'access_token', 'app_id' => $this->app_->id, 'fingerprint' => Vault::fingerprint('token-1'),
         ]);
         $this->secrets->set($this->actor, $this->tenant, $token, 'token-2');
         $this->assertSame([[Vault::fingerprint('token-1'), false, 'replaced'], [Vault::fingerprint('token-2'), false, null]],
             $this->history('token_id', $token->id));
-        $this->assertSame(['2027-02-01', null], VaultSecret::where('token_id', $token->id)->orderBy('id')->get()
-            ->map(fn (VaultSecret $s) => $s->expires_on?->toDateString())->all());
-        $this->assertChannelRefused(
-            fn () => $this->secrets->set($this->actor, $this->tenant, $token, 'token-3', expiresOn: 'soon'), 'Choose a date.', 'expires_on',
-        );
         $this->secrets->revoke($this->actor, $this->tenant, $token);
         $this->assertSame(0, VaultSecret::where('token_id', $token->id)->whereNull('ended_at')->count());
     }

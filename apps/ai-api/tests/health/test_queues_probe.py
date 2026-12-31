@@ -74,8 +74,11 @@ async def test_empty_queues_are_ok_and_every_declared_queue_is_listed(
 
     assert report.status == ComponentState.OK
     assert report.required is False
-    # Amended by CM-M1 (2026-12-26), 020 Core H1: two more queues.
-    assert set(report.queues) == {*QUEUES, "channel_inbound", "channel_outbound"}
+    # Amended by CM-M1 (2026-12-26), 020 Core H1: two more queues. Amended by CM-M2 (2026-12-30),
+    # 023 Panel S2: and the files.
+    assert set(report.queues) == {
+        *QUEUES, "channel_inbound", "channel_outbound", "channel_media",
+    }  # fmt: skip
     for counts in report.queues.values():
         assert counts == {
             "waiting": 0,

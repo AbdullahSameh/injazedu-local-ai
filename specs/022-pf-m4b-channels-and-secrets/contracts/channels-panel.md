@@ -12,6 +12,8 @@ The labels (P, A, C, S, R, H, T, N, L) are local to this contract.
 - **P2 Platform › Meta apps**, `/admin/{organisation}/meta-apps`, for super admins:
   - every app with its owner. A platform app opens its own page; an organisation's app leads to that organisation's Channels page;
   - "Waiting for confirmation": accounts of all organisations, with the organisation's name. The oldest 100; if there are more, it says so.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` P4: the list "Waiting for confirmation" is gone, because only Meta confirms. New are
+  the switch for receiving and the load of an app. One number and one account have pages of their own (P2, P3).*
 - **P3 One platform app**, `/admin/{organisation}/meta-apps/{app}`: its secrets, its addresses, and the organisations that use it. For an
   organisation's app the page answers 404.
 - **P4** The three counts of messages that belong to nobody ([deliveries.md](deliveries.md) U1) are shown to super admins only, on P3 and beside an
@@ -40,7 +42,10 @@ the page showed. `App\Services\ChannelRefused` carries the sentence that the per
   then shows the address and, once, the token.
 - **A3 Add an account:** name, WABA ID, app, and, if there is one for that app, an access token. It makes the connection that sends. What a super
   admin adds is confirmed at once, so the form tells them that this is for ever.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` A2 and 023 `contracts/asking-meta.md` C: what a super admin adds is not confirmed
+  either. "Test connection" asks Meta, and "Connect this account" confirms.*
 - **A4 Add a number:** display name, phone number ID, account, time zone (the organisation's at first). Sending is off.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` A3: the ID is chosen from the numbers that Meta lists, and no longer typed.*
 - **A5** The ID of an account can be changed while it is not confirmed; the ID of a number while it has no conversation.
 - **A6** The ID of an account that another organisation has, confirmed: refused, without saying where. The same when an account is confirmed whose ID was
   confirmed elsewhere first. *(Review, 2026-12-28; D-PF-159)* The ID of a **number** is refused only if this organisation has it already: nobody checks
@@ -52,6 +57,8 @@ the page showed. `App\Services\ChannelRefused` carries the sentence that the per
   ends (`replaced`), a former app secret keeps its days, and the event is `secret.replaced`. "It leaked" with the same value stays refused.
 - **A12 The ID that was compared is the one that is confirmed** *(review, 2026-12-28; D-PF-160)*. The button carries the ID that stands beside it, the question
   shows that one, and the service refuses under the lock if the account has another by now.
+  *Amended by CM-M2 (2026-12-30): there is no button that confirms any more. The database demands Meta's answer for exactly this ID, at most 15 minutes
+  old (023 `data-model.md` §3).*
 - **A13** Suspending an account, ending a connection and withdrawing an app first wait for the messages of all this organisation's numbers that are
   being stored (FR-1446). Confirming waits for them too: it changes numbers, and all acts take them in one order.
 - **A17 A confirmation is for ever** *(2026-12-28; D-PF-161)*. No act of the panel takes it back, and the database refuses it too. **Suspend** stops receiving and
@@ -65,6 +72,7 @@ the page showed. `App\Services\ChannelRefused` carries the sentence that the per
 - **A10** Ending the connection that sends, while others stay, writes two events: the other one now sends, and this one has ended. The
   form empties the choice of the token when another app is chosen, because a token belongs to one app.
 - **A11** An end date in the past may be entered. The page marks the token, and System health counts it (addresses H3).
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` A4: the end date is not typed any more. It is Meta's (023 D-CM-27).*
 - **A9** Two people at once: the second waits for the first, and then both are in the history.
 
 ## C — Questions before an act
@@ -114,18 +122,24 @@ and are stored." «بالنسبة للقنوات، تستمر رسائل الع�
   one answer that shows it.
 - **S7** Shown of a secret: "Set" or "Not set", the fingerprint, who and when, the end date, its state (C3 of the vault contract), and until when a
   former one counts. Of a platform app's secret, an organisation sees only whether the app works (US2.6).
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` R5: the end of an access token is Meta's, and is shown with "Renews by itself". The
+  PIN of a number is typed and sealed like a secret, and nothing of it is shown.*
 
 ## R — What is shown
 
 - **R1 The steps of a number,** in this order, each done or missing; the first missing one says what to do: app secret set; address confirmed by
   Meta; account confirmed and not suspended; access token set; connection to WhatsApp. The last one is always "comes with the next release". They come from the view
   `channel_readiness`.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` R1: the steps are new, and the last one is no longer locked.*
 - **R2 An app "works"** when it is on, its access is open, and it has an app secret that its services can open. Otherwise the first reason is shown.
 - **R3 An address:** the full address with a copy button; what to do in Meta (T); confirmed by Meta and when; the last delivery; for the last hour
   the two numbers. Older than 2 minutes: "Not checked for :duration" stands in place of the numbers.
 - **R4 Receiving messages and Sending messages** are shown, locked, with "Comes with the next release".
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` A and R1: both can be switched, a number and an address each.*
 - **R8** While an app or address is off, the service does not look at its secrets. The page then says "Not checked while it is off" and not "Waiting for the service".
 - **R5** An access token with an end date within 14 days, or past, is marked.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` R4: the mark is one of eight warnings, which also stand above the page and as a
+  number in the menu.*
 - **R6** After a replaced or revoked access token the page shows until it is left: "Revoke the former token in Meta too. We cannot do that."
   Not after the same token was entered again because its key was lost.
 - **R7** An organisation sees, of a platform app: name, App ID, "managed by the platform", and whether it works. Not who else uses it.
@@ -331,17 +345,23 @@ A word that the panel already has keeps its Arabic. IDs, fingerprints and addres
 - **N6** *(review, 2026-12-28)* No answer leaves with an action open that this person may not do, whatever the browser names (`HoldsRowActions`). And no
   question reads another organisation's row before it has asked for the right.
 - **N3** No button that switches receiving or sending on, and no right in the database to do it.
+  *Amended by CM-M2 (2026-12-30): both buttons and both rights exist now (023 `data-model.md` §7). The database allows them only for a number and an
+  address that Meta has confirmed.*
 - **N4** Nothing is deleted. Ended and disconnected rows stay in the history.
 - **N5** No call to Meta or to one of our services from the panel.
 
 ## L — Limitations
 
 - **L1** Until CM-M2, "Confirmed by Meta" is the only thing that Meta itself says here. Whether a token, an account ID or a number is right shows then.
+  *Amended by CM-M2 (2026-12-30): gone. Meta's own answer about the token, the account and each number stands on the page.*
 - **L2** The phone number itself, such as +966 5…, is not asked for. CM-M2 reads it from Meta. Until then the display name and the ID stand for it.
+  *Amended by CM-M2 (2026-12-30): gone. The number is read from Meta.*
 - **L3** A dedicated address is shown if there is one. Its button comes with CM-M2.
+  *Amended by CM-M2 (2026-12-30): the button comes with PF-M9 (023 D-CM-41).*
 - **L5** An App ID that somebody else has registered blocks its owner until that app is switched off: we cannot ask Meta whose it is before CM-M2. *(Review,
   2026-12-28; D-PF-159)* A super admin can switch it off on the page of that organisation, while "Channels" is on for it: with the feature off, that page
   is closed to everybody. Then the ID is free, and that app can be on again only when no other one with this ID is. The other side: whoever switches
   their own app off gives its ID free as well. The platform's apps keep theirs.
+  *Amended by CM-M2 (2026-12-30): an App ID is still not asked about when an app is added. "Test connection" finds a wrong one (`wrong_app`).*
 - **L4** Moving an account to another organisation is not possible, here or anywhere (A17). A company that is sold makes a new WhatsApp account; the number
   can move to it at Meta. After a mistaken confirmation: quickstart §8.

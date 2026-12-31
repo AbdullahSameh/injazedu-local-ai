@@ -3,6 +3,9 @@ refusal (FR-1221, FR-1232; specs/020 data-model.md §7).
 
 Amended by PF-M4b (2026-12-28), 022 data-model §6: the panel changes a number column by column, and
 the worker writes how a delivery was split. `test_privileges_0021.py` asks for every column.
+
+Amended by CM-M2 (2026-12-30), 023 data-model §7: the worker adds no number and changes a template
+and a reply column by column. `test_privileges_0022.py` asks for the rest.
 """
 
 from __future__ import annotations
@@ -21,7 +24,8 @@ HELD = {
         "inbound_events": ADD, "outbound_messages": ADD,  # And some columns: below.
         "conversation_events": ADD, "contact_consents": ADD, "messages": ADD,
         "message_status_events": ADD, "policy_decisions": ADD,
-        "message_attachments": CHANGE, "message_templates": CHANGE, "channel_accounts": CHANGE,
+        "message_attachments": CHANGE,
+        "message_templates": ADD, "channel_accounts": READ,  # And some columns.
         "contacts": CHANGE, "conversations": CHANGE, "contact_identities": CHANGE,
         "channel_threads": CHANGE,
         "conversation_notes": READ, "labels": READ, "quick_replies": READ,
@@ -47,7 +51,8 @@ COLUMNS = {
     },
     "outbound_messages": {
         "send_state", "delivery_state", "provider_message_id", "error_code", "attempts",
-        "not_before", "dispatched_at", "claimed_at", "finished_at",
+        "not_before", "dispatched_at", "claimed_at", "finished_at", "provider_media_id",
+        "upload_claimed_at", "waiting_rule", "waiting_since", "outside_window",
     },
 }  # fmt: skip
 VIEWS = ("channel_thread_window", "contact_consent_current", "conversation_timing")

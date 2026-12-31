@@ -2,6 +2,7 @@
 
 Amended by PF-M4b (2026-12-28), 022 contracts/deliveries.md C: a delivery is processed in parts, one
 per place, each with its own state and tries. The last section is new.
+Amended by CM-M2 (2026-12-30), 023 contracts/receiving.md I, W: whose number it is, and news.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
 from tests.communication.conftest import World, add_account
 from tests.support import channel_rows
@@ -23,6 +25,7 @@ from tests.support.fake_channel import (
     reaction,
     status,
 )
+from tests.support.runbook import statement
 
 BAD_PERSON = {"martian": "x"}  # The database knows no such kind of address.
 
@@ -68,7 +71,7 @@ def test_a_first_message_makes_a_person_and_a_conversation(world: World) -> None
 def test_every_kind_three_times_in_every_order(world: World, order: tuple[int, ...]) -> None:
     """A1, SC-1201: the same items in deliveries of their own, so only the items repeat."""
     first = message(world.person, "question", files=[{"provider_media_id": "f"}], id=new_id())
-    stop = message(world.person, "STOP", id=new_id())
+    stop = message(world.person, "stop all", id=new_id())
     items = [first, reaction(first["id"], "👍"), stop]
     world.receive(first)  # The reaction needs its message, whatever the order.
     for _ in range(3):
@@ -112,16 +115,18 @@ def test_a_person_known_by_phone_keeps_both_addresses(world: World) -> None:
 
 
 def test_two_known_people_are_never_merged(world: World) -> None:
-    """Core N6: the strongest address decides, and the other stays where it is."""
+    """Core N6: the strongest address decides. Amended by CM-M2, 023 I2: the number goes with it."""
     world.receive(message({"phone": "1"}, "from the phone", name="Phone"))
     world.receive(message({"wa_bsuid": "SA.x"}, "from the id", name="Id"))
     world.receive(message({"wa_bsuid": "SA.x", "phone": "1"}, "from both", name="Id"))
     assert _stored(world)["contacts"] == 2
     owners = world.rows("""
-        SELECT i.kind, c.display_name FROM contact_identities i
-        JOIN contacts c ON c.id = i.contact_id ORDER BY i.kind
+        SELECT i.kind, c.display_name, i.retired_reason FROM contact_identities i
+        JOIN contacts c ON c.id = i.contact_id ORDER BY i.id
     """)
-    assert [tuple(row) for row in owners] == [("phone", "Phone"), ("wa_bsuid", "Id")]
+    assert [tuple(row) for row in owners] == [
+        ("phone", "Phone", "taken"), ("wa_bsuid", "Id", None), ("phone", "Id", None),
+    ]  # fmt: skip
     thread = world.one("""
         SELECT c.display_name FROM messages m JOIN conversations v ON v.id = m.conversation_id
         JOIN channel_threads t ON t.id = v.thread_id
@@ -306,9 +311,6 @@ def test_a_reaction_to_a_message_we_do_not_have(world: World) -> None:
     "item",
     [
         {"type": "hologram"},
-        {"type": "template_status"},
-        {"type": "account_update"},
-        {"type": "quality_update"},
         {"type": "echo"},
         {"type": "postback"},
     ],
@@ -324,19 +326,22 @@ def test_a_kind_for_later_keeps_its_delivery(world: World, item: dict[str, Any])
 def test_an_unknown_content_is_shown_as_unsupported(world: World) -> None:
     event = world.receive(message(world.person, "x", kind="hologram"))
     row = world.rows("SELECT * FROM messages")[0]
-    assert (row.kind, row.text) == ("unsupported", None)
+    assert (row.kind, row.text, row.unsupported_type) == ("unsupported", None, "hologram")
     assert not world.event(event).parse_complete
     assert world.one("SELECT status FROM conversations") == "open"
 
 
 def test_files_wait_for_their_download(world: World) -> None:
     files = [
-        {"provider_media_id": "m1", "mime_type": "image/png", "size_bytes": 9, "sha256": "ab"},
+        {"provider_media_id": "m1", "mime_type": "image/png", "size_bytes": 9, "sha256": "ab",
+         "name": "receipt.png"},
         {"provider_media_id": "m2"},
-    ]
+    ]  # fmt: skip
     event = world.receive(message(world.person, "a caption", kind="image", files=files))
     rows = world.rows("SELECT * FROM message_attachments ORDER BY id")
-    assert [row.provider_media_id for row in rows] == ["m1", "m2"]
+    assert [(row.provider_media_id, row.file_name) for row in rows] == [
+        ("m1", "receipt.png"), ("m2", None),
+    ]  # fmt: skip
     assert {(row.download_state, row.attempts, row.storage_key) for row in rows} == {
         ("pending", 0, None)
     }
@@ -355,6 +360,54 @@ def test_an_answer_to_a_message(world: World) -> None:
     assert not world.event(unknown).parse_complete
 
 
+def test_messages_that_cannot_be_read_are_counted_and_said(
+    world: World, second: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """023 P9: nobody sees them in a conversation, so System health says it. Each place its own."""
+    lost = {"type": "lost"}
+    event = world.record(deliveries(
+        delivery(world.external_id, message(world.person), lost, lost),
+        delivery(second.external_id, message(second.person)),
+    ))  # fmt: skip
+    with caplog.at_level("WARNING"):
+        for tenant, part in world.dispatch()[0]:
+            world.process_part(part, tenant=tenant)
+    rows = world.rows(
+        "SELECT tenant_id, state, parse_complete, unreadable_messages FROM inbound_event_parts"
+        " WHERE event_id = :e ORDER BY tenant_id", e=event,
+    )  # fmt: skip
+    assert [tuple(row) for row in rows] == [
+        (world.tenant, "processed", False, 2), (second.tenant, "processed", False, 0),
+    ]  # fmt: skip
+    assert world.count("messages") == 2
+    (said,) = [record for record in caplog.records if "could not be read" in record.message]
+    assert (said.tenant_id, said.row_count) == (world.tenant, 2)  # type: ignore[attr-defined]
+
+
+def test_the_runbook_reads_messages_again(world: World) -> None:
+    """§7 there: what failed or could not be read, once the code can. Nothing arrives twice."""
+    first = world.record(delivery(world.external_id, message(world.person), {"type": "lost"}))
+    ((_, part),) = world.dispatch()[0]
+    world.process_part(part)
+    second = world.record(delivery(world.external_id, message(world.person)))
+    world.dispatch()
+    world.rows(
+        "UPDATE inbound_event_parts SET state = 'failed', process_error = 'error', attempts = 5"
+        " WHERE event_id = :e", e=second,
+    )  # fmt: skip
+    world.rows("SELECT settle_inbound_event(:e)", e=second)
+    assert world.one("SELECT state FROM inbound_events WHERE id = :e", e=second) == "failed"
+    with world.migrator.begin() as conn:
+        assert conn.execute(text(statement("UPDATE inbound_event_parts"))).rowcount == 2
+    parts = world.dispatch()[0]
+    assert len(parts) == 2
+    for _, part in parts:
+        world.process_part(part)
+    assert world.count("messages") == 2
+    states = world.rows("SELECT id, state FROM inbound_events ORDER BY id")
+    assert [tuple(row) for row in states] == [(first, "processed"), (second, "processed")]
+
+
 @pytest.mark.parametrize(
     "content", ["", None, "مرحبا 👋\nline two", "नमस्ते", "a\u0000b", "x" * 70_000]
 )
@@ -362,3 +415,89 @@ def test_any_text_is_stored(world: World, content: str | None) -> None:
     world.write(content)
     stored = world.one("SELECT text FROM messages")
     assert stored == (content.replace("\u0000", "") if content else content)
+
+
+# --- News (CM-M2, 023 W; FR-1529) ---
+
+
+def _asked(world: World) -> dict[tuple[int, str], bool]:
+    """The job's questions: for which connection, about what, and whether each is still open."""
+    rows = world.rows("SELECT * FROM meta_questions WHERE asked_by_user_id IS NULL ORDER BY id")
+    return {(row.connection_id, row.kind): row.answered_at is None for row in rows}
+
+
+def _connection(world: World) -> int:
+    """The number's one connection, which gets a token here."""
+    with world.migrator.begin() as conn:
+        token = channel_rows.add_token(conn, world.tenant, world.meta_app)
+    return int(
+        world.one(
+            """
+            UPDATE whatsapp_connections c SET token_id = :token FROM channel_accounts n
+            WHERE n.id = :a AND c.whatsapp_account_id = n.whatsapp_account_id RETURNING c.id
+            """,
+            a=world.account, token=token,
+        )
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("news", "about"),
+    [("account_update", "connection"), ("quality_update", "connection"),
+     ("template_status", "templates")],
+)  # fmt: skip
+@pytest.mark.parametrize("with_number", [True, False])
+def test_news_is_only_a_reason_to_ask(
+    world: World, news: str, about: str, with_number: bool
+) -> None:
+    """W2: the delivery is fully read, and nothing else has changed."""
+    connection = _connection(world)
+    before = world.rows("SELECT * FROM whatsapp_accounts")
+    item = {"type": news}
+    if with_number:
+        event = world.receive(item, item)
+    else:
+        event = world.record(delivery(None, item, item, business=business_of(world.external_id)))
+        world.process(event)
+    assert _asked(world) == {(connection, about): True}
+    assert (world.event(event).state, world.event(event).parse_complete) == ("processed", True)
+    assert world.rows("SELECT * FROM whatsapp_accounts") == before
+    assert set(_stored(world).values()) == {0}
+
+
+def test_news_asks_through_the_app_that_signed_it_and_nobody_else(
+    world: World, second: World
+) -> None:
+    """W2: during a move there are two connections, and one has another app."""
+    connection, _ = _connection(world), _connection(second)
+    account = world.one(
+        "SELECT whatsapp_account_id FROM channel_accounts WHERE id = :a", a=world.account
+    )
+    with world.migrator.begin() as conn:
+        app = channel_rows.add_app(conn, world.tenant)
+        token = channel_rows.add_token(conn, world.tenant, app)
+        moved = channel_rows.connect(
+            conn, world.tenant, account, app, token=token, for_sending=False
+        )
+    world.receive({"type": "account_update"})
+    assert _asked(world) == {(connection, "connection"): True}
+    event = world.record(delivery(world.external_id, {"type": "template_status"}), meta_app=app)
+    world.process(event)
+    assert _asked(world) == {(connection, "connection"): True, (moved, "templates"): True}
+
+
+def test_a_flood_of_news_asks_once_a_minute(world: World) -> None:
+    """Q5 of asking-meta."""
+    connection = _connection(world)
+    world.receive({"type": "account_update"})
+    world.rows("UPDATE meta_questions SET taken_at = now(), answered_at = now(), code = 'ok'")
+    for _ in range(3):
+        world.receive({"type": "account_update"}, message(world.person))
+    assert _asked(world) == {(connection, "connection"): True}
+    pause = world.one("SELECT extract(epoch FROM not_before - now()) FROM meta_questions")
+    assert 50 < pause <= 60
+
+
+def test_news_of_an_account_without_a_token_asks_nobody(world: World) -> None:
+    event = world.receive({"type": "account_update"})
+    assert _asked(world) == {} and world.event(event).parse_complete

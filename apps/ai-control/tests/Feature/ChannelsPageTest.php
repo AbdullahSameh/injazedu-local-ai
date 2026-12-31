@@ -2,14 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ChannelNumberDetails;
 use App\Filament\Pages\Channels;
 use App\Models\ChannelNumber;
 use App\Models\ChannelToken;
 use App\Models\MetaApp;
+use App\Models\MetaQuestion;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VaultSecret;
-use App\Models\WebhookAddress;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappConnection;
 use App\Services\ChannelService;
@@ -20,7 +21,6 @@ use App\Support\ChannelStatus;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Carbon;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -32,6 +32,9 @@ use Tests\TestCase;
 /**
  * PF-M4b T1440, T1455 (FR-1409…FR-1411, FR-1421, FR-1427, FR-1434, FR-1435, FR-1437, FR-1438, SC-1401; specs/022
  * contracts/channels-panel.md P1, P4, R1–R7 and contracts/vault.md C3).
+ *
+ * Amended by CM-M2 (2026-12-30), T1521 (FR-1501…FR-1514; specs/023 contracts/channels-panel.md P1, A2–A4, C, R1–R3, R5): Meta
+ * confirms an account and says when a token ends, a number is chosen from Meta's list, and both switches work.
  */
 class ChannelsPageTest extends TestCase
 {
@@ -49,7 +52,6 @@ class ChannelsPageTest extends TestCase
         parent::setUp();
         $this->tenant = $this->tenant('leakage-two');
         $this->other = $this->tenant();
-        $this->emptyChannelStatus();
         app(FeatureService::class)->switchOrganisation($this->superAdmin(), $this->tenant, 'channels', true);
     }
 
@@ -74,7 +76,7 @@ class ChannelsPageTest extends TestCase
         return TestAction::make($action)->arguments($arguments);
     }
 
-    /** SC-1401, US1: from an empty page to a number with every step done that this release has. */
+    /** 022 SC-1401, 023 US1: from an empty page to a number with every step done. */
     public function test_an_organisation_connects_itself(): void
     {
         $owner = $this->signInHere();
@@ -91,24 +93,55 @@ class ChannelsPageTest extends TestCase
         $token = ChannelToken::where('tenant_id', $this->tenant->id)->sole();
         $this->submit($this->page(), 'add_whatsapp_account', [
             'name' => 'Main account', 'waba_id' => $waba = $this->metaId(), 'app_id' => $app->id, 'token_id' => $token->id,
-        ])->assertHasNoErrors()->assertSee($waba)->assertSee('Not confirmed yet');
+        ])->assertHasNoErrors()->assertSee($waba)->assertSee('Not confirmed yet')->assertSee('Asking Meta…')->assertDontSee('Connect this account');
         $account = WhatsappAccount::where('waba_id', $waba)->sole();
-        $this->submit($this->page(), 'add_number', [
-            'name' => 'Support', 'external_id' => $external = $this->metaId(), 'account' => $account->id, 'timezone' => 'Asia/Riyadh',
-        ])->assertHasNoErrors()->assertSee($external)->assertSee('Active')->assertSee('2 of 5 steps')
-            ->assertSee('Sending messages: Comes with the next release');
-        $number = ChannelNumber::where('external_id', $external)->sole();
-        $this->assertFalse($number->sending_enabled);
 
-        // The platform compares the ID, and Meta calls the address.
-        app(ChannelService::class)->confirmAccount($this->superAdmin(), $account, $account->waba_id);
+        // Meta confirms the token and the account, and lists its numbers.
+        $question = MetaQuestion::where('tenant_id', $this->tenant->id)->sole();
+        $this->metaAnswered($question->id, 'ok', ago: 60);
+        $this->metaAnswers($account, ago: 60);
+        $external = $this->metaLists($account, more: ['registered' => false, 'status' => 'PENDING']);
+        $this->page()->assertDontSee('Asking Meta…')->assertSee('Meta says (1 minute ago):')->assertSee('Meta confirms the token, the account and its numbers.')
+            ->mountAction($this->row('connect_account', ['account' => $account->id, 'waba_id' => $waba]))
+            ->assertMountedActionModalSee([$waba, 'for ever?', 'Main account', $this->tenant->name, 'This cannot be undone here; the account can only be suspended.'])
+            ->callMountedAction()->assertNotified('Saved')->assertDontSee('Not confirmed yet')->assertDontSee('Connect this account');
+        $this->assertSame(['meta', null], [$account->refresh()->confirmed_by, $account->confirmed_by_user_id]);
+        $this->metaAnswered(MetaQuestion::whereNull('answered_at')->sole()->id, 'ok'); // C4
+
+        $this->submit($this->page(), 'add_number', [
+            'name' => 'Support', 'external_id' => $external, 'account' => $account->id, 'timezone' => 'Asia/Riyadh',
+        ])->assertHasNoErrors()->assertSee($external)->assertSee('Active')->assertSee('4 of 8 steps')
+            ->assertSee('Receiving messages: Off')->assertSee('Sending messages: Off');
+        $number = ChannelNumber::where('external_id', $external)->sole();
+        $page = "/admin/leakage-two/channels/numbers/{$number->id}";
+        $this->page()->assertSeeHtml($page);
+        $steps = fn (): Testable => $this->numberPage($number);
+
+        // Meta has called the address, and both services can open what they need.
         $this->addressStatus($app->mainAddress->id);
-        $this->page()->assertSee('4 of 5 steps')->assertSee('Confirmed by Meta')
-            ->mountAction($this->row('number_steps', ['number' => $number->id]))
-            ->assertSeeInOrder([
-                'Set the app secret', 'Done', 'Enter the webhook address in Meta', 'Done', 'The account is confirmed by the platform, and not suspended', 'Done',
-                'Choose an access token', 'Done', 'Connect to WhatsApp', 'Comes with the next release',
-            ]);
+        foreach (VaultSecret::where('app_id', $app->id)->orWhere('address_id', $app->mainAddress->id)->get() as $secret) {
+            $this->vaultCheck($secret->id, 'ingress');
+        }
+        $steps()->assertSee('5 of 8 steps')->assertSeeInOrder([
+            'Set the app secret', 'Done', 'Enter the webhook address in Meta', 'Done', 'Choose an access token', 'Done',
+            'Test the connection, then connect the account', 'Done', "Choose the number from Meta's list", 'Done',
+            'Register the number', 'Missing', 'Switch receiving on', 'Missing', 'Switch sending on', 'Missing',
+        ]);
+        $this->submit($steps(), 'register_number', ['value' => '482915'], ['number' => $number->id])->assertHasNoErrors()->assertNotified('Asking Meta…');
+        $this->metaAnswered(MetaQuestion::where('kind', 'register')->sole()->id, 'ok');
+        $this->metaLists($account, $external);
+        $this->submit($steps()->assertSee('The number is registered.')->assertDontSee('Register this number'), 'switch_receiving', [], ['address' => $app->mainAddress->id, 'on' => true])
+            ->assertNotified('Saved');
+        $this->submit($steps(), 'switch_sending', [], ['number' => $number->id, 'on' => true])->assertNotified('Saved')
+            ->assertSee('8 of 8 steps')->assertDontSee('Missing');
+        $this->page()->assertSee('Receiving messages: On')->assertSee('Sending messages: On');
+    }
+
+    private function numberPage(ChannelNumber $number): Testable
+    {
+        $this->nextRequest();
+
+        return Livewire::test(ChannelNumberDetails::class, ['number' => (string) $number->id]);
     }
 
     /** US1.3. */
@@ -169,23 +202,59 @@ class ChannelsPageTest extends TestCase
         $this->assertNotNull($next->refresh()->ended_at);
     }
 
-    /** US1.5, N2: beside the field, and without a word about the other organisation. */
+    /** 022 US1.5, 022 N2, 023 N4: beside the field, and without a word about the other organisation. */
     public function test_an_id_of_another_organisation_is_refused_beside_its_field(): void
     {
-        $theirs = $this->account($superAdmin = $this->superAdmin(), $this->other, $this->app_($this->other, $superAdmin), 'Their secret name');
+        $superAdmin = $this->superAdmin();
+        $theirs = $this->connectedAccount($superAdmin, $this->other, $this->app_($this->other, $superAdmin), 'Their secret name');
         $theirNumber = $this->number($superAdmin, $this->other, $theirs, 'Their number');
         $actor = $this->signInHere();
         $app = $this->app_($this->tenant, $actor);
-        $account = $this->account($actor, $this->tenant, $app);
+        $account = $this->connectedAccount($actor, $this->tenant, $app);
         $page = $this->submit($this->page(), 'add_whatsapp_account', ['name' => 'Mine', 'waba_id' => $theirs->waba_id, 'app_id' => $app->id])
             ->assertDontSee($this->other->name)->assertDontSee('Their');
         $this->assertRefusedAt($page, 'waba_id', 'This account is already registered.');
-        // Nobody checks a number, so one that is typed elsewhere is no obstacle, and nothing says that it is (FR-1406).
-        foreach ([false, true] as $again) {
-            $page = $this->submit($this->page(), 'add_number', ['name' => 'Mine', 'external_id' => $theirNumber->external_id, 'account' => $account->id, 'timezone' => 'Asia/Riyadh'])
-                ->assertDontSee($this->other->name)->assertDontSee('Their');
-            $again ? $this->assertRefusedAt($page, 'external_id', 'This number is already registered.') : $page->assertHasNoErrors();
+        $add = fn (string $id): Testable => $this->submit($this->page(), 'add_number', ['name' => 'Mine', 'external_id' => $id, 'account' => $account->id, 'timezone' => 'Asia/Riyadh'])
+            ->assertDontSee($this->other->name)->assertDontSee('Their');
+        // Only what Meta lists for this account can be chosen, whatever the browser sends (023 A3).
+        foreach ([$theirNumber->external_id, '12345'] as $id) {
+            $add($id)->assertHasErrors('mountedActions.0.data.external_id');
         }
+        $this->metaLists($account, $theirNumber->external_id);
+        $this->assertRefusedAt($add($theirNumber->external_id), 'external_id', 'This number is already registered.');
+        $this->assertSame(0, ChannelNumber::where('tenant_id', $this->tenant->id)->count());
+    }
+
+    /** 023 A3: Meta's name for a start, only what is not here yet, and no field for an ID. */
+    public function test_a_number_is_chosen_from_metas_list(): void
+    {
+        $actor = $this->signInHere();
+        $app = $this->app_($this->tenant, $actor);
+        $this->metaLists($waiting = $this->account($actor, $this->tenant, $app, 'Waiting'));
+        $this->page()->mountAction('add_number')->assertMountedActionModalSee('Connect the account first.');
+        [$first, $second] = [$this->connectedAccount($actor, $this->tenant, $app, 'First'), $this->connectedAccount($actor, $this->tenant, $app, 'Second')];
+        $here = $this->number($actor, $this->tenant, $first, 'Support');
+        $free = $this->metaLists($first, more: ['display_phone' => '+966 50 111 1111', 'verified_name' => 'Admissions office']);
+        $gone = $this->metaLists($first, more: ['display_phone' => '+966 50 222 2222', 'listed' => false]);
+        $elsewhere = $this->metaLists($second, more: ['display_phone' => '+966 50 333 3333']);
+        $options = fn (Testable $page, string $field = 'external_id'): array => array_keys((new \ReflectionMethod($page->instance(), 'getMountedActionSchema'))
+            ->invoke($page->instance())->getFlatFields(withHidden: true)[$field]->getOptions());
+        $page = $this->page()->mountAction('add_number')->assertMountedActionModalDontSee('Connect the account first.');
+        $this->assertSame([$first->id, $second->id], $options($page, 'account'), 'the one that waits takes no number (D-CM-79)');
+        $this->assertSame([], $options($page));
+        $page->set('mountedActions.0.data.account', $first->id);
+        $this->assertSame([$free], array_map(strval(...), $options($page)));
+        $page->set('mountedActions.0.data.external_id', $free)->assertSet('mountedActions.0.data.name', 'Admissions office');
+        $page->set('mountedActions.0.data.account', $second->id)->assertSet('mountedActions.0.data.external_id', null);
+        $this->assertSame([$elsewhere], array_map(strval(...), $options($page)));
+
+        // Its account changes only to one that lists it too.
+        $accounts = fn (): array => $options($this->page()->mountAction($this->row('edit_number', ['number' => $here->id])), 'account');
+        $this->assertSame([$first->id], $accounts());
+        $this->metaLists($second, $here->external_id);
+        $this->metaLists($waiting, $here->external_id);
+        $this->assertSame([$first->id, $second->id], $accounts());
+        $this->assertNotContains($gone, ChannelNumber::pluck('external_id'));
     }
 
     /** US2.6, R7. */
@@ -217,6 +286,21 @@ class ChannelsPageTest extends TestCase
         $this->page()->mountAction('add_whatsapp_account')->assertMountedActionModalDontSee("Shared app · {$shared->meta_app_id}");
     }
 
+    /** 023 R6: the load of an own app is shown here, that of a platform app only to a super admin. */
+    public function test_the_load_of_an_own_app(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $shared = $this->app_(null, $superAdmin, 'Shared app');
+        app(MetaAppService::class)->give($superAdmin, $shared, $this->tenant);
+        $actor = $this->signInHere();
+        $this->account($actor, $this->tenant, $shared);
+        $own = $this->app_($this->tenant, $actor, 'Our own app');
+        foreach ([$shared->id => 777, $own->id => 888] as $app => $deliveries) {
+            $this->writeRow('meta_app_load', ['app_id' => $app, 'deliveries_24h' => $deliveries, 'bytes_24h' => 0, 'checked_at' => $this->ago(5)], 'app_id');
+        }
+        $this->page()->assertSee('Shared app')->assertSee('Last 24 hours: 888 of 50,000 deliveries')->assertDontSee('Last 24 hours: 777');
+    }
+
     /** N2, FR-1437: an id from another organisation, in every action that takes one. */
     public function test_no_action_finds_another_organisations_row(): void
     {
@@ -234,7 +318,7 @@ class ChannelsPageTest extends TestCase
         $before = $this->lastEvent();
         $tried = 0;
         foreach ($this->rowActionsOf(Channels::class) as $name) {
-            if (in_array($name, ['add_number', 'add_whatsapp_account', 'add_access_token', 'add_own_app', 'confirm_account', 'suspend_account', 'resume_account', 'look_for_owner_again'], true)) {
+            if (in_array($name, ['add_whatsapp_account', 'add_access_token', 'add_own_app', 'suspend_account', 'resume_account', 'look_for_owner_again'], true)) {
                 continue; // Without a row, or a super admin's (below).
             }
             $this->assertRowNotFound($this->page(), $name, [...$rows, 'on' => true], [
@@ -242,9 +326,9 @@ class ChannelsPageTest extends TestCase
             ]);
             $tried++;
         }
-        $this->assertSame(21, $tried);
+        $this->assertSame(28, $tried);
         $this->assertSame($before, $this->lastEvent());
-        foreach (['confirm_account', 'suspend_account', 'resume_account', 'look_for_owner_again'] as $name) {
+        foreach (['suspend_account', 'resume_account', 'look_for_owner_again'] as $name) {
             $this->page()->assertActionHidden($this->row($name, $rows));
         }
     }
@@ -268,7 +352,7 @@ class ChannelsPageTest extends TestCase
         $manager = $this->signInHere();
         $own = $this->app_($this->tenant, $manager);
         $this->addressStatus($own->mainAddress->id, more: ['unowned_kept' => 77_881]);
-        foreach (['confirm_account', 'suspend_account', 'resume_account', 'look_for_owner_again'] as $name) {
+        foreach (['suspend_account', 'resume_account', 'look_for_owner_again'] as $name) {
             $this->signInHere($manager);
             $page = $this->page();
             $arguments = ['account' => $account->id, 'address' => $own->mainAddress->id];
@@ -284,7 +368,7 @@ class ChannelsPageTest extends TestCase
                 $this->assertStringNotContainsString($theirs_, $this->answerOf($page), "{$name}, {$how}");
             }
         }
-        $this->assertFalse($account->refresh()->isConfirmed());
+        $this->assertFalse($account->refresh()->isSuspended());
         $this->assertNull($own->mainAddress->refresh()->recheck_requested_at);
     }
 
@@ -339,45 +423,30 @@ class ChannelsPageTest extends TestCase
         return array_map(fn ($action): string => $action->getName(), $actions);
     }
 
-    /** P4. */
-    public function test_a_super_admin_confirms_and_sees_what_belongs_to_nobody(): void
+    /** 022 P4. Connecting is not a super admin's: Meta decides, and the organisation asks (023 A2). */
+    public function test_a_super_admin_suspends_and_sees_what_belongs_to_nobody(): void
     {
         $actor = $this->managerOf($this->tenant);
         $app = $this->app_($this->tenant, $actor);
         $account = $this->account($actor, $this->tenant, $app);
-        $this->number($actor, $this->tenant, $account);
         $this->addressStatus($app->mainAddress->id, more: ['unknown_account_7d' => 3, 'unknown_number_7d' => 4, 'not_connected_7d' => 5, 'unowned_kept' => 77]);
         $counts = 'Last 7 days, for nobody here: 3 unknown account, 4 unknown number, 5 not connected to this app';
 
         $this->signInHere($actor);
-        $this->page()->assertDontSee('for nobody here')->assertDontSee('Confirm the account')->assertDontSee('Look for the owner again');
-
+        $this->page()->assertDontSee('for nobody here')->assertDontSee('Look for the owner again');
         $this->signInHere($this->superAdmin());
-        $this->page()->assertSee($counts)->assertSee('Kept, for nobody here: 77')
-            ->mountAction($this->row('confirm_account', ['account' => $account->id, 'waba_id' => $account->waba_id]))
-            ->assertMountedActionModalSee([$account->waba_id, $this->tenant->name])
-            ->assertMountedActionModalSee('This cannot be undone')
-            ->callMountedAction()->assertDontSee('Confirm the account');
-        $this->assertTrue($account->refresh()->isConfirmed());
+        $this->page()->assertSee($counts)->assertSee('Kept, for nobody here: 77')->assertDontSee('Connect this account')->assertDontSee('Suspend');
+        $this->number($actor, $this->tenant, $this->connectIt($actor, $account));
         $this->page()->mountAction($this->row('suspend_account', ['account' => $account->id]))
-            ->assertMountedActionModalSee(['Support', 'It stays with this organisation'])->callMountedAction()->assertSee('Account suspended');
+            ->assertMountedActionModalSee(['Support', 'It stays with this organisation'])->callMountedAction()->assertSee('Account suspended')
+            ->assertDontSee('Test connection');
         $this->assertTrue($account->refresh()->isSuspended());
-        $this->page()->callAction($this->row('resume_account', ['account' => $account->id]))->assertDontSee('Account suspended');
+        $this->page()->callAction($this->row('resume_account', ['account' => $account->id]))->assertDontSee('Account suspended')->assertSee('Test connection');
         $this->assertTrue($account->refresh()->in_use);
 
         $look = $this->row('look_for_owner_again', ['address' => $app->mainAddress->id]);
         $this->page()->mountAction($look)->assertMountedActionModalSee('77 deliveries')->callMountedAction()->assertSee('The search was asked for');
         $this->assertNotNull($app->mainAddress->refresh()->recheck_requested_at);
-    }
-
-    /** A3, D-PF-161: what a super admin adds is confirmed at once, so the form says it before. */
-    public function test_a_super_admin_reads_that_adding_is_for_ever(): void
-    {
-        $sentence = 'What you add here is confirmed at once. This cannot be undone';
-        $this->signInHere();
-        $this->page()->mountAction('add_whatsapp_account')->assertMountedActionModalDontSee($sentence);
-        $this->signInHere($this->superAdmin());
-        $this->page()->mountAction('add_whatsapp_account')->assertMountedActionModalSee($sentence);
     }
 
     /** US4, C: what stops is said by name, and "it leaked" has no default. */
@@ -448,28 +517,22 @@ class ChannelsPageTest extends TestCase
         $this->submit($this->page(), 'set_access_token', ['value' => 'another-token'], $row)->assertNotified('Saved')->assertSee($reminder);
     }
 
-    /** N3, R4: shown, locked, and the database's login has no right to it. */
-    public function test_receiving_and_sending_are_locked(): void
+    /** 023 R3: what a person paused and what Meta blocked are two facts, and no button takes Meta's away (N3). */
+    public function test_two_facts_are_two_badges(): void
     {
         $actor = $this->signInHere();
-        $app = $this->app_($this->tenant, $actor);
-        $number = $this->number($actor, $this->tenant, $this->account($actor, $this->tenant, $app));
-        $this->page()->assertSee('Receiving messages: Comes with the next release')->assertSee('Sending messages: Comes with the next release');
-        foreach ([[WebhookAddress::class, $app->mainAddress->id, 'receiving'], [ChannelNumber::class, $number->id, 'sending_enabled']] as [$model, $id, $column]) {
-            $this->assertDatabaseRefuses(fn () => $model::query()->whereKey($id)->update([$column => true]));
-        }
-    }
-
-    private function assertDatabaseRefuses(callable $act): void
-    {
-        try {
-            \Illuminate\Support\Facades\DB::transaction($act);
-        } catch (\Illuminate\Database\QueryException $e) {
-            $this->assertStringContainsString('permission denied', $e->getMessage());
-
-            return;
-        }
-        $this->fail('The database allowed it.');
+        $account = $this->connectedAccount($actor, $this->tenant, $this->app_($this->tenant, $actor));
+        $number = $this->number($actor, $this->tenant, $account);
+        $blocked = 'Blocked by WhatsApp';
+        $this->page()->assertSee('Active')->assertDontSee($blocked);
+        $this->metaLists($account, $number->external_id, ['blocked_reason' => 'restricted', 'blocked_since' => $this->ago(60)]);
+        app(ChannelService::class)->pause($actor, $this->tenant, $number->id);
+        $this->page()->assertSeeInOrder(['Paused', $blocked]);
+        app(ChannelService::class)->resume($actor, $this->tenant, $number->id);
+        $this->page()->assertSeeInOrder(['Active', $blocked]);
+        $this->metaLists($account, $number->external_id, ['blocked_reason' => null, 'blocked_since' => null]);
+        $this->metaAnswers($account, ['code' => 'account_restricted', 'blocked_reason' => 'account_restricted', 'blocked_since' => $this->ago(60)]);
+        $this->assertSame(2, substr_count($this->page()->html(), $blocked), 'beside the number, and beside the app of its account');
     }
 
     /** FR-1438, FR-1437. */
@@ -552,39 +615,44 @@ class ChannelsPageTest extends TestCase
         $this->page()->assertSee('Not checked for 10 minutes')->assertDontSee('Last hour')->assertSee('Confirmed by Meta');
     }
 
-    /** FR-1421, R5. The last day still counts. @return array<string, array{0: ?int, 1: string, 2: bool}> */
+    /** 023 R5, FR-1554: the date is Meta's. @return array<string, array{0: array<string, mixed>, 1: string, 2: string}> */
     public static function ends(): array
     {
+        $in = fn (int $seconds): string => gmdate('Y-m-d H:i:sP', time() + $seconds);
+
         return [
-            'no end' => [null, 'No end date', false],
-            '15 days' => [15, 'Ends in 15 days', false],
-            '14 days' => [14, 'Ends in 14 days', true],
-            'today' => [0, 'Ends in 0 days', true],
-            'yesterday' => [-1, 'Ended on ', true],
+            'nobody has asked' => [['checked_secret_id' => null, 'checked_at' => null], 'Not asked yet', 'gray'],
+            'no end' => [['never_ends' => true], 'Never ends', 'gray'],
+            '15 days' => [['expires_at' => $in(15 * 86400)], 'Renews by itself, ends ', 'gray'],
+            '14 days' => [['expires_at' => $in(14 * 86400 - 60)], 'Renews by itself, ends ', 'warning'],
+            'a minute ago' => [['expires_at' => $in(-60)], 'Ended on ', 'danger'],
         ];
     }
 
     #[DataProvider('ends')]
-    public function test_a_token_that_ends(?int $days, string $word, bool $marked): void
+    public function test_a_token_that_ends(array $said, string $word, string $color): void
     {
         $actor = $this->signInHere();
         $app = $this->app_($this->tenant, $actor);
-        $date = $days === null ? null : Carbon::today('Asia/Riyadh')->addDays($days)->format('Y-m-d');
-        $this->submit($this->page(), 'add_access_token', ['app_id' => $app->id, 'value' => self::ACCESS_TOKEN, 'expires_on' => $date])->assertHasNoErrors();
-        $secret = VaultSecret::where('kind', 'access_token')->where('tenant_id', $this->tenant->id)->sole();
-        $this->assertSame($date, $secret->expires_on?->format('Y-m-d'));
-        $this->assertSame($marked, ChannelStatus::ending($secret->expires_on) !== null);
-        $this->page()->assertSee($word);
+        $token = app(ChannelService::class)->addToken($actor, $this->tenant, $app->id, self::ACCESS_TOKEN);
+        $secret = VaultSecret::where('token_id', $token->id)->sole();
+        $this->changeRow('channel_tokens', $token->id, ['checked_secret_id' => $secret->id, 'checked_at' => $this->ago(60), ...$said]);
+        $end = ChannelStatus::tokenEnd($token->refresh(), $secret);
+        $this->assertStringStartsWith($word, $end['text']);
+        $this->assertSame($color, $end['color']);
+        $this->page()->assertSee($end['text']);
+        // A new value: what Meta said about the former one says nothing.
+        app(SecretService::class)->set($actor, $this->tenant, $token, 'a-new-value');
+        $this->page()->assertSee('Not asked yet');
     }
 
-    /** FR-1421: Meta can give a System User's token an end date, so the page may not say that it has none. */
-    public function test_the_page_asks_for_the_end_date_that_meta_gives(): void
+    /** 023 A4. */
+    public function test_nobody_types_an_end_date(): void
     {
         $this->app_($this->tenant, $this->signInHere());
-        $says = 'Use a token of a System User. If it has an end date in Meta, enter it here.';
-        $this->page()->assertSee($says)->assertDontSee('It has no end date')
-            ->mountAction('add_access_token')->assertMountedActionModalSee($says);
-        $this->assertStringContainsString('إذا كان له تاريخ انتهاء في Meta', trans($says, locale: 'ar'));
+        $says = 'Use a token of a System User. We ask Meta when it ends, and renew it before that.';
+        $this->page()->assertSee($says)->assertDontSee('End date')
+            ->mountAction('add_access_token')->assertMountedActionModalSee($says)->assertMountedActionModalDontSee('End date');
     }
 
     /** S7: a person from outside the organisation is "Platform", as in its history. */
@@ -597,11 +665,22 @@ class ChannelsPageTest extends TestCase
         $this->page()->assertSee('Set by Platform, ')->assertSee($actor->name)->assertDontSee($superAdmin->name);
     }
 
-    /** P6. */
+    /** 022 P6, 023 P6: every 3 seconds while an answer of Meta is on its way. One that a job has added may wait for an hour. */
     public function test_it_looks_again_by_itself_but_not_over_an_open_form(): void
     {
-        $this->signInHere();
-        $this->page()->assertSeeHtml('($wire.mountedActions ?? []).length')->assertDontSeeHtml('wire:poll');
+        $actor = $this->signInHere();
+        $mark = '<div data-answer-on-its-way';
+        $app = $this->app_($this->tenant, $actor);
+        $token = app(ChannelService::class)->addToken($actor, $this->tenant, $app->id, self::ACCESS_TOKEN);
+        $this->page()->assertSeeHtml('($wire.mountedActions ?? []).length')->assertDontSeeHtml('wire:poll')->assertDontSeeHtml($mark);
+        $account = $this->account($actor, $this->tenant, $app, token: $token->id);
+        $this->page()->assertSeeHtml($mark)->assertSee('Asking Meta…');
+        $this->metaAnswered(MetaQuestion::sole()->id, 'ok');
+        $this->page()->assertDontSeeHtml($mark)->assertDontSee('Asking Meta…');
+        $job = $this->writeRow('meta_questions', ['tenant_id' => $this->tenant->id, 'connection_id' => $account->connections()->sole()->id, 'kind' => 'connection'])['id'];
+        $this->page()->assertDontSeeHtml($mark);
+        $this->changeRow('meta_questions', $job, ['taken_at' => $this->ago(0)]);
+        $this->page()->assertSeeHtml($mark)->assertSee('Asking Meta…');
     }
 
     protected function tearDown(): void

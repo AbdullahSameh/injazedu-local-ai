@@ -64,11 +64,21 @@ class SystemHealthPageTest extends TestCase
             'messaging' => ['attention', [
                 ['code' => 'events_waiting', 'count' => 4, 'oldest_s' => 180],
                 ['code' => 'sends_unconfirmed', 'count' => 1],
+                ['code' => 'accounts_blocked', 'count' => 1],
+                ['code' => 'app_secrets_wrong', 'count' => 2],
+                ['code' => 'apps_over_limit', 'count' => 3],
+                ['code' => 'replies_deferred', 'count' => 4],
+            ]],
+            'files' => ['stopped', [
+                ['code' => 'files_gone'],
+                ['code' => 'files_waiting', 'count' => 5, 'oldest_s' => 720],
+                ['code' => 'files_lost', 'count' => 6],
+                ['code' => 'disk_low'],
             ]],
         ]);
 
         $page = $this->page()
-            ->assertSeeInOrder(['Database', 'Redis', 'Worker', 'AI classifier', 'Scheduler', 'Queues', 'AI model', 'Telegram bot', 'Webhook address', 'Messaging'])
+            ->assertSeeInOrder(['Database', 'Redis', 'Worker', 'AI classifier', 'Scheduler', 'Queues', 'AI model', 'Telegram bot', 'Webhook address', 'Messaging', 'Channel files'])
             ->assertCanSeeTableRecords(SystemHealthPart::all())
             ->assertSee('No process is running. Alerts, question checks and daily jobs are waiting.')
             ->assertSee('This part could not be checked.')
@@ -79,7 +89,16 @@ class SystemHealthPageTest extends TestCase
             ->assertSee('Refused in the last hour although the signature was right, because it could not be read: 2')
             ->assertSee('Last delivery stored 5 minutes ago')
             ->assertSee('Channel messages waiting to be processed: 4, oldest 3m')
-            ->assertSee('Replies not confirmed in the last 24 hours: 1');
+            ->assertSee('Replies not confirmed in the last 24 hours: 1')
+            // Amended by CM-M2 (2026-12-30), 023 Panel S3.
+            ->assertSee('WhatsApp accounts blocked by Meta: 1')
+            ->assertSee('Meta apps whose secret Meta does not accept: 2')
+            ->assertSee('Meta apps over their limit: 3')
+            ->assertSee("Replies that wait because of WhatsApp's limits: 4")
+            ->assertSee('No process is running. Files of customers are waiting.')
+            ->assertSee('Files waiting: 5, oldest 12m')
+            ->assertSee('Files that could not be fetched in the last 7 days: 6')
+            ->assertSee('The disk is nearly full. Files wait, messages do not.');
         foreach (['database' => 'Working', 'worker' => 'Stopped', 'scheduler' => 'Unknown', 'queues' => 'Needs attention'] as $part => $word) {
             $page->assertTableColumnFormattedStateSet('state', $word, SystemHealthPart::find($part));
         }
@@ -129,7 +148,7 @@ class SystemHealthPageTest extends TestCase
         $this->healthReport();
         $this->healthPart('backups', 'stopped', age: 30);
 
-        $this->page()->assertCountTableRecords(10)->assertDontSee('backups')->assertDontSee('Stopped');
+        $this->page()->assertCountTableRecords(count(self::PARTS))->assertDontSee('backups')->assertDontSee('Stopped');
     }
 
     public function test_a_part_or_code_this_panel_does_not_know_is_shown_as_its_code(): void

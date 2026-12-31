@@ -3,6 +3,8 @@
 # (CM-M1-E7, FR-1234; specs/020 contracts/messaging-core.md B1–B6), and the public webhook service
 # loads almost nothing and logs less (PF-M4a; specs/021 contracts/ingress.md B7, B8).
 # A secret is opened in one place (PF-M4b; specs/022 contracts/vault.md B9, B10).
+# One folder calls Meta, and only the worker loads it (CM-M2; specs/023 contracts/asking-meta.md
+# G1, G3, N1, N3).
 # `scripts/check.sh` runs it.
 #
 # Usage: check_communication.sh [ROOT]. ROOT defaults to the repository; the probes in
@@ -34,8 +36,14 @@ MAY_IMPORT = (
 MESSAGING = ("app.domain.communication", "app.application.communication", "app.providers.channels")
 # B2. Composition roots (app/main.py, app/workers/, app/scheduler_main.py) are outside of these.
 OTHERS = tuple(API / name for name in ("domain", "application", "providers", "api"))
-# B3.
-SERVERS = re.compile(r"graph\.(facebook|instagram)\.com")
+# B3. Since CM-M2 one folder of the channels knows Meta's servers.
+SERVERS = re.compile(r"graph\.(facebook|instagram)\.com|lookaside\.fbsbx\.com")
+META = API / "providers/channels/whatsapp_cloud"
+META_PACKAGE = "app.providers.channels.whatsapp_cloud"
+# N1. Not the panel's API, not the scheduler, and not the public service (B7).
+MAY_CALL_META = (
+    META, API / "providers/channels/registry.py", API / "application/communication", TASKS,
+)
 LIBRARIES = {"facebook_business", "pywa", "heyoo", "whatsapp", "pymessenger"}
 # B4. Names that hold a person's words, name or address, a provider's number or an error's text.
 PRIVATE = {
@@ -44,6 +52,10 @@ PRIVATE = {
     "params", "request", "outcome",
     # B10 (PF-M4b): a secret, sealed or open, and what opens it.
     "sealed", "opened", "token", "app_secret", "verify_token", "access_token", "private_key",
+    # CM-M2: a PIN, a person or a number by name or phone, a file's name, and the address of a call,
+    # which holds a token in two cases (F158).
+    "pin", "sealed_pin", "credentials", "phone", "display_phone", "name", "verified_name",
+    "file_name", "url", "query",
 }
 LEVELS = {"debug", "info", "warning", "error", "critical", "exception", "log"}
 # B5.
@@ -72,7 +84,7 @@ OPENS = (
 VAULT_USERS = API / "application/communication"
 MAY_OPEN = (
     INGRESS, API / "workers/tasks", API / "scripts", VAULT_USERS / "addresses.py",
-    VAULT_USERS / "upkeep.py", VAULT_USERS / "credentials.py",
+    VAULT_USERS / "upkeep.py", VAULT_USERS / "credentials.py", VAULT_USERS / "meta_questions.py",
 )
 
 problems = []
@@ -154,16 +166,19 @@ for path in sorted(API.rglob("*.py")) if API.is_dir() else []:
             problems.append(f"{path}:{line}: B2: {name} is imported outside the messaging code")
         if name.split(".")[0] in LIBRARIES and not within(path, (API / "providers/channels",)):
             problems.append(f"{path}:{line}: B3: a provider's library outside app/providers/channels")
+        if under(name, (META_PACKAGE,)) and path not in MAY_CALL_META \
+                and not within(path, MAY_CALL_META):
+            problems.append(f"{path}:{line}: N1: this module may not call Meta")
         if name.split(".")[0] == "nacl" and path not in OPENS:
             problems.append(f"{path}:{line}: B9: nacl is imported outside app/infrastructure/vault.py")
         if under(name, (VAULT,)) and path not in MAY_OPEN and not within(path, MAY_OPEN):
             problems.append(f"{path}:{line}: B9: this module may not open secrets")
         if within(path, (API / "domain/communication",)) and name.split(".")[0] in IMPURE:
             problems.append(f"{path}:{line}: B5: {name} in the pure part")
-    if not within(path, (API / "providers/channels",)):
+    if not within(path, (META,)):
         for number, text in enumerate(source.splitlines(), 1):
             if SERVERS.search(text):
-                problems.append(f"{path}:{number}: B3: a provider's server outside app/providers/channels")
+                problems.append(f"{path}:{number}: B3: a provider's server outside its own folder")
     if own or path == TASKS:
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
@@ -217,12 +232,14 @@ for problem in dict.fromkeys(problems):
 if problems:
     print(
         "Architecture violation (check 6): see specs/020-cm-m1-messaging-core/contracts/"
-        "messaging-core.md B1–B6, specs/021-pf-m4a-public-ingress/contracts/ingress.md B7, B8 and "
-        "specs/022-pf-m4b-channels-and-secrets/contracts/vault.md B9, B10.",
+        "messaging-core.md B1–B6, specs/021-pf-m4a-public-ingress/contracts/ingress.md B7, B8, "
+        "specs/022-pf-m4b-channels-and-secrets/contracts/vault.md B9, B10 and "
+        "specs/023-cm-m2-whatsapp-channel/contracts/asking-meta.md G1, N1.",
         file=sys.stderr,
     )
     sys.exit(1)
 print("  OK: the messaging code keeps its boundaries, and its log calls name no private value")
 print("  OK: the public webhook service loads only its short list")
 print("  OK: a secret is sealed and opened in one place each")
+print("  OK: one folder calls Meta, and only the worker loads it")
 PYEOF

@@ -160,8 +160,9 @@ def test_the_parts_of_one_organisation(
     """D6. Nobody checks a number's ID, so an organisation can have many (D-PF-159). A pass hands
     out no more than its limit for each organisation, whatever plan the database chooses: a
     subquery with a limit ran again for every row, and one pass handed out 3,000. And the parts of
-    all its deliveries are added in one statement: 10,000 took 21 seconds, one by one."""
-    monkeypatch.setattr(dispatching, "BATCH", 20)
+    all its deliveries are added in one statement: 10,000 took 21 seconds, one by one.
+    Amended by CM-M2 (2026-12-30), 023 Receive X6: the limit is what runs at a time."""
+    monkeypatch.setattr(dispatching, "PARTS_AT_ONCE", 20)
     ids = [str(70_000_000 + n) for n in range(100)]
     with world.migrator.begin() as conn:
         waba = channel_rows.add_waba(conn, second.tenant, waba_id="6660001")
@@ -180,13 +181,13 @@ def test_the_parts_of_one_organisation(
 
     events.listen(world.app, "before_cursor_execute", listen)
     try:
-        for handed_out in (20, 40):
+        for handed_out in (20, 0):
             parts, _ = world.dispatch()
-            assert len([p for t, p in parts if t == second.tenant]) == 20
+            assert len([p for t, p in parts if t == second.tenant]) == handed_out
             waiting = "SELECT count(*) FROM inbound_event_parts WHERE tenant_id = :t AND {}"
             assert world.one(waiting.format("true"), t=second.tenant) == 300
             done = waiting.format("dispatched_at IS NOT NULL")
-            assert world.one(done, t=second.tenant) == handed_out
+            assert world.one(done, t=second.tenant) == 20
     finally:
         events.remove(world.app, "before_cursor_execute", listen)
     assert (len(added), len(world.parts(good))) == (2, 1)  # One for each organisation.

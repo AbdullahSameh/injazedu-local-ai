@@ -1,5 +1,10 @@
 """Who may do what with PF-M4b's tables and views, through each real login, with a statement for
-every cell (FR-1414, FR-1428, SC-1408; specs/022 data-model.md §6)."""
+every cell (FR-1414, FR-1428, SC-1408; specs/022 data-model.md §6).
+
+Amended by CM-M2 (2026-12-30), 023 data-model §7: the panel has the two switches, whose rules are
+triggers (`test_whatsapp_constraints.py`); the worker writes what Meta says of a token and stores a
+renewed one, and adds no number; the public service writes the size of a delivery.
+"""
 
 from __future__ import annotations
 
@@ -31,12 +36,12 @@ RIGHTS: dict[str, dict[str, tuple[bool, object, object, bool]]] = {
             {"tenant_id", "provider", "external_id", "display_name", "status", "timezone",
              "reopen_window_hours", "whatsapp_account_id", "account_in_use"},
             {"external_id", "display_name", "status", "timezone", "reopen_window_hours",
-             "whatsapp_account_id", "account_in_use"},
+             "whatsapp_account_id", "account_in_use", "sending_enabled"},
             False,
         ),
         "webhook_addresses": (
             True, {"app_id", "tenant_id", "path_key", "enabled", "created_by_user_id"},
-            {"enabled", "recheck_requested_at"}, False,
+            {"enabled", "recheck_requested_at", "receiving"}, False,
         ),
         "webhook_address_status": (True, set(), set(), False),
         "vault_keys": (True, set(), set(), False),
@@ -54,14 +59,22 @@ RIGHTS: dict[str, dict[str, tuple[bool, object, object, bool]]] = {
         "meta_apps": (True, set(), set(), False),
         "meta_app_access": (True, set(), set(), False),
         "whatsapp_accounts": (True, set(), set(), False),
-        "channel_tokens": (True, set(), set(), False),
+        "channel_tokens": (
+            True, set(),
+            {"checked_secret_id", "checked_at", "expires_at", "never_ends", "renewal_tried_at",
+             "renewal_code"},
+            False,
+        ),
         "whatsapp_connections": (True, set(), set(), False),
-        "channel_accounts": (True, ALL, ALL, False),
+        "channel_accounts": (True, set(), {"confirmed_at"}, False),
         "webhook_addresses": (True, set(), set(), False),
         "webhook_address_status": (True, ALL, ALL, False),
         "vault_keys": (True, set(), set(), False),
-        "vault_secrets": (True, set(), {"ended_at", "end_reason"}, False),
-        "vault_sealed": (True, set(), set(), True),
+        "vault_secrets": (
+            True, {"tenant_id", "kind", "token_id", "fingerprint"}, {"ended_at", "end_reason"},
+            False,
+        ),
+        "vault_sealed": (True, ALL, set(), True),
         "vault_checks": (True, ALL, ALL, False),
         "inbound_events": (
             True, ALL,
@@ -72,7 +85,7 @@ RIGHTS: dict[str, dict[str, tuple[bool, object, object, bool]]] = {
         "inbound_event_parts": (
             True, ALL,
             {"state", "dispatched_at", "attempts", "processed_at", "process_error",
-             "parse_complete"},
+             "parse_complete", "unreadable_messages"},
             False,
         ),
         "open_webhook_addresses": (False, set(), set(), False),
@@ -80,14 +93,17 @@ RIGHTS: dict[str, dict[str, tuple[bool, object, object, bool]]] = {
     },
     "ai_ingress": {
         "inbound_events": (
-            False, {"provider", "body_sha256", "body", "signature_ok", "app_id", "address_id"},
+            False,
+            {"provider", "body_sha256", "body", "signature_ok", "app_id", "address_id",
+             "body_bytes"},
             set(), False,
         ),
         "open_webhook_addresses": (True, set(), set(), False),
     },
 }  # fmt: skip
 LOGINS = {"ai_control": "control_conn", "ai_app": "app_conn", "ai_ingress": "ingress_conn"}
-VIEWS = {"open_webhook_addresses", "channel_readiness"}
+# Amended by CM-M2 (2026-12-30): `0022` has one more.
+VIEWS = {"open_webhook_addresses", "channel_readiness", "doubted_app_secrets"}
 NAMES = list(RIGHTS["ai_app"])
 NOTHING = (False, set(), set(), False)
 
@@ -136,7 +152,11 @@ def _may(conn: Connection, sql: str, allowed: bool) -> None:
 @pytest.mark.parametrize("table", NAMES)
 def test_each_cell(login: tuple[str, Connection], table: str) -> None:
     role, conn = login
-    read, add, change, delete = RIGHTS[role].get(table, NOTHING)
+    check_cells(conn, table, RIGHTS[role].get(table, NOTHING))
+
+
+def check_cells(conn: Connection, table: str, rights: tuple[bool, object, object, bool]) -> None:
+    read, add, change, delete = rights
     _may(conn, f"SELECT count(*) FROM {table}", read)
     if table in VIEWS:
         for kind in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
@@ -200,20 +220,23 @@ def test_a_sealed_value_goes_one_way(control_conn: Connection) -> None:
         _may(control_conn, sql, False)
 
 
-def test_nobody_of_ours_unlocks_receiving_or_sending(
+def test_nothing_starts_unlocked_and_the_worker_unlocks_nothing(
     app_conn: Connection, control_conn: Connection
 ) -> None:
-    """D-PF-142: a lock in the database, not a hidden button. CM-M2 grants it."""
+    """D-PF-142, as CM-M2 changed it: a person switches receiving and sending, on a row that is
+    there. The rules for it are triggers."""
     for sql in (
-        "UPDATE webhook_addresses SET receiving = true",
         "INSERT INTO webhook_addresses (app_id, path_key, receiving)"
         " VALUES (1, repeat('a', 32), true)",
-        "UPDATE channel_accounts SET sending_enabled = true",
         "INSERT INTO channel_accounts (tenant_id, provider, external_id, display_name,"
         " sending_enabled) VALUES (1, 'whatsapp_cloud', '1', 'A', true)",
     ):
         _may(control_conn, sql, False)
-    _may(app_conn, "UPDATE webhook_addresses SET receiving = true", False)
+    for sql in (
+        "UPDATE webhook_addresses SET receiving = true",
+        "UPDATE channel_accounts SET sending_enabled = true",
+    ):
+        _may(app_conn, sql, False)
 
 
 def test_one_view_lends_its_owners_rights(migrator: Connection) -> None:
@@ -242,4 +265,5 @@ def test_the_view_shows_a_stranger_only_what_is_open(
     """F112. A cheap function in the condition runs only on rows that the view gives out."""
     assert ingress_conn.execute(text("SELECT * FROM open_webhook_addresses")).keys() == [
         "address_id", "app_id", "path_key", "receiving", "secret_id", "kind", "key_name", "sealed",
+        "over_limit", "party",
     ]  # fmt: skip

@@ -5,8 +5,6 @@ namespace App\Filament\Pages\Concerns;
 use App\Models\MetaApp;
 use App\Models\Tenant;
 use App\Models\WebhookAddress;
-use App\Models\WhatsappAccount;
-use App\Services\ChannelService;
 use App\Services\MetaAppService;
 use App\Services\SecretService;
 use App\Support\ChannelImpact;
@@ -20,7 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 
 /**
- * The acts on a Meta app, its secrets and its addresses (PF-M4b, specs/022 contracts/channels-panel.md A): on Channels for an
+ * The acts on a Meta app, its secrets and its addresses (PF-M4b, specs/022 contracts/channels-panel.md A; 023 A, C): on Channels for an
  * organisation's own app, and on the platform's pages for a platform app. Which of the two is what `appsOf()` says; the
  * service checks the person and the owner again.
  */
@@ -126,6 +124,20 @@ trait ManagesMetaApps
                 ->action(fn (Action $action, array $arguments, MetaAppService $apps) => $this->attempt($action,
                     fn () => $apps->switchAddress(Filament::auth()->user(), $this->appsOf(), $this->webhookAddress($arguments), (bool) ($arguments['on'] ?? false)))),
 
+            Action::make('switch_receiving')
+                ->label(fn (array $arguments): string => ($arguments['on'] ?? false) ? __('Switch on') : __('Switch off'))
+                ->color(fn (array $arguments): string => ($arguments['on'] ?? false) ? 'primary' : 'danger')
+                ->authorize($this->appsAbility())
+                ->requiresConfirmation()
+                ->modalHeading(fn (array $arguments): string => ($arguments['on'] ?? false) ? __('Receive messages at this address?') : __('Stop receiving?'))
+                ->modalDescription(fn (array $arguments): Htmlable => self::lines(($arguments['on'] ?? false)
+                    ? __('Messages of customers are stored from now on, for every connected number of this app.')
+                    : __('Meta tries again for up to 7 days. After that the messages are lost. This stops: :list', [
+                        'list' => ChannelImpact::ofAddress($this->webhookAddress($arguments)),
+                    ])))
+                ->action(fn (Action $action, array $arguments, MetaAppService $apps) => $this->attempt($action,
+                    fn () => $apps->switchReceiving(Filament::auth()->user(), $this->appsOf(), $this->webhookAddress($arguments), (bool) ($arguments['on'] ?? false)))),
+
             Action::make('look_for_owner_again')
                 ->label(__('Look for the owner again'))
                 ->authorize('platform')
@@ -159,49 +171,6 @@ trait ManagesMetaApps
             });
     }
 
-    /** @return list<Action> a super admin's, wherever an account is shown */
-    private function confirmationActions(): array
-    {
-        return [
-            Action::make('confirm_account')
-                ->label(__('Confirm the account'))
-                ->authorize('platform')
-                ->requiresConfirmation()
-                // A10: the ID that the person compares is the button's, and the service confirms no other one.
-                ->modalDescription(fn (array $arguments): string => self::shownWabaId($arguments).' — '
-                    .__("Compare the WABA ID with the one in :organisation's Meta business. From now on its messages go to this organisation.", [
-                        'organisation' => $this->anyAccount($arguments)->tenant->name,
-                    ]).' '.self::forEver())
-                ->action(fn (Action $action, array $arguments, ChannelService $channels) => $this->attempt($action,
-                    fn () => $channels->confirmAccount(Filament::auth()->user(), $this->anyAccount($arguments), self::shownWabaId($arguments)))),
-
-            Action::make('suspend_account')
-                ->label(__('Suspend'))
-                ->color('danger')
-                ->authorize('platform')
-                ->requiresConfirmation()
-                ->modalDescription(fn (array $arguments): string => __('The account neither receives nor sends until it is resumed: :list', [
-                    'list' => ChannelImpact::ofAccount($this->anyAccount($arguments)),
-                ]).' '.__('It stays with this organisation, and so does what it received. Messages that arrive meanwhile are kept, and come after you resume it.')
-                    .' '.__('Replies that are written meanwhile are not sent, not even later. One that is being sent right now may still arrive.'))
-                ->action(fn (Action $action, array $arguments, ChannelService $channels) => $this->attempt($action,
-                    fn () => $channels->suspendAccount(Filament::auth()->user(), $this->anyAccount($arguments)))),
-
-            Action::make('resume_account')
-                ->label(__('Resume'))
-                ->authorize('platform')
-                ->requiresConfirmation()
-                ->action(fn (Action $action, array $arguments, ChannelService $channels) => $this->attempt($action,
-                    fn () => $channels->resumeAccount(Filament::auth()->user(), $this->anyAccount($arguments)))),
-        ];
-    }
-
-    /** D-PF-161. */
-    private static function forEver(): string
-    {
-        return __('This cannot be undone: the account stays with this organisation for good, and no other one can ever have it.');
-    }
-
     private function notFoundQuestion(string $list, string $before = ''): Htmlable
     {
         return self::lines($before.__('Meta gets "not found" and tries again for up to 7 days. After that the messages are lost. This stops: :list', ['list' => $list]));
@@ -211,11 +180,6 @@ trait ManagesMetaApps
     private static function lines(string $text): Htmlable
     {
         return new HtmlString(nl2br(e($text)));
-    }
-
-    private static function shownWabaId(array $arguments): string
-    {
-        return is_string($shown = $arguments['waba_id'] ?? null) ? $shown : '';
     }
 
     private static function nameField(): TextInput
@@ -239,13 +203,5 @@ trait ManagesMetaApps
         return WebhookAddress::query()->with(['app', 'status'])
             ->whereHas('app', fn ($query) => $query->where('owner_tenant_id', $this->appsOf()?->getKey()))
             ->findOrFail((int) ($arguments['address'] ?? 0));
-    }
-
-    /** A super admin may confirm an account of any organisation (A). Nobody else reads one, whatever the browser names (N2). */
-    private function anyAccount(array $arguments): WhatsappAccount
-    {
-        Gate::authorize('platform');
-
-        return WhatsappAccount::query()->with('tenant')->findOrFail((int) ($arguments['account'] ?? 0));
     }
 }

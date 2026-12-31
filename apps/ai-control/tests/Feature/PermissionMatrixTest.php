@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ChannelNumberDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
@@ -9,6 +10,7 @@ use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Pages\MetaAppDetails;
 use App\Filament\Pages\MetaApps;
+use App\Filament\Pages\WhatsappAccountDetails;
 use App\Filament\Resources\Incidents\Actions\AcknowledgeIncidentAction;
 use App\Filament\Resources\Incidents\Actions\CloseFalsePositiveAction;
 use App\Filament\Resources\Incidents\Actions\OpenIncidentAction;
@@ -168,6 +170,12 @@ class PermissionMatrixTest extends TestCase
         $stop = new ReflectionMethod(TelegramChatsTable::class, 'stopUsingAsDestination');
         // Amended by DE-M1a (2026-12-25), FR-1126: the labelling actions. One round is enough for its own page.
         $round = Livewire::test(LabelRoundDetails::class, ['round' => (string) $this->labelRound('closed')->number])->instance();
+        // Amended by CM-M2 (2026-12-30), 023 A5, R8: the acts that are on the page of a number or an account only.
+        $owner = $this->managerOf($this->tenant());
+        $number = $this->number($owner, $this->tenant(), $this->account($owner, $this->tenant(), $this->app_($this->tenant(), $owner)));
+        $this->signInAsSuperAdmin();
+        $details = Livewire::test(ChannelNumberDetails::class, ['number' => (string) $number->id]);
+        $accountPage = Livewire::test(WhatsappAccountDetails::class, ['account' => (string) $number->whatsapp_account_id]);
 
         return [
             'dismiss_not_a_question' => $queue->getAction('dismiss_not_a_question'),
@@ -193,7 +201,9 @@ class PermissionMatrixTest extends TestCase
             'close_label_round' => $round->getAction('close_label_round'),
             'correct_last_label' => Livewire::test(Labelling::class)->instance()->getAction('correct_last_label'),
             // Amended by PF-M4b (2026-12-28), FR-1437: every act of the Channels page.
-            ...$this->channelActions(Livewire::test(Channels::class), array_keys(AccessMap::ACTIONS, 'channels.manage', true)),
+            ...$this->channelActions(Livewire::test(Channels::class), array_values(array_diff(array_keys(AccessMap::ACTIONS, 'channels.manage', true), ['send_test_message', 'more_templates']))),
+            ...$this->channelActions($details, ['send_test_message']),
+            ...$this->channelActions($accountPage, ['more_templates']),
         ];
     }
 
@@ -219,7 +229,7 @@ class PermissionMatrixTest extends TestCase
         $platformActions[] = 'switch_system_feature';
         $platformActions[] = 'switch_organisation_feature';
         // PF-M4b (2026-12-28): the acts of a super admin on channels and Meta apps, in the same test.
-        array_push($platformActions, 'look_for_owner_again', 'confirm_account', 'suspend_account', 'resume_account', 'add_platform_app', 'give_app', 'withdraw_app');
+        array_push($platformActions, 'look_for_owner_again', 'suspend_account', 'resume_account', 'add_platform_app', 'give_app', 'withdraw_app');
         // DE-M1a (2026-12-25): `save_label` only submits the page's form. `LabelService` checks the person again, proved in LabellingPageTest.
         $formButtons = ['save_label'];
         $this->assertEqualsCanonicalizing(
@@ -248,11 +258,11 @@ class PermissionMatrixTest extends TestCase
         $this->signInAsSuperAdmin();
         $details = Livewire::test(MetaAppDetails::class, ['app' => (string) $this->app_(null)->id]);
         $channels = [
-            ...$this->channelActions(Livewire::test(Channels::class), ['look_for_owner_again', 'confirm_account', 'suspend_account', 'resume_account']),
+            ...$this->channelActions(Livewire::test(Channels::class), ['look_for_owner_again', 'suspend_account', 'resume_account']),
             ...$this->channelActions(Livewire::test(MetaApps::class), ['add_platform_app']),
             ...array_values($this->channelActions($details, [
                 'give_app', 'withdraw_app', 'look_for_owner_again', 'rename_meta_app', 'switch_meta_app', 'set_app_secret', 'end_former_secret',
-                'revoke_app_secret', 'make_verify_token', 'revoke_verify_token', 'switch_webhook_address',
+                'revoke_app_secret', 'make_verify_token', 'revoke_verify_token', 'switch_webhook_address', 'switch_receiving',
             ])),
         ];
         $actions = fn () => [

@@ -5,11 +5,14 @@ tables afterwards; no other test leaves rows in them. Only the migrator may do t
 
 Amended by PF-M4b (2026-12-28): a number stands under a confirmed WhatsApp account that is connected
 to a Meta app, which both organisations share, and a delivery is processed in parts.
+
+Amended by CM-M2 (2026-12-30): the number is one of Meta's list, and a template is the account's.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import itertools
 import json
 import logging
@@ -18,6 +21,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
@@ -25,25 +29,33 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from app.application.communication import dispatch as dispatching
-from app.application.communication.dispatch import dispatch
+from app.application.communication.dispatch import DueReply, HandOuts, dispatch
 from app.application.communication.inbox import record_inbound
 from app.application.communication.processing import Channels, process_part
-from app.application.communication.sending import send_reply
+from app.application.communication.reply_files import upload_file
+from app.application.communication.sending import CredentialsFor, send_reply
 from app.application.moderation.text import normalize
+from app.domain.platform.media import media_key
 from app.domain.platform.tenancy import TenantId
-from app.providers.channels.base import Secret
+from app.infrastructure.media_store import LocalMediaStore, LocalUploads
+from app.infrastructure.vault import KeyRing
+from app.providers.channels.base import Credentials, Secret
 from sqlalchemy import Connection, Engine, Row, create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.communication.asking import WORKER, Asking, new_asking
 from tests.retention.conftest import APP_DIR
 from tests.support import channel_rows
 from tests.support.fake_channel import FakeChannel, business_of, delivery, message, new_id
 
 ONE = TenantId(1)
+PNG = b"\x89PNG\r\n\x1a\n" + b"a picture"
+CREDENTIALS = Credentials("1", Secret("app secret"), Secret("token"))
 # From the children up.
 TABLES = (
+    "meta_questions", "meta_connection_state", "meta_numbers", "meta_app_load",
     "quick_replies", "conversation_labels", "labels", "conversation_notes", "policy_decisions",
     "message_status_events", "message_attachments", "contact_consents", "conversation_events",
     "messages", "outbound_messages", "message_templates", "conversations", "channel_threads",
@@ -120,7 +132,20 @@ class World:
     meta_app: int = 0
     agent: int = 0
     person: dict[str, str] = field(default_factory=dict)
+    credentials_for: CredentialsFor = lambda *_: CREDENTIALS
+    questions: list[tuple[int, int]] = field(default_factory=list)
+    """Every question to Meta that `dispatch` has handed out."""
+    files: list[tuple[int, int]] = field(default_factory=list)
+    """The same for customers' files."""
+    handed_uploads: list[tuple[int, int]] = field(default_factory=list)
+    """And for replies whose file goes first."""
+    uploads: Path | None = None
+    media: Path | None = None
     _splitting: Lock = field(default_factory=Lock)
+
+    @property
+    def app_url(self) -> URL:
+        return role_url("ai_app")
 
     @property
     def channels(self) -> Channels:
@@ -223,40 +248,84 @@ class World:
         purpose: str = "service",
         kind: str = "text",
         template: int | None = None,
+        params: dict[str, Any] | None = None,
+        file: tuple[str, str, bytes] | None = None,
         request: str | None = None,
         conversation: int | None = None,
     ) -> int:
+        """`file`: its type, its name and its content, which lands where the panel puts it. The
+        text beside it is its caption."""
+        mime, name, data = file or (None, None, b"")
+        if kind == "media" and file is None:
+            mime, name, data = "image/png", "picture.png", PNG
+        key = None
+        if mime is not None:
+            sha256 = hashlib.sha256(data).hexdigest()
+            key = media_key(self.tenant, sha256)
+            if self.uploads is not None:
+                target = self.uploads / str(self.tenant) / sha256
+                target.parent.mkdir(exist_ok=True)
+                target.write_bytes(data)
         ((outbound_id,),) = self.call(
             "enqueue_outbound(:t, :c, CAST(:r AS uuid), :origin, :author, :purpose, :kind, :body,"
-            " :template)",
+            " :template, CAST(:params AS jsonb), :key, :mime, NULL, :name, :size)",
             c=conversation or self.conversation, r=request or str(uuid.uuid4()), origin=origin,
             author=self.agent if origin == "agent" else None, purpose=purpose, kind=kind,
-            body=content if kind == "text" else None, template=template,
+            body=None if kind == "template" else content, template=template,
+            params=None if params is None else json.dumps(params), key=key, mime=mime, name=name,
+            size=len(data) if key else None,
         )  # fmt: skip
         return int(outbound_id)
 
-    def template(self) -> int:
+    def template(
+        self, category: str = "utility", *, components: list[Any] | None = None,
+        status: str = "APPROVED",
+    ) -> int:
         return int(
             self.one(
-                "INSERT INTO message_templates (tenant_id, channel_account_id, name, language,"
-                " category, status) VALUES (:t, :a, :name, 'ar', 'utility', 'approved')"
-                " RETURNING id",
+                "INSERT INTO message_templates (tenant_id, whatsapp_account_id, meta_template_id,"
+                " name, language, category, status, components, content_hash)"
+                " SELECT tenant_id, whatsapp_account_id, '1', :name, 'ar', :category, :status,"
+                " CAST(:components AS jsonb), repeat('0', 64) FROM channel_accounts"
+                " WHERE tenant_id = :t AND id = :a RETURNING id",
                 t=self.tenant, a=self.account, name=f"follow_up_{next(_numbers)}",
+                category=category, status=status, components=json.dumps(components or []),
             )
         )  # fmt: skip
 
-    async def send_async(self, outbound_id: int, *, tenant: TenantId | None = None) -> int | None:
+    async def send_async(
+        self, outbound_id: int, *, tenant: TenantId | None = None
+    ) -> list[DueReply]:
         engine = create_async_engine(role_url("ai_app"), poolclass=NullPool)
         try:
             async with engine.connect() as conn:
                 return await send_reply(
-                    conn, tenant or self.tenant, outbound_id, self.channels, lambda *_: Secret("s")
+                    conn, tenant or self.tenant, outbound_id, self.channels, self.credentials_for
                 )
         finally:
             await engine.dispose()
 
     def send(self, outbound_id: int, *, tenant: TenantId | None = None) -> int | None:
-        return asyncio.run(self.send_async(outbound_id, tenant=tenant))
+        """The one that is handed out next, if there is one."""
+        following = asyncio.run(self.send_async(outbound_id, tenant=tenant))
+        return following[0].id if following else None
+
+    def upload(self, outbound_id: int) -> list[DueReply]:
+        """What the file service does for a reply with a file."""
+        assert self.uploads is not None and self.media is not None
+
+        async def work() -> list[DueReply]:
+            engine = create_async_engine(role_url("ai_app"), poolclass=NullPool)
+            try:
+                async with engine.connect() as conn:
+                    return await upload_file(
+                        conn, self.tenant, outbound_id, self.channels, self.credentials_for,
+                        LocalMediaStore(self.media), LocalUploads(self.uploads),
+                    )  # fmt: skip
+            finally:
+                await engine.dispose()
+
+        return asyncio.run(work())
 
     def outbound(self, outbound_id: int) -> Row[Any]:
         return self.rows("SELECT * FROM outbound_messages WHERE id = :id", id=outbound_id)[0]
@@ -265,11 +334,15 @@ class World:
         """What was handed out: parts of deliveries, and replies."""
         parts: list[tuple[int, int]] = []
         replies: list[tuple[int, int]] = []
+        hand_out = HandOuts(
+            part=lambda t, p: parts.append((t, p)),
+            reply=lambda t, o: replies.append((t, o)),
+            upload=lambda t, o: self.handed_uploads.append((t, o)),
+            question=lambda t, q: self.questions.append((t, q)),
+            file=lambda t, f: self.files.append((t, f)),
+        )
         with self.app.connect() as conn:
-            dispatch(
-                conn, self.channels, lambda t, p: parts.append((t, p)),
-                lambda t, o: replies.append((t, o)),
-            )  # fmt: skip
+            dispatch(conn, self.channels, hand_out)
         return parts, replies
 
     def age(self, table: str, row_id: int, **seconds: float) -> None:
@@ -339,25 +412,37 @@ def _empty(migrator: Engine) -> None:
     with migrator.begin() as conn:
         # Not TRUNCATE: it writes 18 new files each time, and these tables hold a few rows.
         conn.execute(text("UPDATE outbound_messages SET reply_to_message_id = NULL"))
+        conn.execute(text("UPDATE channel_tokens SET checked_secret_id = NULL, checked_at = NULL"))
         for table in TABLES:
             if table == "whatsapp_accounts":
                 channel_rows.remove_accounts(conn)
             else:
                 conn.execute(text(f"DELETE FROM {table}"))
         conn.execute(text("DELETE FROM purge_events WHERE class_key = 'inbound_event_bodies'"))
+        # What the worker wrote about them. PHP's tests of the history count what they find there.
+        conn.execute(
+            text("""
+            DELETE FROM audit_events WHERE actor_kind = 'system'
+            AND subject_type IN ('whatsapp_account', 'channel_number', 'vault_secret')
+            """)
+        )
         users = "(SELECT id FROM users WHERE email LIKE 'cm-m1-%@example.test')"
         conn.execute(text(f"DELETE FROM tenant_memberships WHERE user_id IN {users}"))
         conn.execute(text("DELETE FROM users WHERE email LIKE 'cm-m1-%@example.test'"))
 
 
 @pytest.fixture
-def world(app_engine: Engine, migrator_engine: Engine) -> Iterator[World]:
+def world(app_engine: Engine, migrator_engine: Engine, tmp_path: Path) -> Iterator[World]:
     account, external_id = add_account(migrator_engine, ONE)
+    uploads, media = tmp_path / "uploads", tmp_path / "media"
+    uploads.mkdir()
+    media.mkdir()
     number = next(_numbers)
     yield World(
         app=app_engine, migrator=migrator_engine, channel=FakeChannel(), external_id=external_id,
         account=account, agent=add_agent(migrator_engine, ONE), meta_app=_only_app(migrator_engine),
-        person={"wa_bsuid": f"SA.{number}", "phone": f"+9665{number:08}"},
+        person={"wa_bsuid": f"SA.{number}", "phone": f"+9665{number:08}"}, uploads=uploads,
+        media=media,
     )  # fmt: skip
     _empty(migrator_engine)
 
@@ -375,9 +460,22 @@ def second(world: World, migrator_engine: Engine) -> Iterator[World]:
     yield World(
         app=world.app, migrator=migrator_engine, channel=world.channel, tenant=tenant,
         external_id=external_id, account=account, agent=add_agent(migrator_engine, tenant),
-        meta_app=world.meta_app,
-        person=dict(world.person),
+        meta_app=world.meta_app, person=dict(world.person), uploads=world.uploads,
+        media=world.media,
     )  # fmt: skip
     _empty(migrator_engine)
     with migrator_engine.begin() as conn:
         channel_rows.remove_tenant(conn, tenant)
+
+
+@pytest.fixture
+def keys(tmp_path: Path) -> KeyRing:
+    WORKER.write(tmp_path)
+    return KeyRing(tmp_path)
+
+
+@pytest.fixture
+def asking(world: World, keys: KeyRing) -> Iterator[Asking]:
+    asking = new_asking(world, world.tenant, keys)
+    yield asking
+    asking.meta.the_end()

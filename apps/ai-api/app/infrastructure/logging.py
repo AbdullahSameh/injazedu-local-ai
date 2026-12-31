@@ -27,6 +27,8 @@ _EXTRA_KEYS = (
     "conversation_id",
     "outbound_id",
     "channel_account_id",
+    "question_id",
+    "attachment_id",
 )
 
 
@@ -66,3 +68,5 @@ def configure_logging(level: str = "INFO") -> None:
     # guards structured `extra=` fields (D-TG-24); it does nothing for a third-party logger's own
     # message string, so the credential must never reach this logger's INFO level at all.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # CM-M2 (FR-1552): the layer below, for whoever sets the level to DEBUG one day.
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

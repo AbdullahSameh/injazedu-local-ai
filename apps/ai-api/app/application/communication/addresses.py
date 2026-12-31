@@ -32,6 +32,10 @@ class OpenAddress:
     id: int
     app_id: int
     receives: bool
+    over_limit: bool
+    """Its app has sent too much in 24 hours (CM-M2, 023 receiving.md X1)."""
+    party: int
+    """Who shares the places for large deliveries: the own apps of one organisation (X3)."""
     # The current one, and the former one while it is still valid (FR-1417).
     app_secrets: tuple[bytes, ...] = field(repr=False)
     verify_token: str = field(repr=False)
@@ -66,8 +70,9 @@ def read_addresses(conn: Connection, keys: KeyRing) -> Listing:
         if all(kinds.values()):  # V1, V6
             token = kinds["verify_token"][-1].decode(errors="replace")
             open_now[row.path_key] = OpenAddress(
-                address_id, row.app_id, row.receiving, tuple(kinds["app_secret"]), token
-            )
+                address_id, row.app_id, row.receiving, row.over_limit, row.party,
+                tuple(kinds["app_secret"]), token,
+            )  # fmt: skip
     return Listing(
         by_path=open_now,
         ids=tuple(places),

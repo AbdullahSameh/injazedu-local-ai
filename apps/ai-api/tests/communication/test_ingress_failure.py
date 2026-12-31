@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from app import ingress_main
 from app.application.communication import addresses
+from app.application.communication.dispatch import PARTS_AT_ONCE, next_parts
 from app.application.communication.inbox import record_inbound
 from app.ingress_main import Ingress
 from sqlalchemy import Connection, text
@@ -164,19 +165,20 @@ async def test_postgres_freezes_in_use_and_thaws(world: World, make: Make, timed
 async def test_large_ones_do_not_pile_up_while_postgres_is_frozen(
     world: World, make: Make, timed: Timed
 ) -> None:
-    """022 D5: what waits for a frozen database keeps its place, so the next ones are not read."""
-    most = ingress_main.LARGE_AT_ONCE
+    """022 D5: what waits for a frozen database keeps its place, so the next ones are not read.
+    Amended by CM-M2 (2026-12-30), 023 X3: they are all of one app, which has two places."""
+    most = ingress_main.LARGE_FOR_ONE
     large = [b'"%d' % n + b"x" * ingress_main.LARGE_BYTES + b'"' for n in range(most + 3)]
     async with Database() as database:
         service = make(database.port)
         assert await timed(service) == 200
         database.answers.clear()
         assert await asyncio.gather(*(timed(service, body) for body in large)) == [503] * len(large)
-        assert service._large_ones == most
+        assert service._large_ones.total() == most
         database.answers.set()
         while service._late:
             await asyncio.sleep(0.05)
-        assert service._large_ones == 0
+        assert service._large_ones.total() == 0
         assert [await timed(service, body) for body in large] == [200] * len(large)
         assert (await _count(world)) == 1 + len(large)
         await service.close()
@@ -229,7 +231,8 @@ async def test_many_copies_at_once_give_one_row(world: World, make: Make, timed:
 async def test_without_redis_and_workers_everything_waits(
     world: World, make: Make, timed: Timed, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """SC-1305. The service has no Redis to lose. Afterwards the dispatcher finds all of it."""
+    """SC-1305. The service has no Redis to lose. Afterwards the dispatcher finds all of it.
+    Amended by CM-M2 (2026-12-30), 023 Receive X6: two parts at a time, and one brings the next."""
     monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
     service = make(None)
     raws = [
@@ -239,10 +242,12 @@ async def test_without_redis_and_workers_everything_waits(
     assert [await timed(service, raw) for raw in raws] == [200] * 100
 
     def process_all() -> None:
-        parts, _ = world.dispatch()
-        assert len(parts) == 100
-        for _tenant, part in parts:
-            world.process_part(part)
+        parts = [part for _tenant, part in world.dispatch()[0]]
+        assert len(parts) == PARTS_AT_ONCE
+        while parts:
+            world.process_part(parts.pop(0))
+            with world.app.connect() as conn:
+                parts += next_parts(conn, world.tenant)
 
     await asyncio.to_thread(process_all)
     states = world.rows("SELECT state, count(*) n FROM inbound_events GROUP BY 1")

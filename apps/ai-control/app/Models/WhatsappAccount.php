@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A WhatsApp Business Account of one organisation (PF-M4b FR-1406). It counts only when a super admin has confirmed it. From then
- * on it belongs to this organisation for ever: the database refuses to change whose it is, its ID and its confirmation
+ * A WhatsApp Business Account of one organisation (PF-M4b FR-1406). It counts only when Meta has confirmed it (CM-M2 FR-1503). From
+ * then on it belongs to this organisation for ever: the database refuses to change whose it is, its ID and its confirmation
  * (D-PF-161). It can be suspended. `in_use`, which the database works out, is confirmed and not suspended.
  */
 class WhatsappAccount extends ChannelRow
@@ -22,6 +22,12 @@ class WhatsappAccount extends ChannelRow
     public function isConfirmed(): bool
     {
         return $this->confirmed_at !== null;
+    }
+
+    /** Meta itself has confirmed that it is this organisation's (CM-M2). Before, a super admin did. */
+    public function isConnected(): bool
+    {
+        return $this->confirmed_by === 'meta';
     }
 
     public function isSuspended(): bool

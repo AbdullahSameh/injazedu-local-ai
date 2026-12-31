@@ -33,7 +33,8 @@ from app.infrastructure.queue import DECLARED_QUEUES
 
 LIMIT_S = 900
 OK, DEGRADED, DOWN = ComponentState.OK, ComponentState.DEGRADED, ComponentState.DOWN
-THROUGH_REDIS = ("worker", "classifier", "scheduler", "queues")
+# Amended by CM-M2 (2026-12-30), 023 Panel S1: the files are a part of their own, with a queue.
+THROUGH_REDIS = ("worker", "classifier", "scheduler", "queues", "files")
 
 # Amended by CM-M1 (2026-12-26), 020 Core H1: the worker serves two more queues.
 WORKER_QUEUES = ("default", "channel_inbound", "channel_outbound")
@@ -41,6 +42,7 @@ ALL_SERVED = {
     **{name: frozenset({"w1", "w2"}) for name in WORKER_QUEUES},
     "moderation_attention": frozenset({"c1"}),
     "moderation_classify": frozenset({"c1"}),
+    "channel_media": frozenset({"f1"}),
 }
 IDLE = {"waiting": 0, "delayed": 0, "oldest_waiting_age_s": None, "dead_letters": 0}
 BOT = {
@@ -66,7 +68,19 @@ QUIET = {
     # Amended by PF-M4b (2026-12-28), FR-1436.
     "secrets_unreadable": 0,
     "tokens_ending": 0,
+    # Amended by CM-M2 (2026-12-30), 023 Panel S3.
+    "accounts_blocked": 0,
+    "app_secrets_wrong": 0,
+    "apps_over_limit": 0,
+    "replies_deferred": 0,
+    "messages_unreadable": 0,
 }
+
+# CM-M2: what `FileCounts` holds when nothing waits.
+NO_FILES = {
+    "files_waiting": 0, "files_oldest_s": 0, "files_lost": 0, "without_room": 0,
+    "unknown_server": 0,
+}  # fmt: skip
 
 
 # PF-M4a: what the webhook service's probe holds while no channel is open.
@@ -110,6 +124,7 @@ def _judge(
         "telegram_ingestion": _report(ingestion=BOT),
         "ingress": _report(ingress=INGRESS),
         "messaging": _report(messaging=QUIET),
+        "files": _report(files=NO_FILES),
     }
     report = HealthReport(
         status=OK,
@@ -145,6 +160,7 @@ def test_everything_works() -> None:
     assert verdicts["telegram"].notes == (note("last_poll", age_s=13),)
     assert verdicts["queues"].notes == verdicts["model"].notes == ()
     assert verdicts["messaging"] == Verdict(WORKING)
+    assert verdicts["files"] == Verdict(WORKING, (note("processes", count=1),))
 
 
 @pytest.mark.parametrize("status", [DEGRADED, DOWN])
@@ -155,7 +171,7 @@ def test_the_database_and_redis_are_stopped_unless_their_probe_is_ok(
     assert _judge(broker=_report(status))["redis"] == Verdict(STOPPED, (note("no_answer"),))
 
 
-def test_while_redis_is_down_its_four_parts_are_unknown_and_never_stopped() -> None:
+def test_while_redis_is_down_its_parts_are_unknown_and_never_stopped() -> None:
     # What the probes really give then: no block of their own, and no heartbeat to read.
     verdicts = _judge(
         None,
@@ -199,6 +215,7 @@ def test_the_redis_down_verdict_keeps_the_other_parts_own_words() -> None:
         ("telegram", "telegram_ingestion"),
         ("ingress", "ingress"),
         ("messaging", "messaging"),
+        ("files", "files"),
     ],
 )
 def test_a_check_that_gave_no_result_is_unknown(part: str, component: str) -> None:
@@ -257,8 +274,37 @@ def test_messaging_tells_what_waits_and_what_failed() -> None:
             note("sends_unconfirmed", count=7),
             note("secrets_unreadable", count=8),
             note("tokens_ending", count=9),
+            note("accounts_blocked", count=10),
+            note("app_secrets_wrong", count=11),
+            note("apps_over_limit", count=12),
+            note("replies_deferred", count=13),
+            note("messages_unreadable", count=14),
         ),
     )
+
+
+# --- The files (CM-M2; specs/023 contracts/channels-panel.md S1, S3) ---
+
+
+def test_files_without_a_process_are_stopped_and_the_worker_is_not() -> None:
+    served = {name: who for name, who in ALL_SERVED.items() if name != "channel_media"}
+    waiting = _report(DEGRADED, files={**NO_FILES, "files_waiting": 3, "files_oldest_s": 700})
+    verdicts = _judge(served, files=waiting)
+    assert verdicts["files"] == Verdict(STOPPED, (note("files_gone"),))
+    assert verdicts["worker"].state == WORKING
+
+
+def test_files_tell_what_waits_and_why() -> None:
+    process = note("processes", count=1)
+    waiting = {**NO_FILES, "files_waiting": 2, "files_oldest_s": 40, "files_lost": 1}
+    notes = (process, note("files_waiting", count=2, oldest_s=40), note("files_lost", count=1))
+    assert _judge(files=_report(files=waiting))["files"] == Verdict(WORKING, notes)
+    assert _judge(files=_report(DEGRADED, files={**NO_FILES, "without_room": 5}))[
+        "files"
+    ] == Verdict(ATTENTION, (process, note("disk_low")))
+    assert _judge(files=_report(DEGRADED, files={**NO_FILES, "unknown_server": 2}))[
+        "files"
+    ] == Verdict(ATTENTION, (process, note("unknown_server", count=2)))
 
 
 def test_a_heartbeat_that_names_no_queue_counts_for_no_part() -> None:

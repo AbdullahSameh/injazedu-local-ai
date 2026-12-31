@@ -97,6 +97,12 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  ai-media:
+    volumes:
+      - ../../secrets/vault/worker:/run/secrets/vault:ro
+    restart: unless-stopped
+    logging: *logging
+
   ai-classifier:
     environment:
       INFERENCE_API_KEY: ${INFERENCE_API_KEY:-}

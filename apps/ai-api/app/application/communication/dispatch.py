@@ -2,28 +2,40 @@
 PF-M4-E4; specs/020 contracts/messaging-core.md D). Handing something out twice does no harm.
 
 A delivery is split by places first, each to the organisation that owns it
-(specs/022 contracts/deliveries.md D).
+(specs/022 contracts/deliveries.md D). Since CM-M2 the questions to Meta and the files are handed
+out as well (specs/023 contracts/asking-meta.md Q1, contracts/receiving.md F2).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Any, NamedTuple
 
 from sqlalchemy import Connection, text
 
 from app.application.communication.accounts import KEPT_FOR_NOBODY, owners_of
+from app.application.communication.files import due_files
+from app.application.communication.meta_questions import close_abandoned, due_questions
 from app.application.communication.processing import Channels
 from app.application.platform.tenancy import tenant_transaction
 from app.domain.communication.events import Place, UnreadableBody
-from app.domain.communication.sending import STALE_SENDING_S
+from app.domain.communication.sending import STALE_SENDING_S, UPLOAD_CLAIMED_S
 from app.domain.platform.tenancy import TenantId
 from app.providers.channels.base import ChannelAdapter
 
 logger = logging.getLogger(__name__)
 
 BATCH = 100
+# 023 X6. A delivery of a thousand messages takes seconds, and the worker has four threads for all
+# organisations and for moderation. So one of them has two of its parts there at a time, and who
+# finishes one hands out the next.
+PARTS_AT_ONCE = 2
+# 023 O5. The same for replies, because Meta may be silent for 30 seconds each time, and for the
+# uploads of the file service.
+REPLIES_AT_ONCE = 2
+UPLOADS_AT_ONCE = 2
 # FR-1202: something handed out is handed out again after this long, if it is still open.
 HAND_OUT_AGAIN_S = 60
 # D-PF-145: what belongs to nobody is looked at once an hour, as long as Meta would still send it.
@@ -39,20 +51,46 @@ HandOut = Callable[[TenantId, int], object]
 FoundPlace = tuple[int, Place]
 
 
-def dispatch(
-    conn: Connection, channels: Channels, hand_out_part: HandOut, hand_out_reply: HandOut
-) -> None:
+class DueReply(NamedTuple):
+    """`upload`: its file goes to the provider first (023 O1)."""
+
+    id: int
+    upload: bool = False
+
+
+@dataclass(frozen=True)
+class HandOuts:
+    """Where each kind of work goes."""
+
+    part: HandOut
+    reply: HandOut
+    upload: HandOut
+    question: HandOut
+    file: HandOut
+
+    def replies(self, tenant_id: TenantId, due: Iterable[DueReply]) -> None:
+        for each in due:
+            (self.upload if each.upload else self.reply)(tenant_id, each.id)
+
+
+def dispatch(conn: Connection, channels: Channels, hand_out: HandOuts) -> None:
     """One organisation's trouble never holds up another's work, nor the deliveries (D6)."""
     found = _split(conn, channels)
-    for tenant_id in _attempt(lambda: _tenants(conn)) or ():
+    for tenant_id in _attempt(lambda: all_tenants(conn)) or ():
         places = found.get(tenant_id, [])
         parts = _attempt(lambda t=tenant_id, p=places: _parts(conn, t, p), tenant_id=tenant_id)  # type: ignore[misc]
         for part_id in parts or ():
-            hand_out_part(tenant_id, part_id)
+            hand_out.part(tenant_id, part_id)
+        files = _attempt(lambda t=tenant_id: due_files(conn, t), tenant_id=tenant_id)  # type: ignore[misc]
+        for file_id in files or ():
+            hand_out.file(tenant_id, file_id)
+        _attempt(lambda t=tenant_id: close_abandoned(conn, t), tenant_id=tenant_id)  # type: ignore[misc]
     for tenant_id in _attempt(lambda: active_tenants(conn)) or ():
         replies = _attempt(lambda t=tenant_id: _due_replies(conn, t), tenant_id=tenant_id)  # type: ignore[misc]
-        for reply_id in replies or ():
-            hand_out_reply(tenant_id, reply_id)
+        hand_out.replies(tenant_id, replies or ())
+        questions = _attempt(lambda t=tenant_id: due_questions(conn, t), tenant_id=tenant_id)  # type: ignore[misc]
+        for question_id in questions or ():
+            hand_out.question(tenant_id, question_id)
 
 
 def _attempt[T](work: Callable[[], T], **ids: int) -> T | None:
@@ -63,7 +101,7 @@ def _attempt[T](work: Callable[[], T], **ids: int) -> T | None:
         return None
 
 
-def _tenants(conn: Connection) -> list[TenantId]:
+def all_tenants(conn: Connection) -> list[TenantId]:
     """022 F7, D6: a suspended organisation receives as well."""
     with conn.begin():
         return [TenantId(i) for i in conn.scalars(text("SELECT id FROM tenants ORDER BY id"))]
@@ -112,8 +150,9 @@ _ORDER = "e.state <> 'pending', e.dispatched_at IS NOT NULL, e.id"
 
 
 def _waiting(conn: Connection, channels: Channels) -> list[int]:
-    """The apps take turns, so many deliveries of one hold up no other. Ids only: a hundred bodies
-    at once would be too much for the worker."""
+    """The apps take turns, so many deliveries of one hold up no other. All apps of one organisation
+    have one turn together (023 X1). Ids only: a hundred bodies at once would be too much for the
+    worker."""
 
     def of(app: str) -> str:
         return f"""
@@ -125,8 +164,11 @@ def _waiting(conn: Connection, channels: Channels) -> list[int]:
             conn.scalars(
                 text(f"""
                 SELECT id FROM (
-                    SELECT due.* FROM meta_apps a
-                    CROSS JOIN LATERAL ({of("e.app_id = a.id")}) due
+                    SELECT due.id, row_number() OVER (
+                        PARTITION BY a.owner_tenant_id,
+                                     CASE WHEN a.owner_tenant_id IS NULL THEN a.id END
+                        ORDER BY due.turn, due.id) AS turn
+                    FROM meta_apps a CROSS JOIN LATERAL ({of("e.app_id = a.id")}) due
                     UNION ALL ({of("e.app_id IS NULL")})
                 ) of_all ORDER BY turn, id LIMIT :batch
                 """),
@@ -248,8 +290,14 @@ def _unreadable(conn: Connection, event_id: int, error: str) -> None:
     )
 
 
+def next_parts(conn: Connection, tenant_id: TenantId) -> list[int]:
+    """X6: what follows a part that is done."""
+    return _parts(conn, tenant_id, [])
+
+
 def _parts(conn: Connection, tenant_id: TenantId, found: list[FoundPlace]) -> list[int]:
-    """022 D4, D6: adds this organisation's parts, and takes what is open."""
+    """022 D4, D6: adds this organisation's parts, and takes what is open. One that failed waits for
+    its next try and is in nobody's way meanwhile."""
     with tenant_transaction(conn, tenant_id):
         if found:
             conn.execute(
@@ -263,32 +311,42 @@ def _parts(conn: Connection, tenant_id: TenantId, found: list[FoundPlace]) -> li
                  "businesses": [place.business_account for _, place in found],
                  "accounts": [place.account for _, place in found]},
             )  # fmt: skip
+        # Two at once would each count without the other's.
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended('channel:parts:' || :t, 0))"),
+            {"t": str(int(tenant_id))},
+        )
         # MATERIALIZED: a subquery may run again for every row, and take more than its limit.
         return sorted(
             conn.scalars(
                 text("""
-                WITH due AS MATERIALIZED (
+                WITH running AS (
+                    SELECT count(*) AS n FROM inbound_event_parts
+                    WHERE tenant_id = :t AND state = 'pending' AND process_error IS NULL
+                      AND dispatched_at >= now() - make_interval(secs => :again)
+                ), due AS MATERIALIZED (
                     SELECT id FROM inbound_event_parts
                     WHERE tenant_id = :t AND state = 'pending'
                       AND (dispatched_at IS NULL
                            OR dispatched_at < now() - make_interval(secs => :again))
-                    ORDER BY id LIMIT :batch FOR UPDATE SKIP LOCKED
+                    ORDER BY id LIMIT greatest(0, :most - (SELECT n FROM running))
+                    FOR UPDATE SKIP LOCKED
                 )
-                UPDATE inbound_event_parts p SET dispatched_at = now() FROM due
-                WHERE p.tenant_id = :t AND p.id = due.id RETURNING p.id
+                UPDATE inbound_event_parts p SET dispatched_at = now(), process_error = NULL
+                FROM due WHERE p.tenant_id = :t AND p.id = due.id RETURNING p.id
                 """),
-                {"t": tenant_id, "again": HAND_OUT_AGAIN_S, "batch": BATCH},
+                {"t": tenant_id, "again": HAND_OUT_AGAIN_S, "most": PARTS_AT_ONCE},
             )
         )
 
 
-def _due_replies(conn: Connection, tenant_id: TenantId) -> list[int]:
+def _due_replies(conn: Connection, tenant_id: TenantId) -> list[DueReply]:
     """D3, D4."""
     with tenant_transaction(conn, tenant_id):
         conn.execute(
             text("""
             UPDATE outbound_messages SET send_state = 'unknown', error_code = 'interrupted',
-                                         finished_at = now()
+                finished_at = now(), waiting_rule = NULL, waiting_since = NULL
             WHERE tenant_id = :t AND send_state = 'sending'
               AND claimed_at < now() - make_interval(secs => :stale)
             """),
@@ -297,29 +355,49 @@ def _due_replies(conn: Connection, tenant_id: TenantId) -> list[int]:
         return take_due(conn, tenant_id)
 
 
-def take_due(
-    conn: Connection, tenant_id: TenantId, conversation_id: int | None = None
-) -> list[int]:
-    """The due replies that may leave now: the first open one of each conversation (EC-10). They are
-    marked as handed out, in the caller's transaction."""
-    return list(
-        conn.scalars(
-            text("""
-            WITH due AS MATERIALIZED (
-                SELECT o.id FROM outbound_messages o
-                WHERE o.tenant_id = :t AND o.send_state = 'queued' AND o.not_before <= now()
-                  AND (CAST(:c AS bigint) IS NULL OR o.conversation_id = :c)
-                  AND (o.dispatched_at IS NULL
-                       OR o.dispatched_at < now() - make_interval(secs => :again))
-                  AND NOT EXISTS (
-                      SELECT FROM outbound_messages e
-                      WHERE e.tenant_id = o.tenant_id AND e.conversation_id = o.conversation_id
-                        AND e.id < o.id AND e.send_state IN ('queued', 'sending'))
-                ORDER BY o.id LIMIT :batch FOR UPDATE SKIP LOCKED
-            )
-            UPDATE outbound_messages o SET dispatched_at = now() FROM due
-            WHERE o.tenant_id = :t AND o.id = due.id RETURNING o.id
-            """),
-            {"t": tenant_id, "c": conversation_id, "again": HAND_OUT_AGAIN_S, "batch": BATCH},
-        )
+def take_due(conn: Connection, tenant_id: TenantId) -> list[DueReply]:
+    """The due replies that may leave now: the first open one of each conversation (EC-10), and no
+    more than an organisation may have on its way (023 O5). They are marked as handed out, in the
+    caller's transaction. One whose file is not at the provider yet goes there first (023 O1)."""
+    # Two at once would each count without the other's.
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended('channel:replies:' || :t, 0))"),
+        {"t": str(int(tenant_id))},
     )
+    ids = {"t": tenant_id, "again": HAND_OUT_AGAIN_S, "claimed": UPLOAD_CLAIMED_S}
+    replies: list[DueReply] = []
+    for upload, most in ((False, REPLIES_AT_ONCE), (True, UPLOADS_AT_ONCE)):
+        found = conn.scalars(_TAKE_DUE, {**ids, "upload": upload, "most": most})
+        replies += [DueReply(id_, upload) for id_ in sorted(found)]
+    return replies
+
+
+# 023 O6: a suspended organisation's replies wait, also the ones that follow one another.
+ACTIVE = "EXISTS (SELECT FROM tenants WHERE id = :t AND status = 'active')"
+_UPLOAD_FIRST = "({0}.media_storage_key IS NOT NULL AND {0}.provider_media_id IS NULL)"
+_TAKE_DUE = text(f"""
+    WITH running AS (
+        SELECT count(*) AS n FROM outbound_messages r
+        WHERE r.tenant_id = :t AND r.send_state IN ('queued', 'sending')
+          AND {_UPLOAD_FIRST.format("r")} = :upload
+          AND (r.send_state = 'sending'
+               OR r.dispatched_at >= now() - make_interval(secs => :again)
+               OR r.upload_claimed_at >= now() - make_interval(secs => :claimed))
+    ), due AS MATERIALIZED (
+        SELECT o.id FROM outbound_messages o
+        WHERE o.tenant_id = :t AND o.send_state = 'queued' AND o.not_before <= now()
+          AND {ACTIVE} AND {_UPLOAD_FIRST.format("o")} = :upload
+          AND (o.dispatched_at IS NULL
+               OR o.dispatched_at < now() - make_interval(secs => :again))
+          AND (o.upload_claimed_at IS NULL
+               OR o.upload_claimed_at < now() - make_interval(secs => :claimed))
+          AND NOT EXISTS (
+              SELECT FROM outbound_messages e
+              WHERE e.tenant_id = o.tenant_id AND e.conversation_id = o.conversation_id
+                AND e.id < o.id AND e.send_state IN ('queued', 'sending'))
+        ORDER BY o.id LIMIT greatest(0, :most - (SELECT n FROM running))
+        FOR UPDATE SKIP LOCKED
+    )
+    UPDATE outbound_messages o SET dispatched_at = now() FROM due
+    WHERE o.tenant_id = :t AND o.id = due.id RETURNING o.id
+""")

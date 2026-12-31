@@ -57,15 +57,19 @@ class _Placed:
 
 @dataclass(frozen=True)
 class IncomingFile:
+    """`sha256` is hex, whatever form the provider uses. `name` is the sender's own."""
+
     provider_media_id: str = field(repr=False)
     mime_type: str | None = None
     size_bytes: int | None = None
     sha256: str | None = None
+    name: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
 class InboundMessage(_Placed):
-    """A4. `kind` is a `messages.kind`, and `unsupported` for a type the adapter does not know."""
+    """A4. `kind` is a `messages.kind`, and `unsupported` for a type the adapter does not know.
+    Then `unsupported_type` is the provider's word for it, as a code."""
 
     account: str
     provider_message_id: str = field(repr=False)
@@ -76,6 +80,31 @@ class InboundMessage(_Placed):
     profile_name: str | None = field(default=None, repr=False)
     files: tuple[IncomingFile, ...] = ()
     reply_to: str | None = field(default=None, repr=False)
+    business_account: str | None = field(default=None, repr=False)
+    unsupported_type: str | None = None
+
+
+@dataclass(frozen=True)
+class IdentityChange(_Placed):
+    """The provider says that a person has another address now (023 receiving.md I4). `former` and
+    `current` are the same kinds of address, before and after."""
+
+    account: str
+    occurred_at: datetime
+    former: tuple[Address, ...]
+    current: tuple[Address, ...]
+    business_account: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class OffersChoice(_Placed):
+    """The person switched this business's offers off or on in the provider's own app (023
+    receiving.md P10)."""
+
+    account: str
+    occurred_at: datetime
+    addresses: tuple[Address, ...]
+    stopped: bool
     business_account: str | None = field(default=None, repr=False)
 
 
@@ -106,18 +135,37 @@ class StatusUpdate(_Placed):
 
 
 @dataclass(frozen=True)
+class AccountNews(_Placed):
+    """Something changed at the provider: a reason to ask, and nothing more (023 receiving.md W).
+    `about` is what is asked. It names no number (022 P2)."""
+
+    business_account: str | None = field(repr=False)
+    about: Literal["connection", "templates"]
+    account: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
 class OtherEvent(_Placed):
-    """A3: recognised, and applied by a later milestone. It keeps its delivery from being purged.
-    News about a template or an account names no number (022 P2)."""
+    """A3: recognised, and applied by a later milestone. It keeps its delivery from being purged."""
 
     account: str | None
-    kind: Literal[
-        "template_status", "account_update", "quality_update", "echo", "postback", "unsupported"
-    ]
+    kind: Literal["echo", "postback", "unsupported"]
     business_account: str | None = field(default=None, repr=False)
 
 
-ChannelEvent = InboundMessage | Reaction | StatusUpdate | OtherEvent
+@dataclass(frozen=True)
+class UnreadableMessage(_Placed):
+    """Somebody wrote something, and what came of it cannot be stored (023 receiving.md P9). A
+    message of a kind that the adapter does not know is not one of these: it has its row."""
+
+    account: str | None
+    business_account: str | None = field(default=None, repr=False)
+
+
+ChannelEvent = (
+    InboundMessage | IdentityChange | OffersChoice | Reaction | StatusUpdate | AccountNews
+    | OtherEvent | UnreadableMessage
+)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -134,15 +182,22 @@ class UnreadableBody(Exception):
 
 @dataclass(frozen=True)
 class TemplateContent:
+    """`components` as the provider gave them: they say where each value of `params` belongs."""
+
     name: str
     language: str
     params: JsonObject = field(default_factory=dict, repr=False)
+    components: tuple[Any, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
 class OutgoingFile:
+    """`provider_media_id` is there once the file was uploaded, which comes first (023 O1)."""
+
     storage_key: str
     mime_type: str
+    name: str | None = field(default=None, repr=False)
+    provider_media_id: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -166,12 +221,14 @@ class Accepted:
 @dataclass(frozen=True)
 class Rejected:
     """A6, A7. Both flags are needed for another try: the provider allows one, and nothing can have
-    been sent."""
+    been sent. `waits` names the provider's limit that was reached. Then nothing was sent and the
+    reply is not at fault, so it is no try at all (023 sending.md D1)."""
 
     code: str
     retryable: bool = False
     provably_not_sent: bool = False
     retry_after_s: int | None = None
+    waits: Literal["PAIR_RATE", "THROUGHPUT"] | None = None
 
 
 @dataclass(frozen=True)
@@ -180,3 +237,16 @@ class Unknown:
 
 
 SendOutcome = Accepted | Rejected | Unknown
+
+
+@dataclass(frozen=True)
+class Uploaded:
+    provider_media_id: str = field(repr=False)
+
+
+# 023 sending.md U5: a failed upload proves that nothing was sent, so there is no `Unknown`.
+UploadOutcome = Uploaded | Rejected
+
+# 023 sending.md E: what a refusal is a reason for, besides. The same code says the same, whether it
+# is an answer or comes later as a status.
+Follow = Literal["ask_connection", "ask_templates", "payment"]

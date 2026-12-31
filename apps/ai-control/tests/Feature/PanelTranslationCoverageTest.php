@@ -18,7 +18,10 @@ use App\Models\LabelStratum;
 use App\Models\TenantRole;
 use App\Support\AuditSentence;
 use App\Support\ChannelStatus;
+use App\Support\ChannelWarnings;
 use App\Support\HealthSentence;
+use App\Support\MetaWords;
+use App\Support\ReplyResult;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use ReflectionClass;
@@ -71,6 +74,14 @@ class PanelTranslationCoverageTest extends TestCase
         [ChannelStatus::class, 'SECRET_STATES'],
         [ChannelStatus::class, 'APP_STATES'],
         [ChannelStatus::class, 'STEPS'],
+        // CM-M2 (FR-1562)
+        [ChannelStatus::class, 'QUALITY'],
+        [ChannelWarnings::class, 'SENTENCES'],
+        [MetaWords::class, 'FOUND'],
+        [MetaWords::class, 'REGISTERED'],
+        [MetaWords::class, 'REFUSED'],
+        [ReplyResult::class, 'RULES'],
+        [ReplyResult::class, 'STATES'],
     ];
 
     /**

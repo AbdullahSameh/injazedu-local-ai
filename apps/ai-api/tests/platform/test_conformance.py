@@ -45,6 +45,38 @@ def test_the_lists_are_disjoint_and_new_tables_are_checked() -> None:
     assert all(reason.strip() for reason in KEPT_COLUMNS.values())
 
 
+def test_what_a_reason_calls_checked_is_checked(migrator: Connection) -> None:
+    """CM-M2 (2026-12-30), 023 data-model §8: "a code (CHECK)" is only true with the CHECK."""
+    checked = {
+        (row.table, row.column)
+        for row in migrator.execute(
+            text("""
+            SELECT c.conrelid::regclass::text AS table, a.attname AS column
+            FROM pg_constraint c
+            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+            WHERE c.contype = 'c' AND c.connamespace = 'public'::regnamespace
+            """)
+        )
+    }
+    promised = {column for column, reason in KEPT_COLUMNS.items() if "(CHECK" in reason}
+    assert promised - checked == set()
+
+
+def test_a_customers_file_and_its_name_are_registered(migrator: Connection) -> None:
+    """023 FR-1535: they are nobody's configuration, so no reason keeps them."""
+    registered = {
+        (row.table_name, column)
+        for row in migrator.execute(text("SELECT table_name, columns FROM retention_classes"))
+        for column in row.columns
+    }
+    files = {
+        ("message_attachments", "storage_key"), ("message_attachments", "file_name"),
+        ("outbound_messages", "media_storage_key"), ("outbound_messages", "media_file_name"),
+    }  # fmt: skip
+    assert files <= registered
+    assert not files & KEPT_COLUMNS.keys()
+
+
 def test_a_conforming_planted_table_passes(migrator: Connection) -> None:
     _plant(migrator, _CONFORMING)
     assert conformance_violations(migrator) == []

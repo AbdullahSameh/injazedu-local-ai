@@ -5,7 +5,6 @@
 @php
     ['app' => $app, 'managed' => $managed, 'state' => $state, 'secret' => $secret, 'former' => $former] = $card;
     $status = \App\Support\ChannelStatus::class;
-    $locked = __('Comes with the next release');
 @endphp
 <x-channels.row :name="$app->name" :key="'app-'.$app->id">
     <x-slot name="badges">
@@ -21,6 +20,13 @@
             {{ $button('switch_meta_app', ['app' => $app->id, 'on' => ! $app->enabled]) }}
         </x-slot>
         <x-slot name="below">
+            {{-- 023 R6. The worker counts it every 30 seconds. --}}
+            @if ($load = $card['load']?->lines())
+                <p style="font-size: 0.875rem;">{{ $load['text'] }}</p>
+                @if ($load['over'])
+                    <p role="status" style="font-size: 0.875rem; font-weight: 600;">{{ $load['over'] }}</p>
+                @endif
+            @endif
             <x-channels.row :name="__('App secret')" :key="'app-secret-'.$app->id" nested>
                 <x-slot name="badges">
                     @if ($secret)
@@ -51,7 +57,6 @@
                 <x-channels.row :name="$address->tenant_id === null ? __('Main address') : __('Dedicated address')" :key="'address-'.$address->id" nested>
                     <x-slot name="badges">
                         <x-filament::badge :color="$address->enabled ? 'success' : 'gray'">{{ $address->enabled ? __('On') : __('Off') }}</x-filament::badge>
-                        <x-filament::badge color="gray" icon="heroicon-m-lock-closed">{{ __('Receiving messages') }}: {{ $locked }}</x-filament::badge>
                     </x-slot>
                     <span x-data="{ copied: false }" style="display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
                         <code dir="ltr" style="overflow-wrap: anywhere;">{{ $address->url() }}</code>
@@ -78,6 +83,7 @@
                                 <li>{{ __('The search was asked for :ago', ['ago' => $address->recheck_requested_at->diffForHumans()]) }}</li>
                             @endif
                         </ul>
+                        @include('filament.pages.channels.receiving')
                         <x-channels.row :name="__('Verify token')" :key="'verify-token-'.$address->id" nested>
                             <x-slot name="badges">
                                 @if ($token)

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AuditEvent;
 use App\Models\ChannelNumber;
 use App\Models\ChannelToken;
+use App\Models\MetaQuestion;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VaultSecret;
@@ -16,7 +17,8 @@ use SensitiveParameter;
 
 /**
  * An organisation's WhatsApp accounts, their connections and access tokens, and its numbers (PF-M4b FR-1405…FR-1411, specs/022
- * contracts/channels-panel.md A). Every row is looked up by its organisation, and every use of an app or a token is held to the
+ * contracts/channels-panel.md A; CM-M2 FR-1503…FR-1506, FR-1512, 023 A). An account is confirmed by Meta's answer alone, and a
+ * number is chosen from Meta's list: the database holds both to it, whoever asks. Every row is looked up by its organisation, and every use of an app or a token is held to the
  * organisation by a foreign key as well.
  *
  * Each act locks the account it changes, then the number, so two people wait for each other (A9). A number follows its account in
@@ -24,9 +26,9 @@ use SensitiveParameter;
  */
 final class ChannelService
 {
-    public function __construct(private readonly SecretService $secrets) {}
+    public function __construct(private readonly SecretService $secrets, private readonly MetaQuestionService $questions) {}
 
-    /** A3: the account, and the connection that sends. What a super admin adds is confirmed at once, for ever. */
+    /** 022 A3: the account, and the connection that sends. Meta is asked at once if it has a token (023 Q5). */
     public function addAccount(User $actor, Tenant $tenant, string $name, string $wabaId, int $appId, ?int $tokenId = null): WhatsappAccount
     {
         $name = ChannelRules::name($name);
@@ -42,13 +44,8 @@ final class ChannelService
             $account->name = $name;
             $account->created_by_user_id = $actor->getKey();
             $account->saveOrFail();
-            if ($actor->isSuperAdmin()) {
-                $this->confirm($account, $actor);
-            }
             $this->connection($actor, $account, $appId, $tokenId, true);
-            $this->record('whatsapp_account.added', $tenant->getKey(), $actor, 'whatsapp_account', $account->getKey(), [
-                'app_id' => $appId, 'confirmed' => $actor->isSuperAdmin(),
-            ]);
+            $this->record('whatsapp_account.added', $tenant->getKey(), $actor, 'whatsapp_account', $account->getKey(), ['app_id' => $appId]);
 
             return $account->refresh();
         });
@@ -61,7 +58,7 @@ final class ChannelService
         $wabaId = ChannelRules::metaId($wabaId, 'waba_id');
 
         return ChannelRules::act(function () use ($actor, $tenant, $accountId, $name, $wabaId): ?AuditEvent {
-            $account = $this->account($actor, $tenant, $accountId);
+            $account = ChannelRules::account($actor, $tenant, $accountId);
             $changed = array_filter(['renamed' => $account->name !== $name, 'waba_id' => $account->waba_id !== $wabaId]);
             if ($changed === []) {
                 return null;
@@ -75,34 +72,38 @@ final class ChannelService
             $account->name = $name;
             $account->waba_id = $wabaId;
             $account->saveOrFail();
+            if (isset($changed['waba_id'])) {
+                $this->askAbout($actor, ChannelRules::openOf($account)->get());
+            }
 
             return $this->record('whatsapp_account.changed', $tenant->getKey(), $actor, 'whatsapp_account', $account->getKey(), $changed);
         });
     }
 
     /**
-     * FR-1406, EC-4, A10: a super admin has compared `$shownWabaId` with the one in the organisation's Meta business, so only
-     * that one is confirmed. The database lets one organisation in the whole system have it, for ever (D-PF-161).
+     * FR-1503, FR-1504, C3: the person has seen what Meta says about `$shownWabaId`, and wants it here for ever (D-PF-161). The
+     * database asks for Meta's good answer to a token of this organisation, at most 15 minutes old, from a super admin too.
      */
-    public function confirmAccount(User $actor, WhatsappAccount $account, string $shownWabaId): AuditEvent
+    public function connectAccount(User $actor, Tenant $tenant, int $accountId, string $shownWabaId): AuditEvent
     {
-        return ChannelRules::act(function () use ($actor, $account, $shownWabaId): AuditEvent {
-            if (! $actor->isSuperAdmin()) {
-                throw new ChannelRefused(__('Only a super admin can confirm an account.'));
-            }
-            $row = $this->locked($account);
-            if ($row->isConfirmed()) {
+        return ChannelRules::act(function () use ($actor, $tenant, $accountId, $shownWabaId): AuditEvent {
+            $account = ChannelRules::account($actor, $tenant, $accountId);
+            if ($account->isConfirmed()) {
                 throw new ChannelRefused(__('This account is already confirmed.'));
             }
-            if ($row->waba_id !== $shownWabaId) {
+            if ($account->waba_id !== $shownWabaId) {
                 throw new ChannelRefused(__('The ID was changed in the meantime. Compare it again.'));
             }
             // Its numbers change with it, so they are taken in the order of all other acts.
-            ChannelRules::awaitNumbers($row->tenant_id);
-            $this->confirm($row, $actor);
-            ChannelRules::lookAgain($row->tenant_id);
+            ChannelRules::awaitNumbers($tenant->getKey());
+            WhatsappAccount::query()->whereKey($account->getKey())->update(['confirmed_at' => DB::raw('now()'), 'confirmed_by' => 'meta']);
+            ChannelRules::lookAgain($tenant->getKey());
+            // C4. The worker asks about the account again after each of them, so the page shows what has become of it.
+            foreach (ChannelRules::openOf($account)->orderBy('id')->get() as $connection) {
+                $this->questions->add($actor, $connection, MetaQuestion::SUBSCRIBE);
+            }
 
-            return $this->record('whatsapp_account.confirmed', $row->tenant_id, $actor, 'whatsapp_account', $row->getKey());
+            return $this->record('whatsapp_account.connected', $tenant->getKey(), $actor, 'whatsapp_account', $account->getKey());
         });
     }
 
@@ -124,9 +125,9 @@ final class ChannelService
     public function connect(User $actor, Tenant $tenant, int $accountId, int $appId, ?int $tokenId = null): AuditEvent
     {
         return ChannelRules::act(function () use ($actor, $tenant, $accountId, $appId, $tokenId): AuditEvent {
-            $account = $this->account($actor, $tenant, $accountId);
+            $account = ChannelRules::account($actor, $tenant, $accountId);
             ChannelRules::requireApp($tenant, $appId);
-            $sends = ! $this->open($account)->where('for_sending', true)->exists();
+            $sends = ! ChannelRules::openOf($account)->where('for_sending', true)->exists();
             $connection = $this->connection($actor, $account, $appId, $tokenId, $sends);
             ChannelRules::lookAgain($tenant->getKey());
 
@@ -138,13 +139,14 @@ final class ChannelService
     public function chooseToken(User $actor, Tenant $tenant, int $connectionId, ?int $tokenId): ?AuditEvent
     {
         return ChannelRules::act(function () use ($actor, $tenant, $connectionId, $tokenId): ?AuditEvent {
-            $connection = $this->openConnection($actor, $tenant, $connectionId);
+            $connection = ChannelRules::openConnection($actor, $tenant, $connectionId);
             if ($connection->token_id === $tokenId) {
                 return null;
             }
             $this->requireToken($tenant, $connection->app_id, $tokenId);
             $connection->token_id = $tokenId;
             $connection->saveOrFail();
+            $this->questions->add($actor, $connection);
             $value = $tokenId === null ? null
                 : VaultSecret::query()->where('tenant_id', $tenant->getKey())->where('token_id', $tokenId)->current()->value('fingerprint');
 
@@ -157,7 +159,7 @@ final class ChannelService
     public function chooseSending(User $actor, Tenant $tenant, int $connectionId): ?AuditEvent
     {
         return ChannelRules::act(function () use ($actor, $tenant, $connectionId): ?AuditEvent {
-            $connection = $this->openConnection($actor, $tenant, $connectionId);
+            $connection = ChannelRules::openConnection($actor, $tenant, $connectionId);
             if ($connection->for_sending) {
                 return null;
             }
@@ -171,9 +173,9 @@ final class ChannelService
     public function endConnection(User $actor, Tenant $tenant, int $connectionId, ?int $nextId = null): AuditEvent
     {
         return ChannelRules::act(function () use ($actor, $tenant, $connectionId, $nextId): AuditEvent {
-            $connection = $this->openConnection($actor, $tenant, $connectionId);
+            $connection = ChannelRules::openConnection($actor, $tenant, $connectionId);
             ChannelRules::awaitNumbers($tenant->getKey());
-            $others = $this->open($connection->account)->whereKeyNot($connection->getKey());
+            $others = ChannelRules::openOf($connection->account)->whereKeyNot($connection->getKey());
             if ($connection->for_sending && (clone $others)->exists()) {
                 $next = $nextId === null ? null : (clone $others)->find($nextId);
                 $this->sendThrough($next ?? throw new ChannelRefused(__('Choose first through which other app it sends.'), 'next_id'));
@@ -192,11 +194,10 @@ final class ChannelService
         Tenant $tenant,
         int $appId,
         #[SensitiveParameter] string $typed,
-        ?string $expiresOn = null,
     ): ChannelToken {
         SecretService::cleaned($typed);
 
-        return ChannelRules::act(function () use ($actor, $tenant, $appId, $typed, $expiresOn): ChannelToken {
+        return ChannelRules::act(function () use ($actor, $tenant, $appId, $typed): ChannelToken {
             ChannelRules::requireManager($actor, $tenant);
             ChannelRules::requireApp($tenant, $appId);
             $token = new ChannelToken;
@@ -204,13 +205,13 @@ final class ChannelService
             $token->app_id = $appId;
             $token->created_by_user_id = $actor->getKey();
             $token->saveOrFail();
-            $this->secrets->set($actor, $tenant, $token, $typed, expiresOn: $expiresOn);
+            $this->secrets->set($actor, $tenant, $token, $typed);
 
             return $token;
         });
     }
 
-    /** A4: sending is off, and cannot be switched on before CM-M2. */
+    /** FR-1505, FR-1506: one of Meta's list, and in one organisation in the whole system. Sending is off. */
     public function addNumber(User $actor, Tenant $tenant, string $name, string $externalId, int $accountId, string $timezone): ChannelNumber
     {
         $name = ChannelRules::name($name);
@@ -218,7 +219,7 @@ final class ChannelService
         self::checkTimezone($timezone);
 
         return ChannelRules::act(function () use ($actor, $tenant, $name, $externalId, $accountId, $timezone): ChannelNumber {
-            $account = $this->account($actor, $tenant, $accountId);
+            $account = ChannelRules::account($actor, $tenant, $accountId);
             $this->refuseTakenNumber($externalId, $tenant);
             $number = new ChannelNumber;
             $number->tenant_id = $tenant->getKey();
@@ -236,38 +237,29 @@ final class ChannelService
         });
     }
 
-    /** A5: the ID only while the number has no conversation. Returns null when nothing changed. */
-    public function changeNumber(User $actor, Tenant $tenant, int $numberId, string $name, string $externalId, int $accountId, string $timezone): ?AuditEvent
+    /** A3: its account only to one that lists it too, and never its ID. Returns null when nothing changed. */
+    public function changeNumber(User $actor, Tenant $tenant, int $numberId, string $name, int $accountId, string $timezone): ?AuditEvent
     {
         $name = ChannelRules::name($name);
-        $externalId = ChannelRules::metaId($externalId, 'external_id');
         self::checkTimezone($timezone);
 
-        return ChannelRules::act(function () use ($actor, $tenant, $numberId, $name, $externalId, $accountId, $timezone): ?AuditEvent {
-            $account = $this->account($actor, $tenant, $accountId);
-            $number = $this->number($actor, $tenant, $numberId);
+        return ChannelRules::act(function () use ($actor, $tenant, $numberId, $name, $accountId, $timezone): ?AuditEvent {
+            $account = ChannelRules::account($actor, $tenant, $accountId);
+            $number = ChannelRules::number($actor, $tenant, $numberId);
             $changed = array_filter([
                 'renamed' => $number->display_name !== $name,
-                'external_id' => $number->external_id !== $externalId,
                 'account_id' => $number->whatsapp_account_id !== $account->getKey(),
                 'timezone' => $number->timezone !== $timezone,
             ]);
             if ($changed === []) {
                 return null;
             }
-            if (isset($changed['external_id'])) {
-                if (DB::table('channel_threads')->where('tenant_id', $tenant->getKey())->where('channel_account_id', $numberId)->exists()) {
-                    throw new ChannelRefused(__('This number has conversations, so its ID cannot be changed.'), 'external_id');
-                }
-                $this->refuseTakenNumber($externalId, $tenant);
-            }
             $number->display_name = $name;
-            $number->external_id = $externalId;
             $number->whatsapp_account_id = $account->getKey();
             $number->account_in_use = $account->in_use;
             $number->timezone = $timezone;
             $number->saveOrFail();
-            if (isset($changed['external_id']) || isset($changed['account_id'])) {
+            if (isset($changed['account_id'])) {
                 ChannelRules::lookAgain($tenant->getKey());
             }
 
@@ -296,6 +288,27 @@ final class ChannelService
     public function connectAgain(User $actor, Tenant $tenant, int $numberId): AuditEvent
     {
         return $this->setStatus($actor, $tenant, $numberId, ['disconnected'], 'active', 'channel_number.connected');
+    }
+
+    /**
+     * FR-1512, FR-1515: the database asks for an account that Meta confirmed and nobody suspended. Off counts at once, also for a
+     * reply that is already written. Returns null when it already was so.
+     */
+    public function switchSending(User $actor, Tenant $tenant, int $numberId, bool $on): ?AuditEvent
+    {
+        return ChannelRules::act(function () use ($actor, $tenant, $numberId, $on): ?AuditEvent {
+            $number = ChannelRules::number($actor, $tenant, $numberId);
+            if ($number->sending_enabled === $on) {
+                return null;
+            }
+            if ($on && $number->status === 'disconnected') {
+                throw new ChannelRefused(__('The number is :state now.', ['state' => $number->stateLabel()]));
+            }
+            $number->sending_enabled = $on;
+            $number->saveOrFail();
+
+            return $this->recordNumber('channel_number.sending_switched', $number, $actor, ['enabled' => $on]);
+        });
     }
 
     private function setSuspended(User $actor, WhatsappAccount $account, bool $suspended): AuditEvent
@@ -327,18 +340,11 @@ final class ChannelService
         return WhatsappAccount::query()->whereKey($account->getKey())->lock('for no key update')->firstOrFail();
     }
 
-    private function confirm(WhatsappAccount $account, User $by): void
-    {
-        WhatsappAccount::query()->whereKey($account->getKey())->update([
-            'confirmed_at' => DB::raw('now()'), 'confirmed_by' => 'super_admin', 'confirmed_by_user_id' => $by->getKey(),
-        ]);
-    }
-
     /** @param list<string> $from */
     private function setStatus(User $actor, Tenant $tenant, int $numberId, array $from, string $to, string $action): AuditEvent
     {
         return ChannelRules::act(function () use ($actor, $tenant, $numberId, $from, $to, $action): AuditEvent {
-            $number = $this->number($actor, $tenant, $numberId);
+            $number = ChannelRules::number($actor, $tenant, $numberId);
             if (! in_array($number->status, $from, true)) {
                 throw new ChannelRefused(__('The number is :state now.', ['state' => $number->stateLabel()]));
             }
@@ -353,40 +359,6 @@ final class ChannelService
         });
     }
 
-    /** Locked, and only if it is this organisation's. */
-    private function account(User $actor, Tenant $tenant, int $id): WhatsappAccount
-    {
-        ChannelRules::requireManager($actor, $tenant);
-
-        return WhatsappAccount::query()->where('tenant_id', $tenant->getKey())->whereKey($id)->lock('for no key update')->first()
-            ?? throw new ChannelRefused(__('You cannot manage channels here.'));
-    }
-
-    private function number(User $actor, Tenant $tenant, int $id): ChannelNumber
-    {
-        ChannelRules::requireManager($actor, $tenant);
-
-        return ChannelNumber::query()->where('tenant_id', $tenant->getKey())->where('provider', ChannelNumber::PROVIDER)
-            ->whereKey($id)->lock('for no key update')->first()
-            ?? throw new ChannelRefused(__('You cannot manage channels here.'));
-    }
-
-    /** An open connection, with its account locked, so that the choice of the one that sends has one writer. */
-    private function openConnection(User $actor, Tenant $tenant, int $id): WhatsappConnection
-    {
-        $accountId = WhatsappConnection::query()->where('tenant_id', $tenant->getKey())->whereKey($id)->value('whatsapp_account_id');
-        $account = $this->account($actor, $tenant, (int) $accountId);
-
-        return $this->open($account)->find($id) ?? throw new ChannelRefused(__('This connection has ended.'));
-    }
-
-    /** @return \Illuminate\Database\Eloquent\Builder<WhatsappConnection> */
-    private function open(WhatsappAccount $account): \Illuminate\Database\Eloquent\Builder
-    {
-        return WhatsappConnection::query()->where('tenant_id', $account->tenant_id)
-            ->where('whatsapp_account_id', $account->getKey())->whereNull('ended_at');
-    }
-
     private function connection(User $actor, WhatsappAccount $account, int $appId, ?int $tokenId, bool $sends): WhatsappConnection
     {
         $this->requireToken(Tenant::query()->findOrFail($account->tenant_id), $appId, $tokenId);
@@ -398,8 +370,21 @@ final class ChannelService
         $connection->for_sending = $sends;
         $connection->created_by_user_id = $actor->getKey();
         $connection->saveOrFail();
+        $this->questions->add($actor, $connection);
+        if ($account->isConfirmed()) {
+            // Meta delivers nothing through an app that the account does not list.
+            $this->questions->add($actor, $connection, MetaQuestion::SUBSCRIBE);
+        }
 
         return $connection;
+    }
+
+    /** @param iterable<WhatsappConnection> $connections */
+    private function askAbout(User $actor, iterable $connections): void
+    {
+        foreach ($connections as $connection) {
+            $this->questions->add($actor, $connection);
+        }
     }
 
     private function sendThrough(WhatsappConnection $connection): void
@@ -427,7 +412,7 @@ final class ChannelService
         }
     }
 
-    /** Only within the organisation: nobody checks a number, so one typed elsewhere says nothing (FR-1406). */
+    /** Within the organisation. One that another organisation has is refused by the database, with the same sentence (N4). */
     private function refuseTakenNumber(string $externalId, Tenant $tenant): void
     {
         if (ChannelNumber::query()->where('tenant_id', $tenant->getKey())->where('provider', ChannelNumber::PROVIDER)

@@ -166,7 +166,7 @@ def test_runtime_roles_only_read_the_registry(
 ) -> None:
     with role_engine(role).connect() as conn:
         # Amended by CM-M1 (2026-12-26), 020 FR-1233: six more classes.
-        assert len(operator.status(conn)) == 9
+        assert len(operator.status(conn)) == len(CLASSES)
         with pytest.raises(DBAPIError) as exc:
             conn.execute(text(statement), {"key": PAYLOADS})
         assert isinstance(exc.value.orig, errors.InsufficientPrivilege)

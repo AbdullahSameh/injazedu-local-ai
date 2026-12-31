@@ -3,7 +3,8 @@
 **Feature Branch**: `pf-m4b/channels-and-secrets` (created by the operator)
 **Created**: 2026-12-27
 **Status**: Approved by the operator on 2026-12-28, with its eight points; the plan and the tasks approved the same day, with three points to
-clarify ([below](#clarified-with-the-approval-of-the-plan-2026-12-28)). Being built in development. Nothing is deployed.
+clarify ([below](#clarified-with-the-approval-of-the-plan-2026-12-28)). Built, and merged on 2026-12-29 as `093f527` (PR #38). Live in production since
+2026-12-29 (revision `0021`); the short drill passed on 2026-12-31 (`research.md` §12). Closed. CM-M2 (`specs/023-cm-m2-whatsapp-channel/`) amends some clauses; each carries a dated note.
 **Input**: the operator, 2026-12-27: approval of the new order and of a wider PF-M4b, with the requirements listed under
 [Clarifications](#decided-by-the-operator-on-2026-12-27). The sources are:
 - the plan of record, `docs/plan/platform/intelligence-platform-master-plan.md` §14.4 (E5, E9, E10…E16; A6, A8…A15; O3 (b), O5…O8) and §4.7;
@@ -163,6 +164,7 @@ templates, the bill and the webhook subscription, and it keeps its old ID. The n
   organisation's token does it. Numbers follow their account. *(Review, 2026-12-28)* The ID that the super admin compared is the one that is
   confirmed; if it was changed in the meantime, the confirmation is refused.
   *(2026-12-29)* With CM-M2 the click goes away: only Meta's answer confirms, also for what a super admin adds (D-PF-165).
+  *Amended by CM-M2 (2026-12-30): done. Nobody confirms by hand any more (023 FR-1503).*
 - **EC-5: the signature proves the app, not the organisation.** Whoever owns an app can sign any content. So a part of a delivery is accepted
   only if its account is connected to **the app that signed it**. For the same reason a delivery is recognised as a repeat only within one app:
   otherwise a wrong copy could make us skip the right one.
@@ -354,6 +356,8 @@ release can do.
 - **FR-1406** An account counts only once it is confirmed (EC-4). A confirmed account ID exists once in the whole system, and stays with its organisation for
   ever; the account can be suspended and resumed *(2026-12-28; D-PF-161)*. An unconfirmed one receives nothing and blocks nobody. *(Review, 2026-12-28)* A phone number ID exists once in its organisation; whose a message is, the confirmed account decides. Before, a
   number that somebody else had typed first, under any confirmed account, blocked its owner.
+  *Amended by CM-M2 (2026-12-30): Meta confirms, not a person. And a number that Meta has confirmed exists once in the whole system until its
+  organisation disconnects it (023 FR-1506, D-PF-168).*
 - **FR-1407** A connection joins one account, one app that its organisation may use, and one access token of the same organisation and app. One
   token may serve several accounts of its organisation, never another organisation's.
 - **FR-1408** An account may have several connections, of which exactly one is for sending. A connection can be ended; its app's deliveries for that
@@ -383,6 +387,7 @@ release can do.
 **Webhook addresses (E11)**
 - **FR-1423** Every app has one main address. For message deliveries, an organisation can also have dedicated ones, for its accounts on a shared
   app. An address is at most 200 characters long (F93).
+  *Amended by CM-M2 (2026-12-30): the button for a dedicated address comes with PF-M9 (023 D-CM-41).*
 - **FR-1424** The address that was called decides which app's secret checks the signature. All other rules of 021 for receiving stay.
 - **FR-1425** An unknown address, one that is switched off and one whose app has no secret all answer "not found".
 - **FR-1426** An address answers Meta's verification call when the token matches. Whether it accepts deliveries is a switch of its own, locked

@@ -9,10 +9,10 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VaultSecret;
 use App\Models\WebhookAddress;
+use App\Models\WhatsappConnection;
 use App\Support\Audit;
 use App\Support\Vault;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
@@ -28,10 +28,13 @@ final class SecretService
     /** E1: how long the former app secret still counts for receiving. */
     public const FORMER_COUNTS_DAYS = 7;
 
+    public function __construct(private readonly MetaQuestionService $questions) {}
+
     /**
      * Set a value, or replace the current one (E1, E2). `$leaked` ends the former values at once; an app secret is not replaced
      * without an answer to it (EC-6). The value already in use is refused, unless a service has said that it cannot open it
-     * (A8): after a lost key the same value repairs it.
+     * (A8): after a lost key the same value repairs it. Meta is asked about the new value at once (CM-M2 Q5), and says when an
+     * access token ends (FR-1554).
      */
     public function set(
         User $actor,
@@ -39,12 +42,10 @@ final class SecretService
         MetaApp|ChannelToken $subject,
         #[SensitiveParameter] string $typed,
         ?bool $leaked = null,
-        ?string $expiresOn = null,
     ): VaultSecret {
         $value = self::cleaned($typed);
-        self::checkDate($expiresOn);
 
-        return ChannelRules::act(function () use ($actor, $tenant, $subject, $value, $leaked, $expiresOn): VaultSecret {
+        return ChannelRules::act(function () use ($actor, $tenant, $subject, $value, $leaked): VaultSecret {
             $this->begin($actor, $tenant, $subject);
             $former = $this->current($subject);
             if ($former !== null && $leaked === null && $subject instanceof MetaApp) {
@@ -55,7 +56,8 @@ final class SecretService
             if ($same && ($leaked || $former->checks()->where('opens', false)->doesntExist())) {
                 throw new ChannelRefused(__('This is the value already in use. Nothing was changed.'), 'value');
             }
-            $secret = $this->replace($actor, $subject, $former, $value, $leaked, $expiresOn, $same);
+            $secret = $this->replace($actor, $subject, $former, $value, $leaked, $same);
+            $this->askAbout($actor, $subject);
             $this->record($former ? 'secret.replaced' : 'secret.set', $actor, $subject, $secret, $former
                 ? ['former' => $former->fingerprint, 'leaked' => $leaked]
                 : []);
@@ -138,7 +140,6 @@ final class SecretService
         ?VaultSecret $former,
         #[SensitiveParameter] string $value,
         bool $leaked = false,
-        ?string $expiresOn = null,
         bool $same = false,
     ): VaultSecret {
         [$kind, $column] = self::kindOf($subject);
@@ -160,12 +161,20 @@ final class SecretService
         $secret->kind = $kind;
         $secret->{$column} = $subject->getKey();
         $secret->fingerprint = Vault::fingerprint($value);
-        $secret->expires_on = $expiresOn;
         $secret->set_by_user_id = $actor->getKey();
         $secret->saveOrFail();
         Vault::store($secret, $value);
 
         return $secret;
+    }
+
+    /** Every open connection that uses the value, of a platform app in every organisation. */
+    private function askAbout(User $actor, MetaApp|ChannelToken $subject): void
+    {
+        $column = $subject instanceof MetaApp ? 'app_id' : 'token_id';
+        foreach (WhatsappConnection::query()->where($column, $subject->getKey())->whereNull('ended_at')->orderBy('id')->get() as $connection) {
+            $this->questions->add($actor, $connection);
+        }
     }
 
     private function end(User $actor, Builder $secrets, string $reason): void
@@ -216,12 +225,5 @@ final class SecretService
     private static function appOf(MetaApp|WebhookAddress|ChannelToken $subject): MetaApp
     {
         return $subject instanceof MetaApp ? $subject : $subject->app;
-    }
-
-    private static function checkDate(?string $date): void
-    {
-        if ($date !== null && ! Carbon::hasFormat($date, 'Y-m-d')) {
-            throw new ChannelRefused(__('Choose a date.'), 'expires_on');
-        }
     }
 }

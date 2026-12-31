@@ -1,16 +1,18 @@
 """What the tables of apps, accounts, connections and addresses refuse (FR-1401, FR-1403,
 FR-1405…FR-1408, FR-1423; specs/022 data-model.md §1, §2), as the migrator, whom no privilege
-stops."""
+stops.
+
+Amended by CM-M2 (2026-12-30), 023 data-model §3: only Meta's answer confirms an account, and only a
+number of Meta's list is taken, by one organisation (FR-1503, FR-1506). Those rules, and two people
+at once, are in `test_whatsapp_constraints.py`. Here their triggers are set aside where a rule of
+022 is asked for.
+"""
 
 from __future__ import annotations
 
-import os
-from collections.abc import Iterator
-from threading import Thread
-
 import pytest
 from psycopg.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
-from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
 from tests.platform.conftest import add_user
@@ -209,19 +211,19 @@ def test_only_a_confirmed_id_exists_once(migrator: Connection, two: int) -> None
     waba, number = rows.digits(), rows.digits()
     mine = rows.add_waba(migrator, 1, confirmed=False, waba_id=waba)
     theirs = rows.add_waba(migrator, two, confirmed=False, waba_id=waba)
-    rows.add_number(migrator, 1, mine, external_id=number)
-    rows.add_number(migrator, two, theirs, external_id=number)
     _refused(
         migrator, UniqueViolation, "uq_whatsapp_account_own",
         "INSERT INTO whatsapp_accounts (tenant_id, waba_id, name) VALUES (1, :w, 'B')", w=waba,
     )  # fmt: skip
-    _refused(
-        migrator, UniqueViolation, "uq_channel_account_own",
-        "INSERT INTO channel_accounts (tenant_id, provider, external_id, display_name)"
-        " VALUES (1, 'whatsapp_cloud', :n, 'B')", n=number,
-    )  # fmt: skip
 
     rows.confirm(migrator, theirs)
+    rows.add_number(migrator, two, theirs, external_id=number)
+    _refused(
+        migrator, UniqueViolation, "uq_channel_account_own",
+        "INSERT INTO channel_accounts (tenant_id, provider, external_id, display_name,"
+        " whatsapp_account_id, account_in_use) VALUES (:t, 'whatsapp_cloud', :n, 'B', :w, true)",
+        t=two, n=number, w=theirs,
+    )  # fmt: skip
     with pytest.raises(DBAPIError, match="uq_whatsapp_account_confirmed"), migrator.begin_nested():
         rows.confirm(migrator, mine)
     # Suspended, it is still the other one's (D-PF-161).
@@ -237,8 +239,9 @@ def _numbers_in_use(conn: Connection) -> list[bool]:
 def test_the_numbers_follow_their_account(migrator: Connection) -> None:
     """F114, D-PF-138."""
     account = rows.add_waba(migrator, 1, confirmed=False)
-    for _ in range(2):
-        rows.add_number(migrator, 1, account)
+    with rows.set_aside(migrator, "channel_accounts", "channel_number_rules"):  # Of before `0022`.
+        for _ in range(2):
+            rows.add_number(migrator, 1, account)
     assert _numbers_in_use(migrator) == [False, False]
     rows.confirm(migrator, account)
     assert _numbers_in_use(migrator) == [True, True]
@@ -254,26 +257,13 @@ def test_the_numbers_follow_their_account(migrator: Connection) -> None:
     )  # fmt: skip
 
 
-def test_a_number_that_somebody_else_typed_first_blocks_nobody(
-    migrator: Connection, two: int
-) -> None:
-    """FR-1406 (review R6): nobody checks a number, so it is only as good as its account. Whose a
-    message is, the confirmed account decides (`resolve_delivery_part`)."""
-    number = rows.digits()
-    rows.add_number(migrator, two, rows.add_waba(migrator, two), external_id=number)
-    account = rows.add_waba(migrator, 1, confirmed=False)
-    rows.add_number(migrator, 1, account)
-    rows.add_number(migrator, 1, account, external_id=number)
-    rows.confirm(migrator, account)
-    assert _numbers_in_use(migrator) == [True, True, True]
-
-
 def test_a_number_without_an_account_is_never_confirmed(migrator: Connection) -> None:
-    _refused(
-        migrator, CheckViolation, "ck_channel_account_in_use",
-        "INSERT INTO channel_accounts (tenant_id, provider, external_id, display_name,"
-        " account_in_use) VALUES (1, 'whatsapp_cloud', '1', 'A', true)",
-    )  # fmt: skip
+    with rows.set_aside(migrator, "channel_accounts", "channel_number_rules"):
+        _refused(
+            migrator, CheckViolation, "ck_channel_account_in_use",
+            "INSERT INTO channel_accounts (tenant_id, provider, external_id, display_name,"
+            " account_in_use) VALUES (1, 'whatsapp_cloud', '1', 'A', true)",
+        )  # fmt: skip
 
 
 def test_other_channels_keep_their_old_rule(migrator: Connection, two: int) -> None:
@@ -384,17 +374,19 @@ def test_an_account_that_nobody_confirmed_is_free(migrator: Connection) -> None:
 def test_who_confirmed_is_complete(migrator: Connection, change: str) -> None:
     user = add_user(migrator, "ch-admin")
     account = rows.add_waba(migrator, 1, confirmed=False)
-    _refused(
-        migrator, CheckViolation, "whatsapp_accounts",
-        f"UPDATE whatsapp_accounts SET {change.format(user=user)} WHERE id = :id", id=account,
-    )  # fmt: skip
-    migrator.execute(
-        text(
-            "UPDATE whatsapp_accounts SET confirmed_at = now(), confirmed_by = 'super_admin',"
-            " confirmed_by_user_id = :u WHERE id = :id"
-        ),
-        {"u": user, "id": account},
-    )
+    with rows.set_aside(migrator, "whatsapp_accounts", "whatsapp_account_confirmed"):
+        _refused(
+            migrator, CheckViolation, "whatsapp_accounts",
+            f"UPDATE whatsapp_accounts SET {change.format(user=user)} WHERE id = :id", id=account,
+        )  # fmt: skip
+        # A row of before CM-M2.
+        migrator.execute(
+            text(
+                "UPDATE whatsapp_accounts SET confirmed_at = now(), confirmed_by = 'super_admin',"
+                " confirmed_by_user_id = :u WHERE id = :id"
+            ),
+            {"u": user, "id": account},
+        )
 
 
 # --- Addresses ---
@@ -430,49 +422,3 @@ def test_an_address_starts_without_receiving(migrator: Connection) -> None:
         """),
         {"a": app},
     ).one() == (True, False)
-
-
-# --- Two at once ---
-
-
-@pytest.fixture
-def engine(at_head: None) -> Iterator[Engine]:
-    engine = create_engine(os.environ["TEST_DATABASE_URL"])
-    yield engine
-    engine.dispose()
-
-
-def test_two_confirmations_of_one_id_at_once(engine: Engine) -> None:
-    """A9: the second waits, and is then refused. The rows are committed, and removed afterwards."""
-    waba = rows.digits()
-    with engine.begin() as conn:
-        tenant = conn.scalar(text("SELECT create_tenant('ch-race', 'R', 'ar', 'UTC', true)"))
-        accounts = [
-            rows.add_waba(conn, owner, confirmed=False, waba_id=waba) for owner in (1, tenant)
-        ]
-    failures: list[str] = []
-
-    def other() -> None:
-        try:
-            with engine.begin() as conn:
-                rows.confirm(conn, accounts[1])
-        except DBAPIError as error:
-            failures.append(str(error.orig))
-
-    try:
-        with engine.begin() as conn:
-            rows.confirm(conn, accounts[0])
-            thread = Thread(target=other)
-            thread.start()
-            thread.join(0.5)
-            assert thread.is_alive()  # It waits for this one.
-        thread.join(5)
-        assert len(failures) == 1 and "uq_whatsapp_account_confirmed" in failures[0]
-        with engine.connect() as conn:
-            assert conn.scalars(text("SELECT id FROM whatsapp_accounts WHERE in_use")).all() == [
-                accounts[0]
-            ]
-    finally:
-        with engine.begin() as conn:
-            rows.remove_accounts(conn)
-            rows.remove_tenant(conn, tenant)

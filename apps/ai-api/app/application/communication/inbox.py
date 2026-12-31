@@ -42,7 +42,8 @@ def record_inbound(
 
     `app_id` is the Meta app whose secret signed it, and `address_id` the address that was called
     (022 contracts/webhook-addresses.md D1). The same body through another app is another delivery:
-    otherwise whoever owns an app could make the right one count as a repeat (FR-1429)."""
+    otherwise whoever owns an app could make the right one count as a repeat (FR-1429). Its size is
+    kept for the limit of the app (CM-M2, 023 receiving.md X1)."""
     if _values(raw_body) > MAX_VALUES:
         raise UnreadableBody
     try:
@@ -56,12 +57,13 @@ def record_inbound(
         raise UnreadableBody from None
     result = conn.execute(
         text("""
-        INSERT INTO inbound_events (provider, body_sha256, body, signature_ok, app_id, address_id)
-        VALUES (:provider, :sha256, CAST(:body AS jsonb), true, :app, :address)
+        INSERT INTO inbound_events (provider, body_sha256, body, body_bytes, signature_ok, app_id,
+                                    address_id)
+        VALUES (:provider, :sha256, CAST(:body AS jsonb), :bytes, true, :app, :address)
         ON CONFLICT DO NOTHING
         """),
         {"provider": provider, "sha256": sha256(raw_body).hexdigest(), "body": body,
-         "app": app_id, "address": address_id},
+         "bytes": len(raw_body), "app": app_id, "address": address_id},
     )  # fmt: skip
     return result.rowcount == 1
 

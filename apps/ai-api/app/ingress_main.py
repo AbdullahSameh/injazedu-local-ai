@@ -1,5 +1,6 @@
 """The public webhook service (PF-M4a and PF-M4b; specs/021 contracts/ingress.md W, D, B and
-specs/022 contracts/webhook-addresses.md W, V, T).
+specs/022 contracts/webhook-addresses.md W, V, T; CM-M2's limits per app, specs/023
+contracts/receiving.md X).
 
 It proves that a delivery comes from the channel, stores it, and only then says "received". The key
 in the address says which app's secret signs. It needs Postgres and nothing else, may only read the
@@ -60,6 +61,8 @@ MAX_AT_ONCE = 20
 # next one gets 503. Meta's are a few kB.
 LARGE_BYTES = 256 * 1024
 LARGE_AT_ONCE = 4
+# 023 X3: whoever has apps of their own cannot take all of them.
+LARGE_FOR_ONE = 2
 
 # D3: every answer comes within 5 seconds. The database gives up first where it can.
 CONNECT_TIMEOUT_S = 2
@@ -123,7 +126,7 @@ class Ingress:
     (022 D1); `keys` is the folder of the key that opens their secrets."""
 
     def __init__(self, database_url: str, keys: Path) -> None:
-        self._large_ones = 0
+        self._large_ones: Counter[int] = Counter()  # Per app, or per organisation.
         self._one_large = asyncio.Semaphore(1)
         self._keys = KeyRing(keys)
         self._engine = create_async_engine(
@@ -200,6 +203,8 @@ class Ingress:
         declared = request.headers.get("content-length", "0")
         if not declared.isdecimal() or int(declared) > MAX_BODY_BYTES:
             return 413
+        if address.over_limit:  # 023 X1: it is sent again for up to 7 days.
+            return 503
         body, macs = bytearray(), [signer(secret) for secret in address.app_secrets]
         large = False
         try:
@@ -207,9 +212,9 @@ class Ingress:
                 if len(body) + len(chunk) > MAX_BODY_BYTES:
                     return 413
                 if not large and len(body) + len(chunk) > LARGE_BYTES:
-                    if self._large_ones == LARGE_AT_ONCE:
+                    if not self._takes_a_large_one(address.party):
                         return 503
-                    self._large_ones += 1
+                    self._large_ones[address.party] += 1
                     large = True
                 body += chunk
                 for mac in macs:
@@ -222,7 +227,7 @@ class Ingress:
             work = self._store(channel, raw, address, large)
             large = False  # From here on the work gives the place back, also when it is late.
         finally:
-            self._large_ones -= large
+            self._large_ones[address.party] -= large
         try:
             await self._in_time(work, left_s)
         except UnreadableBody:
@@ -250,7 +255,14 @@ class Ingress:
                     if large:  # It keeps a buffer as large as the largest body that it sent.
                         await conn.invalidate()
         finally:
-            self._large_ones -= large
+            self._large_ones[address.party] -= large
+
+    def _takes_a_large_one(self, party: int) -> bool:
+        """022 D5, 023 X3."""
+        return (
+            self._large_ones.total() < LARGE_AT_ONCE
+            and self._large_ones[party] < LARGE_FOR_ONE
+        )
 
     async def _read_addresses(self) -> Listing:
         async def read() -> Listing:

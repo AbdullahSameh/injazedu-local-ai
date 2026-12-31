@@ -11,6 +11,10 @@ RUN uv sync --no-dev --no-install-project
 COPY . .
 RUN uv sync --no-dev
 
+# CM-M2 (D-CM-53): a new volume takes its owner from here. The panel writes to it, as this user in
+# production (apps/ai-control/Dockerfile.prod); `ai-media` reads and removes.
+RUN install -d -o 10001 -g 10001 -m 0750 /uploads
+
 ENV PATH="/app/.venv/bin:$PATH"
 
 EXPOSE 8000

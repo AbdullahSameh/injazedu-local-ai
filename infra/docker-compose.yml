@@ -83,6 +83,9 @@ services:
   ai-worker:
     build: ../apps/ai-api
     command: ["dramatiq", "app.workers.main", "--processes", "${WORKER_PROCESSES}", "--threads", "${WORKER_THREADS}", "--queues", "default", "channel_inbound", "channel_outbound"]
+    # CM-M2: a reply that is stopped while Meta answers has an unknown outcome and is never sent again. So a
+    # deploy lets the work in hand end (sending takes 30 seconds at most, a question to Meta 90).
+    stop_grace_period: 100s
     environment:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
@@ -107,13 +110,36 @@ services:
       RETENTION_BATCH_SIZE: ${RETENTION_BATCH_SIZE:-500}
       RETENTION_MAX_BATCHES_PER_RUN: ${RETENTION_MAX_BATCHES_PER_RUN:-200}
     volumes:
-      # PF-M4a (specs/021 contracts/media-store.md K2): customers' files. Written here alone, read by
-      # the panel, and mounted nowhere else. Nothing writes one before CM-M2.
-      - media-data:/media
-      # PF-M4b (specs/022 contracts/vault.md K2): the key for access tokens and app secrets. No other
-      # service has it; `make vault-keys` creates it.
+      # PF-M4b (specs/022 contracts/vault.md K2): the key for access tokens and app secrets. Only this
+      # service and `ai-media` have it; `make vault-keys` creates it.
       - ../.secrets/vault/worker:/run/secrets/vault:ro
     mem_limit: 1g
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # CM-M2 (specs/023 contracts/receiving.md F, contracts/sending.md U; D-CM-54): files from and to a
+  # channel, and nothing else. One may take minutes, and replies and moderation do not wait for it.
+  # The only service that writes customers' files (specs/021 contracts/media-store.md K2). `/uploads` is
+  # where the panel lays down the file of a reply until this service has checked and stored it.
+  ai-media:
+    build: ../apps/ai-api
+    command: ["dramatiq", "app.workers.main", "--processes", "1", "--threads", "6", "--queues", "channel_media"]
+    # The longest try that a file usually has. One that is stopped in the middle is done again.
+    stop_grace_period: 3m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      LOG_LEVEL: ${LOG_LEVEL}
+      WORKER_HEARTBEAT_INTERVAL_S: ${WORKER_HEARTBEAT_INTERVAL_S}
+      WORKER_HEARTBEAT_TTL_S: ${WORKER_HEARTBEAT_TTL_S}
+    volumes:
+      - media-data:/media
+      - uploads-data:/uploads
+      - ../.secrets/vault/worker:/run/secrets/vault:ro
+    mem_limit: 384m
     depends_on:
       postgres:
         condition: service_healthy
@@ -276,6 +302,8 @@ services:
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-}
     volumes:
       - media-data:/media:ro
+      # CM-M2 (D-CM-53): the file of a reply, until `ai-media` takes it. A day at most.
+      - uploads-data:/uploads
     ports:
       - "${CONTROL_PORT}:8080"
     mem_limit: 640m
@@ -344,3 +372,4 @@ services:
 volumes:
   postgres-data:
   media-data:
+  uploads-data:

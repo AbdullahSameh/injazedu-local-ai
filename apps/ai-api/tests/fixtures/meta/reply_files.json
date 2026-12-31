@@ -1,0 +1,290 @@
+[
+ {
+  "name": "a photo",
+  "mime_type": "image/jpeg",
+  "file": "me.jpg",
+  "starts": "ffd8ffe06d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a photo with the longer ending",
+  "mime_type": "image/jpeg",
+  "file": "me.JPEG",
+  "starts": "ffd8ffe06d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a picture",
+  "mime_type": "image/png",
+  "file": "me.png",
+  "starts": "89504e470d0a1a0a6d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a picture of 5 MB",
+  "mime_type": "image/png",
+  "file": "me.png",
+  "starts": "89504e470d0a1a0a6d6f7265",
+  "size": 5242880,
+  "allowed": true
+ },
+ {
+  "name": "a picture one byte too large",
+  "mime_type": "image/png",
+  "file": "me.png",
+  "starts": "89504e470d0a1a0a6d6f7265",
+  "size": 5242881,
+  "allowed": false
+ },
+ {
+  "name": "a photo one byte too large",
+  "mime_type": "image/jpeg",
+  "file": "me.jpg",
+  "starts": "ffd8ffe06d6f7265",
+  "size": 5242881,
+  "allowed": false
+ },
+ {
+  "name": "a PDF",
+  "mime_type": "application/pdf",
+  "file": "plan.pdf",
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a PDF of 100 MB",
+  "mime_type": "application/pdf",
+  "file": "plan.pdf",
+  "starts": "255044462d312e370a",
+  "size": 104857600,
+  "allowed": true
+ },
+ {
+  "name": "a PDF one byte too large",
+  "mime_type": "application/pdf",
+  "file": "plan.pdf",
+  "starts": "255044462d312e370a",
+  "size": 104857601,
+  "allowed": false
+ },
+ {
+  "name": "an Arabic name",
+  "mime_type": "application/pdf",
+  "file": "خطة الدورة.pdf",
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a name with points",
+  "mime_type": "application/pdf",
+  "file": "plan.v2.final.pdf",
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a new docx",
+  "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "file": "a.docx",
+  "starts": "504b03046d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a new xlsx",
+  "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "file": "a.xlsx",
+  "starts": "504b03046d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "a new pptx",
+  "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "file": "a.pptx",
+  "starts": "504b03046d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "an old doc",
+  "mime_type": "application/msword",
+  "file": "a.doc",
+  "starts": "d0cf11e0a1b11ae16d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "an old xls",
+  "mime_type": "application/vnd.ms-excel",
+  "file": "a.xls",
+  "starts": "d0cf11e0a1b11ae16d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "an old ppt",
+  "mime_type": "application/vnd.ms-powerpoint",
+  "file": "a.ppt",
+  "starts": "d0cf11e0a1b11ae16d6f7265",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "plain text",
+  "mime_type": "text/plain",
+  "file": "a.txt",
+  "starts": "d8b3d984d8a7d9852c2068656c6c6f0a",
+  "size": null,
+  "allowed": true
+ },
+ {
+  "name": "text with a zero byte",
+  "mime_type": "text/plain",
+  "file": "a.txt",
+  "starts": "68656c6c6f00",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "text that is no UTF-8",
+  "mime_type": "text/plain",
+  "file": "a.txt",
+  "starts": "d3e1c7e3",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "text that ends in the middle of a letter",
+  "mime_type": "text/plain",
+  "file": "a.txt",
+  "starts": "d8b3d984d8a7d9",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a program named .pdf",
+  "mime_type": "application/pdf",
+  "file": "plan.pdf",
+  "starts": "4d5a900003",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a page named .pdf",
+  "mime_type": "application/pdf",
+  "file": "plan.pdf",
+  "starts": "3c68746d6c3e",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a program with its own name",
+  "mime_type": "application/x-msdownload",
+  "file": "a.exe",
+  "starts": "4d5a900003",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a wrong ending",
+  "mime_type": "application/pdf",
+  "file": "plan.exe",
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a second ending",
+  "mime_type": "application/pdf",
+  "file": "plan.pdf.exe",
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "no ending",
+  "mime_type": "application/pdf",
+  "file": "plan",
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "no name",
+  "mime_type": "application/pdf",
+  "file": null,
+  "starts": "255044462d312e370a",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a Word file named as Excel",
+  "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "file": "a.xlsx",
+  "starts": "504b03046d6f7265",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a ZIP that is no document",
+  "mime_type": "application/zip",
+  "file": "a.zip",
+  "starts": "504b03046d6f7265",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "an old file with the new type",
+  "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "file": "a.docx",
+  "starts": "d0cf11e0a1b11ae16d6f7265",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a video",
+  "mime_type": "video/mp4",
+  "file": "a.mp4",
+  "starts": "00000018667479706d703432",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a page",
+  "mime_type": "text/html",
+  "file": "a.html",
+  "starts": "3c68746d6c3e",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "a drawing",
+  "mime_type": "image/svg+xml",
+  "file": "a.svg",
+  "starts": "3c7376673e",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "an empty file",
+  "mime_type": "text/plain",
+  "file": "a.txt",
+  "starts": "",
+  "size": null,
+  "allowed": false
+ },
+ {
+  "name": "half of a signature",
+  "mime_type": "image/png",
+  "file": "me.png",
+  "starts": "89504e47",
+  "size": null,
+  "allowed": false
+ }
+]

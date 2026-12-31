@@ -7,16 +7,15 @@ use App\Filament\Pages\MetaAppDetails;
 use App\Filament\Pages\MetaApps;
 use App\Models\MetaApp;
 use App\Models\MetaAppAccess;
+use App\Models\MetaAppLoad;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VaultSecret;
 use App\Models\WhatsappAccount;
-use App\Services\ChannelService;
 use App\Services\FeatureService;
 use App\Services\MetaAppService;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\SeedsChannels;
@@ -47,7 +46,6 @@ class MetaAppsPagesTest extends TestCase
         $this->tenant = $this->tenant('leakage-two');
         $this->other = $this->tenant();
         $this->superAdmin = $this->superAdmin();
-        $this->emptyChannelStatus();
         app(FeatureService::class)->switchOrganisation($this->superAdmin, $this->tenant, 'channels', true);
         $this->openPanel($this->superAdmin, $this->other);
         $this->nextRequest();
@@ -96,60 +94,6 @@ class MetaAppsPagesTest extends TestCase
         $this->assertRefusedAt($page, 'meta_app_id', 'This App ID is already registered.');
     }
 
-    /** P2, FR-1406: from every organisation, and only these. */
-    public function test_the_accounts_that_wait_are_confirmed_here(): void
-    {
-        $manager = $this->managerOf($this->tenant);
-        $app = $this->app_($this->tenant, $manager);
-        [$first, $second] = [$this->account($manager, $this->tenant, $app, 'Waiting one'), $this->account($manager, $this->tenant, $app, 'Waiting two')];
-        $this->number($manager, $this->tenant, $first, 'Admissions');
-        $this->list()->assertSee('Waiting for confirmation')->assertSeeInOrder(['Waiting one', 'Waiting two'])->assertSee($first->waba_id)->assertSee($this->tenant->name)
-            ->mountAction(TestAction::make('confirm_account')->arguments(['account' => $first->id, 'waba_id' => $first->waba_id]))
-            ->assertMountedActionModalSee([$first->waba_id, "Compare the WABA ID with the one in {$this->tenant->name}'s Meta business.",
-                'This cannot be undone: the account stays with this organisation for good, and no other one can ever have it.'])
-            ->callMountedAction()->assertDontSee('Waiting one')->assertSee('Waiting two');
-        $this->assertSame([true, false], [$first->refresh()->isConfirmed(), $second->refresh()->isConfirmed()]);
-        $this->assertSame($this->superAdmin->id, $first->confirmed_by_user_id);
-        $this->list()->assertDontSee('Waiting one')->assertSee('Waiting two');
-    }
-
-    /** A10 (review P2): while a super admin compares the ID in Meta, the organisation types another one. */
-    public function test_only_the_id_that_was_compared_is_confirmed(): void
-    {
-        $manager = $this->managerOf($this->tenant);
-        $account = $this->account($manager, $this->tenant, $this->app_($this->tenant, $manager));
-        $compared = $account->waba_id;
-        $open = $this->list()->mountAction(TestAction::make('confirm_account')->arguments(['account' => $account->id, 'waba_id' => $compared]))
-            ->assertMountedActionModalSee($compared);
-        app(ChannelService::class)->changeAccount($manager, $this->tenant, $account->id, 'Main account', $another = $this->metaId());
-        $this->nextRequest();
-        // The question shows what will be confirmed, also when it is drawn again.
-        $open->call('$refresh')->assertMountedActionModalSee($compared)->assertMountedActionModalDontSee($another);
-        $this->nextRequest();
-        $open->callMountedAction()->assertNotified('The ID was changed in the meantime. Compare it again.')->assertSee($another);
-        $this->assertFalse($account->refresh()->isConfirmed());
-        // The button on the page has the ID that stands beside it.
-        $this->list()->assertSeeHtml($another)
-            ->mountAction(TestAction::make('confirm_account')->arguments(['account' => $account->id]))->callMountedAction()
-            ->assertNotified('The ID was changed in the meantime. Compare it again.');
-        $this->assertFalse($account->refresh()->isConfirmed());
-    }
-
-    /** P2 (review P5): one organisation can add as many as it likes. The others' must not vanish without a word. */
-    public function test_a_long_list_of_waiting_accounts_says_so(): void
-    {
-        $manager = $this->managerOf($this->tenant);
-        $app = $this->app_($this->tenant, $manager);
-        $first = $this->account($manager, $this->tenant, $app, 'Waiting 0');
-        $more = 'The oldest 100 of 101 are shown. The others are on the pages of their organisations.';
-        $row = collect((array) DB::table('whatsapp_accounts')->find($first->id))->only(['tenant_id', 'created_by_user_id']);
-        DB::table('whatsapp_accounts')->insert(array_map(
-            fn (int $n): array => [...$row, 'waba_id' => (string) (10 ** 14 + $n), 'name' => "Waiting {$n}"], range(1, 99)));
-        $this->list()->assertSee('Waiting 99')->assertDontSee('are shown');
-        $last = $this->account($manager, $this->tenant, $app, 'The last one');
-        $this->list()->assertSee('Waiting 99')->assertSee($more)->assertDontSee($last->waba_id);
-    }
-
     /** C (review P8): each organisation is on a line of its own, so a name cannot pass for somebody else's account. */
     public function test_what_stops_is_listed_by_organisation(): void
     {
@@ -196,6 +140,52 @@ class MetaAppsPagesTest extends TestCase
         $this->assertFalse($shared->refresh()->enabled);
     }
 
+    /** 023 P4, A, C: receiving of a platform app is a super admin's. */
+    public function test_receiving_of_a_platform_app_is_switched_here(): void
+    {
+        $shared = $this->app_(null, $this->superAdmin, 'Shared app');
+        app(MetaAppService::class)->give($this->superAdmin, $shared, $this->tenant);
+        $manager = $this->managerOf($this->tenant);
+        $this->number($manager, $this->tenant, $this->account($manager, $this->tenant, $shared, 'Their account'), 'Their number');
+        $switch = fn (bool $on): Testable => $this->details($shared)
+            ->mountAction(TestAction::make('switch_receiving')->arguments(['address' => $shared->mainAddress->id, 'on' => $on]));
+        $switch(true)->assertMountedActionModalSee(['Receive messages at this address?', 'Messages of customers are stored from now on'])
+            ->callMountedAction()->assertNotified('The app secret and the verify token must be in use first.');
+        foreach (VaultSecret::where('app_id', $shared->id)->orWhere('address_id', $shared->mainAddress->id)->get() as $secret) {
+            $this->vaultCheck($secret->id, 'ingress');
+        }
+        $switch(true)->callMountedAction()->assertNotified('Saved');
+        $this->assertTrue($shared->mainAddress->refresh()->receiving);
+        $switch(false)->assertMountedActionModalSee(['Stop receiving?', 'Meta tries again for up to 7 days.', 'Their account', 'Their number'])->callMountedAction();
+        $this->assertFalse($shared->mainAddress->refresh()->receiving);
+    }
+
+    /** 023 R6, FR-1521: what an app sent in a day, and that it is over its limit. */
+    public function test_the_load_of_an_app(): void
+    {
+        $shared = $this->app_(null, $this->superAdmin, 'Shared app');
+        $this->details($shared)->assertDontSee('Last 24 hours');
+        $load = fn (array $more): array => $this->writeRow('meta_app_load', [
+            'app_id' => $shared->id, 'deliveries_24h' => 1234, 'bytes_24h' => 5 * 1024 ** 2, 'over_since' => null, 'checked_at' => $this->ago(10), ...$more,
+        ], 'app_id');
+        $load([]);
+        $this->details($shared)->assertSee('Last 24 hours: 1,234 of 50,000 deliveries, 5.0 MB of 1 GB')->assertDontSee('Over its limit');
+        $load(['deliveries_24h' => 50_001, 'over_since' => '2026-12-30 09:15:00+00']);
+        $this->details($shared)->assertSee('Over its limit since 2026-12-30 12:15.');
+        // An old count is no news, and limits nobody any more.
+        $load(['over_since' => $this->ago(3600), 'checked_at' => $this->ago(900)]);
+        $this->details($shared)->assertSee('Last 24 hours: Not checked for 15 minutes')->assertDontSee('Over its limit');
+    }
+
+    /** The limits stand in the worker's file; the page only names them. */
+    public function test_the_limits_are_the_workers(): void
+    {
+        $worker = file_get_contents(base_path('../ai-api/app/application/communication/upkeep.py'));
+        $this->assertStringContainsString('MOST_DELIVERIES = 50_000', $worker);
+        $this->assertStringContainsString('MOST_BYTES = 1024**3', $worker);
+        $this->assertSame([50_000, 1024 ** 3], [MetaAppLoad::MOST_DELIVERIES, MetaAppLoad::MOST_BYTES]);
+    }
+
     /** P4, U6, FR-1446: the counts for nobody, and the button. */
     public function test_the_deliveries_that_belong_to_nobody(): void
     {
@@ -223,7 +213,7 @@ class MetaAppsPagesTest extends TestCase
         foreach (['rename_meta_app', 'switch_meta_app', 'set_app_secret', 'end_former_secret', 'revoke_app_secret'] as $action) {
             $this->assertRowNotFound($this->details($shared), $action, ['app' => $own->id, 'on' => true], ['name' => 'Mine', 'value' => 'mine']);
         }
-        foreach (['make_verify_token', 'revoke_verify_token', 'switch_webhook_address', 'look_for_owner_again'] as $action) {
+        foreach (['make_verify_token', 'revoke_verify_token', 'switch_webhook_address', 'switch_receiving', 'look_for_owner_again'] as $action) {
             $this->assertRowNotFound($this->details($shared), $action, ['address' => $own->mainAddress->id, 'on' => true]);
         }
         $this->assertSame($before, $this->lastEvent());

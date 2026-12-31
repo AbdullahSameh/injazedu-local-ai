@@ -30,6 +30,7 @@ PARTS: tuple[str, ...] = (
     "telegram",
     "ingress",
     "messaging",
+    "files",
 )
 
 WORKING = "working"
@@ -46,6 +47,7 @@ QUEUES: tuple[str, ...] = (
     "default",
     "channel_inbound",
     "channel_outbound",
+    "channel_media",
     "moderation_attention",
     "moderation_classify",
 )
@@ -54,6 +56,8 @@ JOBS: tuple[str, ...] = (
     "label_rounds",
     "channel_dispatch",
     "vault_upkeep",
+    "channel_upkeep",
+    "channel_tidy",
 )
 
 # H3, H4: every note code, with exactly the fields it carries.
@@ -99,11 +103,23 @@ NOTE_FIELDS: dict[str, tuple[str, ...]] = {
     # PF-M4b (specs/022 contracts/webhook-addresses.md H3).
     "secrets_unreadable": ("count",),
     "tokens_ending": ("count",),
+    # CM-M2 (specs/023 contracts/channels-panel.md S3).
+    "accounts_blocked": ("count",),
+    "app_secrets_wrong": ("count",),
+    "apps_over_limit": ("count",),
+    "replies_deferred": ("count",),
+    "messages_unreadable": ("count",),
+    "files_gone": (),
+    "files_waiting": ("count", "oldest_s"),
+    "files_lost": ("count",),
+    "disk_low": (),
+    "unknown_server": ("count",),
 }
 
 # The queues each worker part answers for (`--queues` in infra/docker-compose.yml).
 _WORKER_QUEUES = ("default", "channel_inbound", "channel_outbound")
 _CLASSIFIER_QUEUES = ("moderation_attention", "moderation_classify")
+_FILE_QUEUES = ("channel_media",)
 
 # EC-8: the bot is stopped once it has not asked Telegram for this long. It is the limit 014
 # contracts/health.md §4 gives the outside monitor.
@@ -160,13 +176,14 @@ def judge(
         "classifier": _served(processes_by_queue, _CLASSIFIER_QUEUES, "classifier_gone"),
         "scheduler": _scheduler(components["scheduler"]),
         "queues": _queues(components["queues"]),
+        "files": _files(processes_by_queue, components.get("files")),
     }
     if redis.state == STOPPED:
-        # EC-2: these four are read through Redis, so nobody can tell whether they run.
+        # EC-2: these are read through Redis, so nobody can tell whether they run.
         unreachable = Verdict(UNKNOWN, (note("redis_unreachable"),))
         through_redis = dict.fromkeys(through_redis, unreachable)
 
-    return {
+    found = {
         "database": _database(components["database"]),
         "redis": redis,
         **through_redis,
@@ -175,6 +192,7 @@ def judge(
         "ingress": _ingress(components.get("ingress")),
         "messaging": _messaging(components.get("messaging")),
     }
+    return {part: found[part] for part in PARTS}
 
 
 _CHECK_FAILED = Verdict(UNKNOWN, (note("check_failed"),))
@@ -329,9 +347,38 @@ def _messaging(report: ComponentReport | None) -> Verdict:
             ("sends_unconfirmed", None),
             ("secrets_unreadable", None),
             ("tokens_ending", None),
+            ("accounts_blocked", None),
+            ("app_secrets_wrong", None),
+            ("apps_over_limit", None),
+            ("replies_deferred", None),
+            ("messages_unreadable", None),
         )
         if found[code]
     ]
+    return Verdict(WORKING if report.status == ComponentState.OK else ATTENTION, tuple(notes))
+
+
+def _files(
+    processes_by_queue: Mapping[str, frozenset[str]] | None, report: ComponentReport | None
+) -> Verdict:
+    """CM-M2 (specs/023 contracts/channels-panel.md S1)."""
+    served = _served(processes_by_queue, _FILE_QUEUES, "files_gone")
+    if served.state != WORKING:
+        return served
+    if report is None or report.files is None:
+        return _CHECK_FAILED
+    found = report.files
+    notes = list(served.notes)
+    if found["without_room"]:
+        notes.append(note("disk_low"))
+    if found["unknown_server"]:
+        notes.append(note("unknown_server", count=found["unknown_server"]))
+    if found["files_waiting"]:
+        notes.append(
+            note("files_waiting", count=found["files_waiting"], oldest_s=found["files_oldest_s"])
+        )
+    if found["files_lost"]:
+        notes.append(note("files_lost", count=found["files_lost"]))
     return Verdict(WORKING if report.status == ComponentState.OK else ATTENTION, tuple(notes))
 
 

@@ -1,5 +1,9 @@
 """What belongs to nobody, and what must never belong to somebody else (FR-1433, FR-1445, FR-1446,
-SC-1415; specs/022 contracts/deliveries.md C3, D4, N4, U3…U7; D-PF-153…D-PF-155, D-PF-161)."""
+SC-1415; specs/022 contracts/deliveries.md C3, D4, N4, U3…U7; D-PF-153…D-PF-155, D-PF-161).
+
+Amended by CM-M2 (2026-12-30), 023 FR-1506: another organisation cannot even add the number any
+more, not only not confirm its account.
+"""
 
 from __future__ import annotations
 
@@ -62,13 +66,17 @@ def _suspend(world: World, number: str, *, yes: bool = True) -> None:
 
 
 def _types(world: World, number: str) -> int:
-    """The organisation adds an account and a number that another one has: nobody checks what it
-    types. It can never be confirmed (D-PF-161)."""
+    """The organisation adds an account that another one has: nobody checks what it types. It can
+    never be confirmed (D-PF-161), and the number of it is refused."""
     with world.migrator.begin() as conn:
         waba = channel_rows.add_waba(
             conn, world.tenant, confirmed=False, waba_id=business_of(number)
         )
         channel_rows.connect(conn, world.tenant, waba, world.meta_app)
+    with (
+        pytest.raises(DBAPIError, match="account_not_connected"),
+        world.migrator.begin() as conn,
+    ):
         channel_rows.add_number(conn, world.tenant, waba, external_id=number)
     with (
         pytest.raises(DBAPIError, match="uq_whatsapp_account_confirmed"),
@@ -255,12 +263,12 @@ def test_a_resumed_account_gets_what_came_meanwhile(
 def test_a_stop_that_came_meanwhile_counts_before_the_next_reply(
     world: World, address: int
 ) -> None:
-    """Review S1: Resume asks for another look itself, so the customer's "stop" is read in the next
-    pass, and not an hour after the first reply."""
+    """Review S1: Resume asks for another look itself, so the customer's "stop all" is read in the
+    next pass, and not an hour after the first reply."""
     world.write()
     _suspend(world, world.external_id)
     stop = world.record(
-        delivery(world.external_id, message(world.person, "stop")), address=address
+        delivery(world.external_id, message(world.person, "stop all")), address=address
     )
     world.split()
     assert world.event(stop).state == "unroutable"
@@ -484,6 +492,8 @@ def test_a_number_that_was_not_locked_receives_nothing(
     event = world.record(delivery(world.external_id, message(world.person)), address=address)
     world.split()
     rename = "UPDATE channel_accounts SET external_id = :e WHERE id = :i"
+    with world.migrator.begin() as conn:
+        channel_rows.list_number(conn, world.tenant, _account(world, world.external_id), "55555")
     world.rows(rename, e="55555", i=world.account)
     real = processing.owner_of
 
@@ -555,13 +565,14 @@ def test_two_apps_deliver_the_same_message(world: World) -> None:
     assert (world.count("inbound_events"), _texts(world)) == (2, ["once"])
 
 
-def test_news_without_a_number_waits_for_its_milestone(world: World) -> None:
-    """F3, C4: the account's organisation gets it, and the delivery is not completely read."""
+def test_news_without_a_number(world: World) -> None:
+    """F3, C4: the account's organisation gets it. Amended by CM-M2 (2026-12-30), 023 W1: what it is
+    is known now, so the delivery is completely read. What follows is in `test_processing.py`."""
     news = delivery(None, {"type": "account_update"}, business=business_of(world.external_id))
     event = world.record(deliveries(news, delivery(world.external_id, message(world.person))))
     world.split()
     world.process(event)
     row = world.event(event)
-    assert (row.state, row.parse_complete, row.parts_expected) == ("processed", False, 2)
-    assert sorted(part.parse_complete for part in world.parts(event)) == [False, True]
+    assert (row.state, row.parse_complete, row.parts_expected) == ("processed", True, 2)
+    assert [part.parse_complete for part in world.parts(event)] == [True, True]
     assert world.count("messages") == 1

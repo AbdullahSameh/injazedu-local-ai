@@ -12,6 +12,7 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
   *Amended by CM-M1 (2026-12-26): a ninth part, `messaging`, last. Its rule and words are 020 `contracts/messaging-core.md` H.*
   *Amended by PF-M4a (2026-12-27): a tenth part, `ingress`, before `messaging`. Its rule (H3), its notes (H4) and its words are 021
   `contracts/ingress.md` H.*
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` S1: an eleventh part, `files`.*
 - **H2** The words, from best to worst: `working`, `unknown`, `attention`, `stopped`. The top line is the worst word of all
   parts. `unknown` means that the part could not be checked, and says nothing about whether it runs (EC-2).
 - **H3** One rule per part, first match wins. "Limit" is `HEALTH_QUEUE_OLDEST_DEGRADED_S` (15 minutes by default).
@@ -55,6 +56,8 @@ The labels (H, R, W, V, N, L) are local to this contract. `/health` stays under 
   *Amended by CM-M1 (2026-12-26): a third job, `channel_dispatch`, two more queues, `channel_inbound` and `channel_outbound`, and
   five more codes. The `worker` part answers for three queues, and is stopped when one of them has no process.*
   *Amended by PF-M4b (2026-12-28): a fourth job, `vault_upkeep`, and two more codes, `secrets_unreadable` and `tokens_ending` (022 `contracts/webhook-addresses.md` H).*
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` S2, S3: one more queue, `channel_media`, two more jobs, `channel_upkeep` and
+  `channel_tidy`, and the notes that stand there.*
 
 ## R — The recorder
 

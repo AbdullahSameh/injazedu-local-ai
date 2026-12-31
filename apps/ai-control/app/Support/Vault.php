@@ -30,6 +30,9 @@ final class Vault
 
     private const MAX_LENGTH = 4096;
 
+    /** Who opens the PIN of a registration (023 contracts/asking-meta.md R2). */
+    private const PIN_READER = 'worker';
+
     /**
      * S4: the value without what copying put around it, or null if it cannot be one. Meta's secrets are plain letters, digits
      * and signs, so a space or an invisible character inside means that something else was copied.
@@ -75,6 +78,19 @@ final class Vault
         }
     }
 
+    /**
+     * The PIN of one question to Meta (CM-M2 D-CM-49). It is no secret of ours to keep: it stands on the question's row, for the
+     * worker alone, until the worker takes the question.
+     *
+     * @return array{key: int, sealed: string} the key's id, and the sealed value as hex
+     */
+    public static function sealPin(#[SensitiveParameter] string $pin): array
+    {
+        $keys = self::keysOf([self::PIN_READER]);
+
+        return ['key' => (int) array_key_first($keys), 'sealed' => bin2hex(sodium_crypto_box_seal($pin, sodium_hex2bin(reset($keys))))];
+    }
+
     private static function seal(VaultSecret $secret, #[SensitiveParameter] string $value): void
     {
         $keys = self::keysFor($secret->kind);
@@ -92,7 +108,15 @@ final class Vault
     /** @return array<int, string> the current public halves, as hex, by the key's id */
     private static function keysFor(string $kind): array
     {
-        $readers = self::READERS[$kind];
+        return self::keysOf(self::READERS[$kind]);
+    }
+
+    /**
+     * @param  list<string>  $readers
+     * @return array<int, string>
+     */
+    private static function keysOf(array $readers): array
+    {
         $keys = DB::table('vault_keys')->whereNull('retired_at')->whereIn('reader', $readers)
             ->selectRaw("id, encode(public_key, 'hex') AS half")->pluck('half', 'id')->all();
         if (count($keys) !== count($readers)) {

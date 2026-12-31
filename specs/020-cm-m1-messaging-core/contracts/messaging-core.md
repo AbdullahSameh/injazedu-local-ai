@@ -94,6 +94,8 @@ class ChannelAdapter(Protocol):
   `phone` (we sort them ourselves, because `jsonb` keeps no order);
   the other channels have one kind each. Unknown addresses are added to that contact. One that belongs to another contact stays
   there.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/receiving.md` I: replaced for WhatsApp. A phone number that another contact has is taken from them,
+  and a new WhatsApp ID gets a contact of its own. A former address is kept as `changed` or `taken`.*
 - **C3** The thread is the contact's newest one on that account, or a new one on their strongest address.
 - **C4** Under that lock, a message whose number is already stored is skipped **before anything else**, so a repeated one never
   reopens a conversation or moves a time. The unique key is the second guard.
@@ -108,6 +110,8 @@ class ChannelAdapter(Protocol):
 ## O — Sending a reply
 
 - **O1** `send_outbound(tenant_id, outbound_id)` loads the reply by the pair (016 C2).
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/sending.md` O: a reply with a file goes to `upload_reply_file` in the file service first. At most two
+  of an organisation are on their way at a time.*
 - **O2** **Step 1, one transaction:** lock the row if it is `queued`, due, and no earlier reply of its conversation is `queued` or
   `sending`; load the facts; `decide`; insert the decision. `allow` → `sending`, `claimed_at`, one more attempt. Otherwise
   `blocked` with the first code. If the row is not free, the task ends.
@@ -125,6 +129,8 @@ class ChannelAdapter(Protocol):
   A database error here is tried again up to three times, because the outcome is known (D-CM-21). After that, D4 makes it
   `unknown`.
 - **O5** Each retry goes through O2 again: a new decision with fresh facts.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/sending.md` D: a reply can also wait, for a rule or because Meta says so. That is no try. After 24
+  hours it is `blocked`.*
 - **O6** A provider without an adapter: `rejected`, `no_adapter`, without a call.
 - **O7** Only `app/application/communication/sending.py` calls `send`. A test reads the source for it, as TG-M6's does.
 - **O8** Once a reply has an outcome, or was blocked, the task hands out the next due one of that conversation at once, as D3
@@ -139,6 +145,7 @@ class ChannelAdapter(Protocol):
 - **S3** A status that comes before step 3 settles the reply. Step 3 then changes nothing.
 - **S4** An unmatched status stays. `accept_outbound` reads those of its number.
 - **S5** A reference that belongs to another account or organisation matches nothing.
+  *Amended by CM-M2 (2026-12-31): our reference also settles a reply that was tried and waits again, or was refused since (S3 and S4 included). A status `failed` does not. 023 `contracts/sending.md` D7.*
 
 ## B — Boundaries (check 6, `scripts/check_communication.sh`)
 
@@ -172,6 +179,8 @@ class ChannelAdapter(Protocol):
 
   *Amended by PF-M4b (2026-12-28): an unowned delivery counts for 7 days only (022 `contracts/deliveries.md` U4), and two notes more: `secrets_unreadable` and `tokens_ending`
   (022 `contracts/webhook-addresses.md` H3).*
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` S: replies that wait for a rule are counted apart and are no fault. Four notes
+  more, and a new part `files`.*
 
 - **H3** Replies are counted per organisation, in its context, so that PF-M5 changes nothing here.
 

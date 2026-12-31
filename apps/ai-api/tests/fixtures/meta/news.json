@@ -1,0 +1,731 @@
+{
+ "account_alerts": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_alerts",
+      "value": {
+       "alert_info": {
+        "alert_description": "Limits cannot be increased for your business <BUSINESS_PORTFOLIO_NAME>. Use WhatsApp Business platform actively for several days and follow our messaging policies.",
+        "alert_severity": "WARNING",
+        "alert_status": "ACTIVE",
+        "alert_type": "INCREASED_CAPABILITIES_ELIGIBILITY_DEFERRED"
+       },
+       "entity_id": "506914307656634",
+       "entity_type": "BUSINESS"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1745612159
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_review_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_review_update",
+      "value": {
+       "decision": "APPROVED"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1739321024
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_account_deleted": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "ACCOUNT_DELETED"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_account_offboarded": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "ACCOUNT_OFFBOARDED"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_account_reconnected": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "ACCOUNT_RECONNECTED"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_account_restriction": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "ACCOUNT_RESTRICTION",
+       "restriction_info": [
+        {
+         "expiration": 1641330498,
+         "restriction_type": "RESTRICTED_BIZ_INITIATED_MESSAGING"
+        },
+        {
+         "expiration": 1641330498,
+         "restriction_type": "RESTRICTED_ADD_PHONE_NUMBER_ACTION"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1641330498
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_account_violation": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "ACCOUNT_VIOLATION",
+       "violation_info": {
+        "violation_type": "ADULT"
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_ad_account_linked": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "AD_ACCOUNT_LINKED",
+       "waba_info": {
+        "ad_account_linked": "980198427534243",
+        "owner_business_id": "2329417887457253",
+        "waba_id": "980198427658004"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1744823932
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_auth_intl_price_eligibility_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "auth_international_rate_eligibility": {
+        "exception_countries": [
+         {
+          "country_code": "ID",
+          "start_time": 1751347424
+         }
+        ],
+        "start_time": 1748780624
+       },
+       "event": "AUTH_INTL_PRICE_ELIGIBILITY_UPDATE"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_business_primary_location_country_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "country": "IN",
+       "event": "BUSINESS_PRIMARY_LOCATION_COUNTRY_UPDATE"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743138982
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_calling_quality_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "calling_quality_info": {
+        "current_rating": "RED",
+        "previous_rating": "YELLOW"
+       },
+       "event": "CALLING_QUALITY_UPDATE",
+       "phone_number": "16315555555"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_calling_tier_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "calling_limit_info": {
+        "current_limit": "CALLING_TIER_15K",
+        "previous_limit": "CALLING_TIER_1K"
+       },
+       "event": "CALLING_TIER_UPDATE",
+       "phone_number": "15550783881"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_calling_voicemail_auto_enabled": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "CALLING_VOICEMAIL_AUTO_ENABLED",
+       "phone_number": "16315555555"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_disabled_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "ban_info": {
+        "waba_ban_date": "April 17, 2025",
+        "waba_ban_state": "REINSTATE"
+       },
+       "event": "DISABLED_UPDATE"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_mm_lite_terms_signed": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "MM_LITE_TERMS_SIGNED",
+       "waba_info": {
+        "owner_business_id": "2329417887457253",
+        "waba_id": "980198427658004"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1744823932
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_partner_added": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "PARTNER_ADDED",
+       "waba_info": {
+        "owner_business_id": "2329417887457253",
+        "solution_id": "1715120619246906",
+        "solution_partner_business_ids": [
+         "2949482758682047",
+         "520744086200222"
+        ],
+        "waba_id": "980198427658004"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1744823932
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_partner_app_installed": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "PARTNER_APP_INSTALLED",
+       "waba_info": {
+        "owner_business_id": "2329417887457253",
+        "partner_app_id": "5731794616896507",
+        "solution_id": "1715120619246906",
+        "solution_partner_business_ids": [
+         "2949482758682047",
+         "520744086200222"
+        ],
+        "waba_id": "1191624265890717"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1745337174
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_partner_app_uninstalled": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "PARTNER_APP_UNINSTALLED",
+       "waba_info": {
+        "owner_business_id": "1284923862322270",
+        "partner_app_id": "869361281603019",
+        "waba_id": "184943124712545"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1748477359
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_partner_client_certification_status_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "PARTNER_CLIENT_CERTIFICATION_STATUS_UPDATE",
+       "partner_client_certification_info": {
+        "client_business_id": "2729063490586005",
+        "rejection_reasons": [
+         "NONE"
+        ],
+        "status": "APPROVED"
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743138982
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_partner_removed": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "PARTNER_REMOVED",
+       "waba_info": {
+        "owner_business_id": "2329417887457253",
+        "waba_id": "980198427658004"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1748477359
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_partner_removed_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "disconnection_info": {
+        "initiated_by": "SYSTEM",
+        "reason": "PRIMARY_INACTIVITY"
+       },
+       "event": "PARTNER_REMOVED",
+       "waba_info": {
+        "owner_business_id": "2329417887457253",
+        "waba_id": "980198427658004"
+       }
+      }
+     }
+    ],
+    "id": "2949482758682047",
+    "time": 1748477359
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_service_pricing_policy_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "SERVICE_PRICING_POLICY_UPDATE",
+       "service_pricing_policy_info": {
+        "effective_time": 1801468800,
+        "policy": "REGULAR"
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1796276520
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_service_pricing_policy_update_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "SERVICE_PRICING_POLICY_UPDATE",
+       "service_pricing_policy_info": {
+        "effective_time": 1796279400,
+        "policy": "PAID_EXEMPT"
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1796276520
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_service_pricing_policy_update_3": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "SERVICE_PRICING_POLICY_UPDATE",
+       "service_pricing_policy_info": {
+        "effective_time": 1796276520,
+        "policy": "PAID_EXEMPT"
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1796276520
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "account_update_volume_based_pricing_tier_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "account_update",
+      "value": {
+       "event": "VOLUME_BASED_PRICING_TIER_UPDATE",
+       "volume_tier_info": {
+        "effective_month": "2025-11",
+        "pricing_category": "UTILITY",
+        "region": "India",
+        "tier": "25000001:50000000",
+        "tier_update_time": 1743451903
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1743451903
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "business_capability_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "business_capability_update",
+      "value": {
+       "max_daily_conversations_per_business": 2000,
+       "max_phone_numbers_per_waba": 25
+      }
+     }
+    ],
+    "id": "524126980791429",
+    "time": 1739321024
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "message_template_quality_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "message_template_quality_update",
+      "value": {
+       "message_template_id": 806312974732579,
+       "message_template_language": "en-US",
+       "message_template_name": "welcome_template",
+       "new_quality_score": "YELLOW",
+       "previous_quality_score": "GREEN"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1674864290
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "message_template_status_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "message_template_status_update",
+      "value": {
+       "event": "APPROVED",
+       "message_template_category": "UTILITY",
+       "message_template_id": 1689556908129832,
+       "message_template_language": "en-US",
+       "message_template_name": "order_confirmation",
+       "reason": "NONE"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1751247548
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "message_template_status_update_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "message_template_status_update",
+      "value": {
+       "event": "REJECTED",
+       "message_template_category": "MARKETING",
+       "message_template_id": 1689556908129835,
+       "message_template_language": "en",
+       "message_template_name": "abandoned_cart",
+       "reason": "INVALID_FORMAT",
+       "rejection_info": {
+        "reason": "Your template has parameters placed next to each other (like {{1}}{{2}}) without text or punctuation between them.",
+        "recommendation": "Separate parameters with descriptive text and ensure each parameter is clearly contextualized."
+       }
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1751247548
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "phone_number_name_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "phone_number_name_update",
+      "value": {
+       "decision": "APPROVED",
+       "display_phone_number": "15550783881",
+       "rejection_reason": null,
+       "requested_verified_name": "Lucky Shrub"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1739321024
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "phone_number_quality_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "phone_number_quality_update",
+      "value": {
+       "current_limit": "TIER_UNLIMITED",
+       "display_phone_number": "15550783881",
+       "event": "THROUGHPUT_UPGRADE"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1748454394
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "security": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "security",
+      "value": {
+       "display_phone_number": "15550783881",
+       "event": "PIN_RESET_REQUEST",
+       "requester": "61555822107539"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1748811473
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "template_category_update": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "template_category_update",
+      "value": {
+       "category_update_timestamp": 1746169200,
+       "correct_category": "MARKETING",
+       "message_template_id": 278077987957091,
+       "message_template_language": "en-US",
+       "message_template_name": "welcome_template",
+       "new_category": "UTILITY"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1746082800
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "template_category_update_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "template_category_update",
+      "value": {
+       "message_template_id": 278077987957091,
+       "message_template_language": "en-US",
+       "message_template_name": "welcome_template",
+       "new_category": "MARKETING",
+       "previous_category": "UTILITY"
+      }
+     }
+    ],
+    "id": "102290129340398",
+    "time": 1746169200
+   }
+  ],
+  "object": "whatsapp_business_account"
+ }
+}

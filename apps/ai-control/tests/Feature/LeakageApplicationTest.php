@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\Alerts;
 use App\Filament\Pages\AuditHistory;
+use App\Filament\Pages\ChannelNumberDetails;
+use App\Filament\Pages\WhatsappAccountDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Home;
@@ -22,6 +24,7 @@ use App\Models\AuditEvent;
 use App\Models\MessageAttachment;
 use App\Models\Tenant;
 use App\Models\TenantRole;
+use App\Models\MetaQuestion;
 use App\Models\User;
 use App\Services\ChannelService;
 use App\Support\Audit;
@@ -65,6 +68,8 @@ use Tests\TestCase;
  *
  * Extended by PF-M4b (2026-12-28), FR-1437, SC-1409: the Channels page is in PAGES, and an act that names the other organisation's
  * app, address, account, number, connection or token finds nothing.
+ *
+ * Extended by CM-M2 (2026-12-30), T1571, FR-1557, SC-1514: the pages of one number and one account.
  */
 class LeakageApplicationTest extends TestCase
 {
@@ -299,6 +304,8 @@ class LeakageApplicationTest extends TestCase
                 'rename_meta_app' => ['app' => $app->id], 'set_app_secret' => ['app' => $app->id], 'make_verify_token' => ['address' => $app->mainAddress->id],
                 'edit_whatsapp_account' => ['account' => $account->id], 'choose_token' => ['connection' => $account->connections()->sole()->id],
                 'edit_number' => ['number' => $this->number($superAdmin, $tenant, $account, "{$name} number")->id], 'set_access_token' => ['token' => $token->id],
+                // CM-M2 (2026-12-30), T1571.
+                'switch_receiving' => ['address' => $app->mainAddress->id, 'on' => true],
             ];
         };
         $own = $rows($this->tenant(), 'Own');
@@ -321,6 +328,60 @@ class LeakageApplicationTest extends TestCase
         }
         $this->assertSame($before, [$this->lastEvent(), DB::table('vault_secrets')->max('id')]);
         $page->assertOk();
+    }
+
+    /** CM-M2 T1571 (P5): the two pages, and each act on them with the other organisation's row or person. */
+    public function test_the_pages_of_a_number_and_an_account_find_nothing_of_the_other_tenant(): void
+    {
+        $this->ownerOfTenantOne();
+        $superAdmin = $this->superAdmin();
+        $rows = function (Tenant $tenant, string $name) use ($superAdmin): array {
+            $account = $this->connectedAccount($superAdmin, $tenant, $this->app_($tenant, $superAdmin, "{$name} app"), "{$name} account");
+            $number = $this->number($superAdmin, $tenant, $account, "{$name} number");
+            $this->metaLists($account, $number->external_id, ['registered' => false]);
+            $this->writeRow('message_templates', [
+                'tenant_id' => $tenant->id, 'whatsapp_account_id' => $account->id, 'meta_template_id' => $this->metaId(), 'name' => strtolower(strtr($name, '-', '_')).'_template',
+                'language' => 'ar', 'category' => 'utility', 'content_hash' => hash('sha256', $name), 'status' => 'APPROVED',
+            ]);
+
+            return ['account' => $account, 'number' => $number, 'connection' => $account->connections()->sole(), 'free' => $this->metaLists($account)];
+        };
+        $own = $rows($this->tenant(), 'Own');
+        $theirs = $rows($this->tenant('leakage-two'), 'Leak-Probe');
+        MetaQuestion::whereNull('answered_at')->get()->each(fn (MetaQuestion $question) => $this->metaAnswered($question->id, 'ok', ago: 60));
+        $before = [$this->lastEvent(), MetaQuestion::max('id')];
+
+        $of = fn (array $rows): array => [
+            "/channels/numbers/{$rows['number']->id}" => [ChannelNumberDetails::class, [
+                'test_connection' => ['connection' => $rows['connection']->id], 'pause_number' => ['number' => $rows['number']->id],
+                'switch_sending' => ['number' => $rows['number']->id, 'on' => true], 'register_number' => ['number' => $rows['number']->id],
+            ]],
+            "/channels/accounts/{$rows['account']->id}" => [WhatsappAccountDetails::class, [
+                'read_templates' => ['connection' => $rows['connection']->id], 'subscribe_again' => ['connection' => $rows['connection']->id],
+                'connect_account' => ['account' => $rows['account']->id, 'waba_id' => $rows['account']->waba_id],
+                'add_number' => ['account' => $rows['account']->id, 'external_id' => $rows['free']],
+            ]],
+        ];
+        [$ours, $foreign] = [$of($own), $of($theirs)];
+        foreach (array_keys($foreign) as $path) {
+            $this->get("/admin/injazedu{$path}")->assertNotFound()->assertDontSee('Leak-Probe');
+            $this->get("/admin/leakage-two{$path}")->assertNotFound()->assertDontSee('Leak-Probe');
+        }
+        foreach (array_map(null, array_keys($ours), array_values($ours), array_values($foreign)) as [$path, [$page], [, $acts]]) {
+            $this->get("/admin/injazedu{$path}")->assertOk()->assertSee('Own')->assertDontSee('Leak-Probe')->assertDontSee('leak_probe');
+            $snapshot = $this->snapshotOf($path, $page);
+            foreach ($acts as $action => $arguments) {
+                $forged = $this->livewireCall($snapshot, 'mountAction', [$action, $arguments]);
+                if ($forged->status() === 200) { // The question is asked before the row is looked for.
+                    $forged->assertDontSee('Leak-Probe')->assertDontSee($theirs['number']->external_id);
+                    $mounted = json_decode($forged->json('components.0.snapshot'), true, flags: JSON_THROW_ON_ERROR);
+                    $forged = $this->livewireCall($mounted, 'callMountedAction', []);
+                }
+                $forged->assertDontSee('Leak-Probe');
+                $this->assertContains($forged->status(), [200, 404], $action);
+            }
+        }
+        $this->assertSame($before, [$this->lastEvent(), MetaQuestion::max('id')], 'Something was done.');
     }
 
     public function test_the_tenant_menu_lists_only_the_members_active_tenants(): void

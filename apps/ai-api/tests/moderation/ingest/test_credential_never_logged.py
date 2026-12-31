@@ -47,3 +47,10 @@ async def test_a_real_get_me_call_never_writes_the_token_to_the_configured_log_s
 def test_configure_logging_raises_the_httpx_logger_above_info() -> None:
     configure_logging("INFO")
     assert logging.getLogger("httpx").isEnabledFor(logging.INFO) is False
+
+
+def test_configure_logging_raises_the_httpcore_logger_above_debug_detail() -> None:
+    """CM-M2 (2026-12-30), 023 FR-1552: Meta is asked without httpx, straight through its transport,
+    whose own log names the address and the headers of a call."""
+    configure_logging("DEBUG")
+    assert logging.getLogger("httpcore.http11").isEnabledFor(logging.INFO) is False

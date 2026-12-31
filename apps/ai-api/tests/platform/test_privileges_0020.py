@@ -3,6 +3,8 @@ SC-1306; specs/021 contracts/ingress.md D1, D5). Asked of every relation, throug
 
 Amended by PF-M4b (2026-12-28), 022 data-model §6 and D-PF-140: it also names the app and the
 address of a delivery, and reads one view, `open_webhook_addresses`, and no table behind it.
+
+Amended by CM-M2 (2026-12-30), 023 data-model §7: it also writes how large a delivery is.
 """
 
 from __future__ import annotations
@@ -12,7 +14,9 @@ from psycopg.errors import InsufficientPrivilege
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
-COLUMNS = ("provider", "body_sha256", "body", "signature_ok", "app_id", "address_id")
+COLUMNS = (
+    "provider", "body_sha256", "body", "signature_ok", "app_id", "address_id", "body_bytes",
+)  # fmt: skip
 VIEW = "open_webhook_addresses"
 ADD = """
     INSERT INTO inbound_events (provider, body_sha256, body, signature_ok)

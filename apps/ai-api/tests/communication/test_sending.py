@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 import pytest
 from app.application.communication import sending
 from app.domain.communication.events import Accepted, Address, Rejected, SendRequest, Unknown
+from app.providers.channels.base import Credentials
 
 from tests.communication.conftest import World
 from tests.support.fake_channel import status
@@ -44,28 +45,33 @@ def test_an_accepted_reply(talk: World) -> None:
 
 
 def test_the_address_they_wrote_from_comes_first(talk: World) -> None:
-    talk.receive()
+    """Amended by CM-M2 (2026-12-30), 023 Send M2: the latest one, whichever began the thread, and
+    the phone number when a message named both."""
+    phone, own = (Address(kind, talk.person[kind]) for kind in ("phone", "wa_bsuid"))
     talk.send(talk.reply())
-    first = talk.one("""
-        SELECT i.kind FROM channel_threads t JOIN contact_identities i
-          ON i.id = t.contact_identity_id
-    """)
-    assert talk.channel.calls[0].to[0] == Address(first, talk.person[first])
+    talk.person = {"wa_bsuid": own.value}
+    talk.write()
+    talk.send(talk.reply())
+    assert [call.to for call in talk.channel.calls] == [(phone, own), (own, phone)]
 
 
 def test_a_template_and_an_answer_to_a_message(talk: World) -> None:
+    """Amended by CM-M2 (2026-12-30), 023 Send M4, M5: the values name their part, and the channel
+    gets the parts too."""
     question = talk.one("SELECT provider_message_id FROM messages")
-    template = talk.template()
-    reply = talk.reply(kind="template", template=template)
+    parts = [{"type": "BODY", "text": "Hello {{1}}"}]
+    params = {"body": ["Sara"]}
+    reply = talk.reply(kind="template", template=talk.template(components=parts), params=params)
     talk.rows(
-        'UPDATE outbound_messages SET template_params = \'{"1": "Sara"}\','
-        " reply_to_message_id = (SELECT max(id) FROM messages) WHERE id = :o",
+        "UPDATE outbound_messages SET reply_to_message_id = (SELECT max(id) FROM messages)"
+        " WHERE id = :o",
         o=reply,
     )
     talk.send(reply)
     (request,) = talk.channel.calls
     assert request.text is None and request.template is not None
-    assert (request.template.language, request.template.params) == ("ar", {"1": "Sara"})
+    assert (request.template.language, request.template.params) == ("ar", params)
+    assert request.template.components == tuple(parts)
     assert request.reply_to == question
 
 
@@ -231,13 +237,11 @@ def test_a_provider_without_a_channel(talk: World) -> None:
     assert talk.count("policy_decisions") == 0
 
 
-def test_without_a_secret_nothing_was_sent(talk: World, monkeypatch: pytest.MonkeyPatch) -> None:
-    from tests.communication import conftest
-
-    def missing(value: str) -> None:
+def test_without_a_secret_nothing_was_sent(talk: World) -> None:
+    def missing(*_: object) -> Credentials:
         raise OSError("/secrets/whatsapp-token: no such file")
 
-    monkeypatch.setattr(conftest, "Secret", missing)
+    talk.credentials_for = missing
     reply = talk.reply()
     talk.send(reply)
     row = talk.outbound(reply)

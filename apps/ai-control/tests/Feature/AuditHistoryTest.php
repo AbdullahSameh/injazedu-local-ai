@@ -86,6 +86,9 @@ class AuditHistoryTest extends TestCase
                     $kind === 'fingerprint' => '0a1b2c3d',
                     $kind === 'secret_kind' => 'access_token',
                     $kind === 'reader' => 'worker',
+                    // Amended by CM-M2 (2026-12-30), FR-1558: 023 contracts/channels-panel.md H3.
+                    $kind === 'reason' => 'token_invalid',
+                    $kind === 'message_kind' => 'text',
                 };
             }
             $this->event($action, $tenant, $this->superAdmin, $metadata, 'user', $this->outsider->id);

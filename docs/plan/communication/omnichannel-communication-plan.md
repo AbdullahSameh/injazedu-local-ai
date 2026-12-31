@@ -6,7 +6,7 @@ planning only. Nothing is implemented. · **Part of**: the planning package led 
 [`../platform/intelligence-platform-master-plan.md`](../platform/intelligence-platform-master-plan.md). Labels, IDs,
 the rules R-1…R-12, the compatibility guarantees C-1…C-12 and the issue register ISS-NN are defined there. Tenancy
 conventions come from [`../platform/multi-tenant-architecture.md`](../platform/multi-tenant-architecture.md). ·
-**Owns**: CM-M0…CM-M8 and decisions OCD-01…OCD-22.
+**Owns**: CM-M0…CM-M9 and decisions OCD-01…OCD-22.
 
 **What changed on 2026-12-08**
 - **WhatsApp stays the first delivery priority** (PD-27). After the pilot, Telegram direct messages (CM-M6) go
@@ -17,7 +17,7 @@ conventions come from [`../platform/multi-tenant-architecture.md`](../platform/m
 - **Fixed greeting and away messages, without AI** (OCD-19, CM-M4).
 - **Basic labels stay in the pilot** if they add no significant complexity (OCD-20).
 - **Tokens live in server secret files until PF-M4b.** The panel credentials form moved from CM-M2 to PF-M4b.
-- **Every data class ships with its purge** (R-11). CM-M4 needs PF-M6a; CM-M8 needs PF-M6b.
+- **Every data class ships with its purge** (R-11). CM-M4 needs PF-M6a; CM-M8a needs PF-M6b.
 
 **What changed on 2026-12-10** (master plan §4.3)
 - **Internal unread tracking stays in the pilot** (OCD-21): each user's own read position, never sent to the
@@ -79,7 +79,7 @@ conventions come from [`../platform/multi-tenant-architecture.md`](../platform/m
   5. CM-M6: Telegram direct messages, which need no App Review.
   6. CM-M5: Messenger and Instagram, after App Review.
   7. CM-M7: inbox operations: teams, supervisor and viewer roles, snooze, routing, SLAs, analytics.
-  8. CM-M8: governed broadcasts, after PF-M6b.
+  8. CM-M8a: notifications and campaigns, right after the pilot (2026-12-31; it was CM-M8, governed broadcasts, at the end). CM-M9: one-time passwords, later.
 - **WhatsApp is the first delivery priority, and channel work never waits on AI** (PD-27).
 
 ---
@@ -242,7 +242,7 @@ without changing that behaviour would put the new number at the same risk (ISS-4
 | OCD-14 | Messenger and Instagram: our app is the Conversation Routing default; echoes are captured. Instagram goes through the Messenger Platform when the account is linked to a Page, otherwise through Instagram Login with token refresh (❓ G3).<br>**Amended 2026-12-29** (G3 decided). Instagram connects through **Unified Login**: no Page needed, and the Meta app's own ID and secret. CM-M5 first asks whether that works for an organisation's own account on its own app; if not, the way through a linked Page stays. | Leaving Meta's inbox as the default | One timeline; no conflicting automations |
 | OCD-15 | Telegram direct support uses a **separate support bot** with the `/start` gate. A Business connection is ❓ (G4). | Reusing the moderation bot | PD-05; TG-M6's N rules; blast radius |
 | OCD-16 | Inbox analytics use counts, medians and percentiles; **never averages or composite scores**. | Averages | Skewed distributions; the existing panel rule |
-| OCD-17 | Governed broadcasts come only in CM-M8. **Bulk sending from the Business app stops now**, as an operator process. | Building campaigns early | ISS-49 |
+| OCD-17 | Governed broadcasts come only in CM-M8a (until 2026-12-31: CM-M8). **Bulk sending from the Business app stops now**, as an operator process. | Building campaigns early | ISS-49 |
 | OCD-18 | Deterministic opt-out and opt-in keywords in Arabic and English (e.g. "STOP", "إلغاء", "إيقاف", "START"), matched on the normalised text and extendable per tenant. The match is exact or whole-message, never a substring of a sentence. | Model-detected opt-outs | Opt-out must be reliable and explainable<br>**Amended by CM-M1 (2026-12-26)**, `specs/020-cm-m1-messaging-core/` EC-1, EC-2, EC-4 (approved by the operator). "إلغاء" is not a stop word, because customers also write it to cancel a course. A stop blocks everything until the customer writes again; then a person may reply. A start gives back service and utility messages, never marketing. The lists are `keywords_v1`; an organisation's own words come with CM-M3's settings. |
 | OCD-19 | **Fixed greeting and away messages, without AI** (your decision 8; added 2026-12-08). Per channel account, owner and admin write one greeting and one away text (`auto_messages`, off by default) and the weekly hours (`away_schedule`). Inbound processing enqueues, in the same transaction: the **greeting** on the first inbound of a new conversation; the **away** text on an inbound outside the hours, at most once per conversation per closed period. Each is an ordinary outbound row (`origin = auto_fixed`, `author_kind = system`) and passes the policy engine (R-4): never after an opt-out, within the pair rate, inside the window. A fixed message never answers a question, never claims to be a person, and is not a first response (FRT counts the first human reply). | AI-written greetings; no automatic messages; the Business app's own greeting and away messages, which the Cloud API does not offer ⚠ | Customers get an immediate acknowledgement and the hours; no model; deterministic and auditable (ISS-55)<br>**Amended by CM-M1 (2026-12-26)**, EC-3. The greeting carries one line that names InjazEdu, says that we may follow up on the request here, and how to stop. That is how a customer is told what Meta asks for, without a consent step. |
 | OCD-20 | **Basic labels in the pilot, if simple** (your decision 6; added 2026-12-08): a tenant list (name, colour) edited by owner and admin; any role applies or removes a label on a conversation through `apply_label` / `remove_label`, each writing a `conversation_events` row; a label filter on the list. No label rules, automation or analytics before CM-M7. If CM-M3's estimate shows significant extra work, labels move to CM-M7 with no change elsewhere. | Labels with rules from the start; no labels | Agents mark topics (login, payment) from day one; two tables and two functions |
@@ -339,7 +339,7 @@ expand-only.
 | CM-M4: `auto_messages` | `channel_account_id`, `kind` (`greeting`/`away`), `body`, `enabled` (default false), `updated_by_user_id`, `updated_at` | Unique `(tenant_id, channel_account_id, kind)`. Tenant configuration, not customer data: kept. Changes are audited. |
 | CM-M4: `away_schedule` | `channel_account_id`, `weekday` (0–6), `opens_at`, `closes_at`, in the account's `timezone` | Unique `(tenant_id, channel_account_id, weekday, opens_at)`. No row for a day = closed all day. Dated closures come with CM-M7's hours ❓. |
 | CM-M7: `teams`, `team_members` (moved from PF-M3), `business_hours`, `routing_rules`, `sla_policies` | per team | — |
-| CM-M8: `broadcasts`, `broadcast_recipients` | audience snapshot, schedule, caps, results | AO recipients |
+| CM-M8a: `broadcasts`, `broadcast_recipients`, and the lists *(names are the spec's)* | audience snapshot, schedule, caps, results | AO recipients |
 
 **Views:** `channel_thread_window`, `contact_consent_current`, `conversation_timing` (first response and resolution,
 derived from events; a first response is the first human reply, never an `auto_fixed` row).
@@ -751,13 +751,17 @@ the nginx host.
 **Engineering**
 - **CM-M2-E1** `app/providers/whatsapp_cloud` parses every message type, statuses (with pricing and errors),
   template status, quality, account updates and BSUID fields.
+  *Amended by CM-M2 (2026-12-30): it lives in `app/providers/channels/whatsapp_cloud`, where check 6 allows Meta's address (023 D-CM-44). A referral, a group's message and a forwarded mark are
+  recognised, and not stored yet.*
 - **CM-M2-E2** Sending: text, templates, images and documents (upload, then send by id; your decision 7).
   `biz_opaque_callback_data` = the outbound id. Interactive messages, audio and video sends, and mark-read are
   deferred to CM-M7 or later (PD-23).
 - **CM-M2-E3** Media download on `channel_media`; media files registered as a data class (R-11).
+  *Amended by CM-M2 (2026-12-30): a service of its own, `ai-media`, for files in both directions, so that a large file never holds up a reply (023 D-CM-31, D-CM-54).*
 - **CM-M2-E4** Read-only sync of templates, quality and tier.
 - **CM-M2-E5** The error map, ⚠ verified against Meta's current list.
 - **CM-M2-E6** Rules P2, P3 and P6–P9.
+  *Amended by CM-M2 (2026-12-30): as `policy_v2`. P6 is counted from our own rows and not in Redis (023 D-CM-56). P7 has no count: Meta's own answer says it (D-CM-35).*
 - **CM-M2-E7** Account registration by an operator script, from the server secret files (master §14.4). The panel
   shows the account's status, never a token. *Amended 2026-12-08:* the credentials form moved to PF-M4b
   (PF-M4-E9).
@@ -772,6 +776,7 @@ the nginx host.
   *2026-12-29:* it is then the **only** way. The super admin's button goes away, and what a super admin adds is not confirmed at once any more (022 D-PF-165).
 - **CM-M2-E11** Subscribe the app to an account, and set or remove a dedicated webhook address for it. Before one is offered for use, prove with the test
   number which app secret signs its deliveries: Meta does not say (022 F104).
+  *Amended by CM-M2 (2026-12-30): subscribing is done. The dedicated address moves to PF-M9, because only organisations on a shared app can use one, and there is none before it (023 D-CM-41).*
 - **CM-M2-E12** Unlock receiving and sending per address and number, on the Channels page.
 - **CM-M2-E13** Meta's account model of 2026: name the `messaging_account_id` in every send, read the limit from `whatsapp_business_manager_messaging_limit`,
   and re-read the page on conversation routing before a number gets a second app (022 F91, F92, F104).
@@ -859,9 +864,27 @@ the nginx host.
 - **CM-M3-E5** Bilingual strings and `dir="auto"`.
 - **CM-M3-E6** The nginx zone for `/inbox`.
 - **CM-M3-E7** Feature tests; the no-`Http::` test extended.
+- **CM-M3-E9** *(2026-12-31)* What a person stopped is shown with the conversation: "Offers stopped" or "Everything stopped", since when and how. An agent can record either (Policy K7). The list of conversations is made of what
+  customers write: a message to many people (CM-M8a) opens none.
 - **CM-M3-E8** Marking sensitive documents (OCD-22): `sensitive_kind` and its two columns on `message_attachments`
   (expand-only), `mark_attachment_sensitive` and `clear_attachment_sensitive`, the action on an attachment in the conversation
   view, and the restricted, audited open and download route. The class is registered with the retention engine, periods open (multi-tenant §10.1 row 7a).
+
+**What CM-M3 finds in CM-M2** *(added 2026-12-30; `specs/023-cm-m2-whatsapp-channel/`)*
+- **One way to write.** `enqueue_outbound()` takes a text, a file or a template; the sender, the rules and the file service do the rest. The pages add a row and look at it. Pressing twice sends
+  once, if the form keeps its request ID (`client_request_id`). `TestMessageService` is the example.
+- **What became of a reply** in words: `App\Support\ReplyResult`, with every rule and every code of Meta in both languages. "Not confirmed" is never sent again, so the page may not offer that.
+- **A reply can wait** (`waiting_rule`, `waiting_since`) for minutes or hours, and holds the later ones of its conversation. The conversation has to show it, or an agent writes again. Cancelling one that
+  waits is not built.
+- **Whether a person has stopped** says `contact_consent_state(organisation, contact, number)`, and nothing else: a stop holds for the whole organisation. `contact_consent_current` is for one number only,
+  and must not be asked for it.
+- **Files of customers:** `message_attachments.download_state` is `pending`, `stored`, `failed`, `rejected` or `expired`, and `file_name` is what the customer called it. It is a stranger's text: it is shown
+  isolated, and cleaned before it names a download (023 receiving F8). The download route of PF-M4a still refuses everybody until `MessageAttachmentPolicy::download` gets its permission.
+- **Files of replies:** `App\Services\ReplyFiles` checks the kind and size, and lays the file into `/uploads`. nginx lets 100 MB through at Livewire's one address. The panel still cannot write in `/media`.
+- **Words that are ready** and not shown yet: 023 `contracts/channels-panel.md` W6, for a message of an unknown kind (`messages.unsupported_type`), one that was edited, a file that is gone, and one that was rejected.
+- **Two contacts can be one person** (a new WhatsApp ID, 023 EC-6). They are never merged by themselves. A page may show that they share an address.
+- **Who may see a phone number** is for CM-M3 to decide. The pages of CM-M2 show none of a customer.
+- **Queries:** the red number of the menu costs one on every page of who may manage channels. `PanelQueryBudgetTest` measures it.
 
 **Operator**
 - **CM-M3-O1** Provide two agents for the walkthrough.
@@ -1021,28 +1044,67 @@ It also receives what the pilot MVP deferred (PD-23).
 
 **Rollback.** Disable rules; the pages are read-only. The new columns and roles are additive.
 
-### CM-M8 — Governed broadcasts
+### CM-M8a — Notifications and campaigns *(added 2026-12-31, decided by the operator)*
 
-**Needs:** CM-M4 and PF-M6b: its recipient snapshots are a data class with a purge (R-11).
+**When:** after the pilot (CM-M4), before PF-M5 and the second organisation (master §4.9). **Needs:** CM-M3, CM-M4, PF-M6b (its lists and recipients are data classes, R-11).
+
+**For whom:** any organisation, whatever it sells: a school, a shop, a clinic, an office. Nothing in the code, the tables or the screens may be made for one company or one branch. "Tell those who asked that the
+course has opened" is one ready-made example among others. Everything is used by people without technical knowledge.
+
+| | Example: training | Example: shop | Example: clinic |
+|---|---|---|---|
+| **A list** | Waiting for the evening group | Wants to know when it is back in stock | Check-up due |
+| **A notification** (they asked or bought) | What you bought is ready | Your order is on its way | Your appointment is tomorrow |
+| **A campaign** (an offer) | A new course opens | Weekend sale | A new service |
 
 **Engineering**
-- **CM-M8-E1** Audiences only from consent for the purpose.
-- **CM-M8-E2** Marketing templates only, each with an opt-out.
-- **CM-M8-E3** Frequency caps (G13), throttling under the tier and pair rate, and quality auto-pause.
-- **CM-M8-E4** Scheduling, an eligible-count preview, owner/admin approval and a results report.
+- **CM-M8a-E1 Lists.** An organisation makes its own lists, with its own names. A person joins by a form, a file, an agent or the organisation's own system. Each membership keeps what they agreed to, the proof and
+  the date. A person can leave one list and stay on another.
+- **CM-M8a-E2 People we write to first.** Until now a contact exists only after somebody wrote. A list may bring people who never did: the number is checked, and later joined with their WhatsApp ID (023 receiving I).
+- **CM-M8a-E3 Two kinds, decided by Meta's category of the template.** Utility: something the person asked for or bought. Marketing: every offer and every announcement of something new, also when people asked to hear of it
+  (Meta's rule). The screen says which one it is, and why, before it is sent.
+- **CM-M8a-E4 Ready-made starting points.** "It is available now", "What you bought is ready", "Reminder", "Payment received", "Offer", "News". Each has a text in Arabic and English with named values, and the kind of
+  list it needs. An organisation copies one and changes it. They are data, not code, so that new ones need no release.
+- **CM-M8a-E5 Three steps on one page:** *Who* (a list), *What* (a starting point, with a preview as it looks on a phone), *When* (now or later). Before the last button: how many get it, how many do not and why, and a try
+  to one's own phone. Everyday words only, no IDs, Arabic and English, on a phone too.
+- **CM-M8a-E6 Sending.** Each recipient is one row of `outbound_messages` (origin `broadcast`) through the one sender, with every rule asked again right before it leaves. The same notice reaches a person once, however often it is
+  started and on however many lists they are. Pace and Meta's daily number of people are kept; a cap per person (G13); a drop in quality pauses it. Pause and cancel work at once.
+- **CM-M8a-E7 Results:** sent, delivered, read, answered, not sent with its reason, stopped the offers. Counts for each campaign, no scores.
+- **CM-M8a-E8 The inbox stays quiet.** A message to many opens no conversation. An answer does, and shows which message it answers.
+- **CM-M8a-E9 A connection to the organisation's own system:** signed calls such as "this person joined this list" and "this is available now", with a key per organisation in the vault. A file does the same without a
+  developer. InjazEdu's website is the first user, and gets nothing that others do not.
+- **CM-M8a-E10 Stops.** As since CM-M2 (023 EC-14). New: Meta's refusal 131050 is stored as a stop of offers; an organisation may add its own words and change the question's text. **No stop button is added to a template
+  by itself;** whoever writes the template decides.
+- **CM-M8a-E11 Controls (R-12):** a switch per organisation, separate permissions to prepare and to approve, history, and a status on System health.
 
 **Operator**
-- **CM-M8-O1** Decide whether to use broadcasts and the caps.
-- **CM-M8-O2** Approve each broadcast.
+- **CM-M8a-O1** Decide the caps (G13), and who approves.
+- **CM-M8a-O2** A field on InjazEdu's own forms that asks for the agreement to WhatsApp messages. The requests there today have none, so the people on them cannot simply be written to with offers.
+- **CM-M8a-O3** Verify InjazEdu's business at Meta. Without it, 250 people in 24 hours are the most.
 
 **Acceptance**
-- **CM-M8-A1** 0 sends to contacts without consent for the purpose (query per broadcast).
-- **CM-M8-A2** Caps are enforced (test).
-- **CM-M8-A3** A quality drop pauses the broadcast within one status batch.
-- **CM-M8-A4** The opt-out rate is reported per broadcast.
-- **CM-M8-A5** A broadcast never exceeds 80% of the remaining tier budget.
+- **CM-M8a-A1** Two organisations of different branches each make a list, a notification and a campaign, without a change in the code (test with two sets of names).
+- **CM-M8a-A2** A person who never used it sends a first campaign in the test, from an empty page, without help.
+- **CM-M8a-A3** 0 offers to people without an agreement; 0 to people who stopped them; notifications still reach the latter.
+- **CM-M8a-A4** Starting the same notice twice, two lists with the same person, and a restart in the middle: one message for each person.
+- **CM-M8a-A5** Never more than 80 % of what is left of Meta's daily number; answers of agents do not wait behind it.
+- **CM-M8a-A6** A drop in quality pauses it within one batch of statuses.
 
-**Rollback.** Cancel the scheduled broadcasts. Sending is per row, so stopping is immediate.
+**Rollback.** Switch it off; what waits is cancelled. Sending is per row, so it ends at once.
+
+### CM-M8 — More for campaigns
+
+*Changed on 2026-12-31: its first version is CM-M8a, with all that was planned here (audiences by consent, caps, pace, pause, approval, results). What stays here comes later, if it is wanted: series of messages by themselves, groups made
+by behaviour, comparing two texts, and other channels than WhatsApp.*
+
+### CM-M9 — One-time passwords (OTP) *(added 2026-12-31; later)*
+
+**Needs:** CM-M8a's signed connection. A milestone of its own, because it has other rules than a message:
+- **CM-M9-E1** Meta's category `authentication`, which every rule refuses today, with its fixed text and copy button.
+- **CM-M9-E2** It is not touched by a stop of offers. After a stop of everything the organisation's system gets a clear "no" at once, and uses another way (SMS or email, its own).
+- **CM-M9-E3** A fast lane: a code is worth nothing after a minute. It waits behind nothing, and is dropped when it is late.
+- **CM-M9-E4** The code is in no log, table, history or screen. We send it; the organisation's own system makes and checks it.
+- **CM-M9-E5** A permission of its own, limits per person and per organisation against misuse, and the price in the results.
 
 ### Constitution Check (answered again in each milestone's spec)
 
@@ -1056,7 +1118,7 @@ It also receives what the pilot MVP deferred (PD-23).
 | CM-M5 | Parsing, P10, echoes, resubscribe alert | `injaz_ai_test` | No | Operator | §15 CM-M5 |
 | CM-M6 | Bot separation guard, group refusal, lease | `injaz_ai_test` | No | Operator | §15 CM-M6 |
 | CM-M7 | Routing, hours, analytics SQL, search scope, team visibility per role, snooze, audited reveal | `injaz_ai_test` | No | Operator | §15 CM-M7 |
-| CM-M8 | Audience consent, caps, pauses | `injaz_ai_test` | No | Operator | §15 CM-M8 |
+| CM-M8a, CM-M9 | Agreement and stops, once per person, caps, pauses; no code in a log | `injaz_ai_test` | No | Operator | §15 CM-M8 |
 
 ---
 
@@ -1094,7 +1156,7 @@ It also receives what the pilot MVP deferred (PD-23).
 | CM-M5 | App Review; Conversation Routing; account linking; outage drill |
 | CM-M6 | Create the bot; its token in the panel; decide G4; approve the TG-M6 amendment |
 | CM-M7 | Teams, hours, SLAs, routing rules; the supervisor and viewer matrix and unmasked numbers |
-| CM-M8 | Decide on broadcasts and caps; approve each broadcast |
+| CM-M8a | Decide on caps and who approves; the agreement on InjazEdu's forms; verify the business at Meta |
 | Every milestone | Git (branch, commit, PR, merge) and deploy |
 
 ---

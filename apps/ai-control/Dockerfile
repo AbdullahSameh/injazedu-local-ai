@@ -29,6 +29,12 @@ COPY . .
 COPY --from=assets /app/public/build ./public/build
 RUN composer dump-autoload --optimize --no-dev
 
+# CM-M2 (FR-1537): the file of a reply. The production image has the same in docker/prod/php.ini.
+RUN printf 'upload_max_filesize = 100M\npost_max_size = 101M\n' > "$PHP_INI_DIR/conf.d/zz-uploads.ini"
+
+# CM-M2 (D-CM-53): a new volume takes its owner from here. The same in every image that mounts it.
+RUN install -d -o 10001 -g 10001 -m 0750 /uploads
+
 EXPOSE 8080
 
 CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080"]

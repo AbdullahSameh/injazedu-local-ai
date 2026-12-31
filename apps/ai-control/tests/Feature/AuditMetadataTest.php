@@ -21,6 +21,7 @@ class AuditMetadataTest extends TestCase
      * Amended by PF-M3.2 (2026-12-24), FR-1021: `user.created` and `user.updated`.
      * Amended by DE-M1a (2026-12-25), FR-1128: `label_round.started` and `label_round.closed`, with the kind `number`.
      * Amended by PF-M4b (2026-12-28), FR-1439: 28 actions on channels, with the kinds `fingerprint`, `secret_kind` and `reader`.
+     * Amended by CM-M2 (2026-12-30), 023 channels-panel.md H1, H3: 14 actions, with the kinds `reason` and `message_kind`.
      */
     private const VOCABULARY = [
         'sign_in.succeeded', 'sign_in.failed', 'sign_in.locked', 'sign_in.unlocked', 'mfa.enrolled', 'mfa.disabled',
@@ -36,6 +37,10 @@ class AuditMetadataTest extends TestCase
         'channel_number.resumed', 'channel_number.disconnected', 'channel_number.connected', 'webhook_address.switched',
         'webhook_address.rechecked', 'secret.set', 'secret.replaced', 'secret.former_ended', 'secret.revoked',
         'vault_key.created', 'vault_key.rotated', 'vault_key.renewed',
+        'whatsapp_account.tested', 'whatsapp_account.connected', 'whatsapp_account.subscribed', 'whatsapp_account.blocked',
+        'whatsapp_account.released', 'channel_number.blocked', 'channel_number.released', 'channel_number.registration_asked',
+        'channel_number.registered', 'channel_number.sending_switched', 'webhook_address.receiving_switched',
+        'message_templates.asked', 'access_token.renewed', 'test_message.sent',
     ];
 
     private const GOOD = [
@@ -52,12 +57,16 @@ class AuditMetadataTest extends TestCase
         'fingerprint' => '0a1b2c3d',
         'secret_kind' => 'app_secret',
         'reader' => 'ingress',
+        'reason' => 'account_restricted',
+        'message_kind' => 'template',
     ];
 
     private const BAD = [
         'person@example.test', 'First Last', 'owner', 'Admin', 'Support team', '127.0.0.1', '', 1.5, ['x'], null, 'free text',
         // PF-M4b: an ID of Meta, a webhook address, and something that could be a secret.
         '123456789012345', 'https://hooks.injazedu.co/webhooks/whatsapp', '0a1b2c3d4e5f60718293a4b5c6d7e8f9',
+        // CM-M2: a phone number, and a code of Meta that blocks nothing.
+        '+966500000001', 'no_answer', 'ok',
     ];
 
     public function test_the_vocabulary_is_exactly_data_model_15(): void
@@ -120,6 +129,9 @@ class AuditMetadataTest extends TestCase
         $this->assertRefused('secret.set', ['kind' => 'password'], 'an unknown kind of secret');
         $this->assertRefused('meta_app.added', ['app_id' => 7], 'the subject once more');
         $this->assertRefused('vault_key.created', ['reader' => 'panel'], 'a reader that does not exist');
+        $this->assertRefused('whatsapp_account.blocked', ['reason' => 'because'], 'an unknown reason');
+        $this->assertRefused('test_message.sent', ['message_kind' => 'image'], 'an unknown kind of message');
+        $this->assertRefused('test_message.sent', ['contact_id' => 7], 'to whom it went');
     }
 
     public function test_an_unknown_action_and_the_retired_role_permission_actions_are_refused(): void

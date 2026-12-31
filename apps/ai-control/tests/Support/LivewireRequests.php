@@ -26,14 +26,14 @@ trait LivewireRequests
         $this->fail("Missing snapshot for {$path}.");
     }
 
-    private function updateWith(array $snapshot, string $method = '', array $params = []): TestResponse
+    private function updateWith(array $snapshot, string $method = '', array $params = [], array $updates = []): TestResponse
     {
         Livewire::flushState();
 
         return $this->postJson(Livewire::getUpdateUri(), [
             'components' => [[
                 'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
-                'updates' => [],
+                'updates' => $updates,
                 'calls' => $method === '' ? [] : [['path' => '', 'method' => $method, 'params' => $params]],
             ]],
         ], ['X-Livewire' => 'true']);

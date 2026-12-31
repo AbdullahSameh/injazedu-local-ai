@@ -44,6 +44,13 @@ async def _messaging_probe(engine: AsyncEngine) -> ComponentReport:
     return ComponentReport(status=status, required=False, messaging=asdict(counts))
 
 
+async def _files_probe(engine: AsyncEngine) -> ComponentReport:
+    """CM-M2 (specs/023 contracts/channels-panel.md S1)."""
+    counts = await messaging_health.check_files(engine)
+    status = ComponentState.DEGRADED if counts.needs_attention else ComponentState.OK
+    return ComponentReport(status=status, required=False, files=asdict(counts))
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """PF-M3.2: the health recorder runs from the app's start to its stop (contracts R1)."""
@@ -81,6 +88,7 @@ def create_app() -> FastAPI:
     # states the block itself must distinguish (G6), not a reason to omit the block.
     app.state.ingestion_probe = lambda: _telegram_ingestion_probe(app.state.engine, settings)
     app.state.messaging_probe = lambda: _messaging_probe(app.state.engine)
+    app.state.files_probe = lambda: _files_probe(app.state.engine)
 
     app.include_router(health_router)
     app.include_router(diagnostics_router)

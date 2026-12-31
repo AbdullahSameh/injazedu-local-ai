@@ -151,6 +151,24 @@ final class MetaAppService
     }
 
     /**
+     * CM-M2 FR-1512, FR-1513: the database asks for an app that is on, with a secret and a verify token that the service can open.
+     * While it is off Meta gets an error and tries again. Returns null when it already was so.
+     */
+    public function switchReceiving(User $actor, ?Tenant $tenant, WebhookAddress $address, bool $on): ?AuditEvent
+    {
+        return ChannelRules::act(function () use ($actor, $tenant, $address, $on): ?AuditEvent {
+            ChannelRules::requireOwner($actor, $tenant, $address->ownerId());
+            ChannelRules::locked($address->app);
+            if (WebhookAddress::query()->whereKey($address->getKey())->where('receiving', ! $on)->update(['receiving' => $on]) === 0) {
+                return null;
+            }
+
+            return Audit::record('webhook_address.receiving_switched', $address->ownerId(), $actor, 'user', 'webhook_address',
+                $address->getKey(), ['app_id' => $address->app_id, 'enabled' => $on]);
+        });
+    }
+
+    /**
      * FR-1445, contracts/deliveries.md U6: ask for another look at every kept delivery of this address that belongs to nobody,
      * however old. Only the time is written; the dispatcher does the work.
      */

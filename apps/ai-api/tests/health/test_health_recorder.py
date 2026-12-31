@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from app.application import health_recorder
-from app.application.communication.health import MessagingCounts
+from app.application.communication.health import FileCounts, MessagingCounts
 from app.application.health_parts import PARTS, QUEUES, Verdict
 from app.application.health_recorder import HealthRecorder, recording
 from app.application.health_service import ComponentReport, ComponentState
@@ -113,6 +113,7 @@ class Stubs:
             "messaging": ComponentReport(
                 status=OK, required=False, messaging=asdict(MessagingCounts())
             ),
+            "files": ComponentReport(status=OK, required=False, files=asdict(FileCounts())),
             "heartbeats": {name: frozenset({"one"}) for name in QUEUES},
         }
 
@@ -159,6 +160,7 @@ def _state(engine: Any, stubs: Stubs) -> SimpleNamespace:
         redis=None,
         ingestion_probe=stubs.check("telegram_ingestion"),
         messaging_probe=stubs.check("messaging"),
+        files_probe=stubs.check("files"),
     )
 
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import DBAPIError
 
 from tests.communication.conftest import _empty
 from tests.support import channel_rows as rows
@@ -166,13 +167,19 @@ def test_a_number_under_the_organisations_other_account(
 
 
 def test_an_unconfirmed_twin_changes_nothing(place: Place, migrator_engine: Engine) -> None:
-    """FR-1406: another organisation typed the same account and number."""
+    """FR-1406: another organisation typed the same account.
+
+    Amended by CM-M2, FR-1506 and D-CM-79: it could add the number too, before."""
     with migrator_engine.begin() as conn:
         twin = rows.add_waba(
             conn, place.ids["two"], confirmed=False, waba_id=place.names["account"]
         )
-        rows.add_number(conn, place.ids["two"], twin, external_id=place.names["number"])
         rows.connect(conn, place.ids["two"], twin, place.ids["shared"])
+    with (
+        pytest.raises(DBAPIError, match="account_not_connected"),
+        migrator_engine.begin() as conn,
+    ):
+        rows.add_number(conn, place.ids["two"], twin, external_id=place.names["number"])
     assert place.ask() == (1, place.ids["number"], None)
 
 
@@ -189,3 +196,27 @@ def test_two_apps_during_a_move(place: Place, migrator_engine: Engine) -> None:
     )  # fmt: skip
     assert place.ask(app="own")[0] == 1
     assert place.ask()[2] == "not_connected"
+
+
+def test_an_account_that_a_super_admin_confirmed_gets_nothing(
+    place: Place, migrator_engine: Engine
+) -> None:
+    """CM-M2 FR-1513 (2026-12-30): a row of before Meta was asked."""
+    with migrator_engine.begin() as conn, rows.set_aside(
+        conn, "whatsapp_accounts", "whatsapp_account_fixed"
+    ):
+        user = conn.scalar(
+            text("""
+            INSERT INTO users (name, email, password)
+            VALUES ('Admin', 'cm-m1-old@example.test', 'x') RETURNING id
+            """)
+        )
+        conn.execute(
+            text("""
+            UPDATE whatsapp_accounts SET confirmed_by = 'super_admin', confirmed_by_user_id = :u
+            WHERE id = :a
+            """),
+            {"u": user, "a": place.ids["account"]},
+        )
+    assert place.ask() == (None, None, "unknown_account")
+    assert place.ask(account="theirs", number="their_number")[0] == place.ids["two"]
