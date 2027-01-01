@@ -47,10 +47,23 @@ TOOLS = (
             ' WHERE id = $2', p_table, v_names) USING p_row, p_id;
     END $$
     """,
-    "REVOKE ALL ON FUNCTION test_put, test_change FROM PUBLIC, ai_app",
-    "GRANT EXECUTE ON FUNCTION test_put, test_change TO ai_control",
+    # The PHP tests roll everything back, so Postgres may have counted a table as empty while a test
+    # has a thousand rows in it, and then plans for none (CM-M3 F197).
+    """
+    CREATE OR REPLACE FUNCTION test_count(VARIADIC p_tables regclass[])
+    RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+    DECLARE
+        v_table regclass;
+    BEGIN
+        FOREACH v_table IN ARRAY p_tables LOOP
+            EXECUTE format('ANALYZE %s', v_table);
+        END LOOP;
+    END $$
+    """,
+    "REVOKE ALL ON FUNCTION test_put, test_change, test_count FROM PUBLIC, ai_app",
+    "GRANT EXECUTE ON FUNCTION test_put, test_change, test_count TO ai_control",
 )
-DROP_TOOLS = "DROP FUNCTION IF EXISTS test_put, test_change"
+DROP_TOOLS = "DROP FUNCTION IF EXISTS test_put, test_change, test_count"
 
 
 def main() -> None:

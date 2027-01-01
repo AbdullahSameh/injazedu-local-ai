@@ -9,6 +9,7 @@ use App\Filament\Pages\Channels;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Features;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Inbox;
 use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
 use App\Filament\Pages\LabelRounds;
@@ -88,6 +89,8 @@ final class AccessMap
         // CM-M2 (023 contracts/channels-panel.md P2, P3).
         ChannelNumberDetails::class => 'channels.manage',
         WhatsappAccountDetails::class => 'channels.manage',
+        // CM-M3 (024 contracts/inbox-page.md P1).
+        Inbox::class => 'inbox.view',
         MetaApps::class => self::PLATFORM,
         MetaAppDetails::class => self::PLATFORM,
         Features::class => self::PLATFORM,
@@ -136,6 +139,7 @@ final class AccessMap
         '/labelling' => 'labels.create',
         '/label-rounds' => 'label_rounds.manage',
         '/channels' => 'channels.manage',
+        '/inbox' => 'inbox.view',
         '/meta-apps' => self::PLATFORM,
         '/features' => self::PLATFORM,
         '/system-security' => self::PLATFORM,
@@ -164,6 +168,7 @@ final class AccessMap
         '/labelling' => Labelling::class,
         '/label-rounds' => LabelRounds::class,
         '/channels' => Channels::class,
+        '/inbox' => Inbox::class,
         '/meta-apps' => MetaApps::class,
         '/features' => Features::class,
         '/system-security' => SystemSecurity::class,
@@ -302,6 +307,8 @@ final class AccessMap
         WhatsappAccountDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         MetaApps::class => ['getTitle', 'table', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         MetaAppDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
+        // `updated` only brings the list back to its first 30.
+        Inbox::class => ['getTitle', 'getHeading', 'mount', 'updated', 'showMore'],
         EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],
         EditTelegramChat::class => ['save', 'saveFormComponentOnly', 'form'],
         AssignmentsRelationManager::class => ['form', 'table'],

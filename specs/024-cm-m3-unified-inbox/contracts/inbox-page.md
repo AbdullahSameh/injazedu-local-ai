@@ -20,10 +20,12 @@
 ## F — The list
 
 - **F1** Tabs "Mine", "Unassigned", "All", each with its number of conversations in the chosen state. First tab: "All" with `inbox.assign`, otherwise "Mine".
+  **Settled (2027-01-01, D-CM-120):** the number counts with every filter that is chosen. A resolved conversation has nobody (D-CM-100), so "Mine" is empty there.
 - **F2** Filters: state (Open at first, Pending customer, Resolved), label, and the organisation's number once it has two.
 - **F3 Order:** open ones by `waits_since`, the oldest first; then those that wait for nothing, the latest message first. Pending: the latest message first. Resolved: the latest resolved first. 30, then "Show more".
 - **F4 A row:** name; the mark for new; the last message in one line, with "You:" or the colleague's name before a reply, or its kind (W3); "waits 12 min" or "answered"; who has it, in the tab All; labels; the organisation's number, if it has two; the sign of the last
   reply (refused, not confirmed, waiting).
+  **Settled (2027-01-01, D-CM-121):** the last reply of a person, and "waiting" only if a rule holds it back.
 - **F5 The name:** the profile's name, cleaned (no control or invisible characters, one line, at most 60 characters); otherwise the phone number; otherwise "Customer 812".
 - **F6 Finding:** from 2 letters of a name, or 4 digits of a number. Spaces, `+`, `-`, brackets and leading zeros do not count, and Arabic digits are digits. It looks at live addresses only, in every state and tab, and shows up to 30, the latest first.
   The word is in no address, log or session.

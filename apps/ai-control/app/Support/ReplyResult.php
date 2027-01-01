@@ -65,7 +65,7 @@ final readonly class ReplyResult
         if ($reply === null) {
             return null;
         }
-        $state = self::stateOf($reply);
+        $state = self::state($reply->send_state, $reply->delivery_state);
 
         return new self($state, self::reasonOf($reply, $state), self::timesOf($reply, $state),
             in_array($state, ['queued', 'sending', 'sent'], true) && $reply->created_at->diffInSeconds(now()) < self::SOON_FOR_S);
@@ -77,13 +77,14 @@ final readonly class ReplyResult
         return isset(self::RULES[$code]) ? __(self::RULES[$code]) : MetaWords::refused($code);
     }
 
-    private static function stateOf(OutboundMessage $reply): string
+    /** One of `STATES`, out of what is stored: whether WhatsApp took it, and what it said about it afterwards. */
+    public static function state(string $sending, string $delivery): string
     {
         return match (true) {
-            in_array($reply->send_state, ['rejected', 'blocked'], true), $reply->delivery_state === 'failed' => 'refused',
-            $reply->send_state !== 'accepted' => $reply->send_state,
-            $reply->delivery_state === 'none' => 'sent',
-            default => $reply->delivery_state,
+            in_array($sending, ['rejected', 'blocked'], true), $delivery === 'failed' => 'refused',
+            $sending !== 'accepted' => $sending,
+            $delivery === 'none' => 'sent',
+            default => $delivery,
         };
     }
 

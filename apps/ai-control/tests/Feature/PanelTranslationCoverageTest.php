@@ -20,6 +20,7 @@ use App\Support\AuditSentence;
 use App\Support\ChannelStatus;
 use App\Support\ChannelWarnings;
 use App\Support\HealthSentence;
+use App\Support\InboxList;
 use App\Support\InboxWords;
 use App\Support\MetaWords;
 use App\Support\ReplyResult;
@@ -85,6 +86,10 @@ class PanelTranslationCoverageTest extends TestCase
         [ReplyResult::class, 'STATES'],
         // CM-M3 (FR-1653)
         [InboxWords::class, 'REFUSALS'],
+        [InboxWords::class, 'KINDS'],
+        [InboxWords::class, 'SIGNS'],
+        [InboxList::class, 'TABS'],
+        [InboxList::class, 'STATES'],
     ];
 
     /**

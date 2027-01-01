@@ -1,6 +1,6 @@
 # Research: CM-M3 — The unified inbox
 
-**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F195, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-119, continuing 023's D-CM-23…D-CM-82
+**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-124, continuing 023's D-CM-23…D-CM-82
 
 §1 to §3 were written with the spec, §4 and §5 with [the plan](plan.md). The evidence comes into §8 while it is built.
 
@@ -147,6 +147,13 @@ everything before, and a colleague recorded the same again by mistake; or the cu
 **F195 — A question to the database that fails would have put a customer's words into the log** (2027-01-01, Together S3). Laravel writes the values into the text of the error, and Postgres adds the row that it refused. An error that nobody
 catches is logged with both, for example a search for a phone number. → D-CM-118
 
+**F196 — Every page of the panel asked another server for the picture with a person's initials** (2027-01-01, Page N1, SC-1611). Filament has it drawn by `ui-avatars.com`, which so learns the initials of the person and the organisation, and the address of
+whoever opens the page. That is so in production today. → D-CM-122
+
+**F197 — The list's query is 300 times slower when Postgres believes that the tables are empty** (2027-01-01, Page P5). The PHP tests roll everything back, so Postgres' own cleaning counts 0 rows, and a test with 1,000 conversations then gets a plan for none:
+1,443 ms instead of 4.6 in a copy, and no end in a test run. It depends on when the cleaning comes, so `make check` would have failed now and then. In production the rows stay, and Postgres counts them itself. → The tests count what they planted
+(`test_count` in `tests/support/php_seed.py`). The query stays: one that looks up each row by itself would be slow with many conversations. T1760 measures it under load.
+
 ## 5. Decisions of the plan
 
 | ID | Decision | Why, and what was left out |
@@ -177,13 +184,18 @@ catches is logged with both, for example a search for a phone number. → D-CM-1
 | D-CM-117 | The list's mark is made of the last twenty numbers of each kind, not of the highest one | F193. It costs nothing more: each is one look into an index |
 | D-CM-118 | Of an error of the database, only the name of our rule is ever read (`app/Support/DatabaseError.php`). The log gets that, its kind and the place in our code, for the whole panel | F195. *Left out:* only for the inbox: the same error can come from any page |
 | D-CM-119 | Somebody who has a conversation and was never a member of the organisation is called "Platform" | As in the organisation's history (018 W2): it does not learn who works for the platform |
+| D-CM-120 | A tab's number counts what the tab shows, with the state, the label and the number that are chosen | Otherwise "All 46" stands above three rows. F1 had named only the state |
+| D-CM-121 | The sign of a row is that of the last reply **of a person**. "Waiting" only if a rule holds it back. A cancelled reply is neither the last message nor a sign | F4. A reply on its way needs nobody, and an automatic message has no one who would look after it |
+| D-CM-122 | The picture with the initials is drawn by us (`app/Support/InitialsAvatar.php`), for the whole panel | F196. It looks the same |
+| D-CM-123 | What an address names and this organisation does not have counts as not chosen: tab, state, label, number. An archived label stays in the filter while it is chosen | P3. An old address still opens, and a foreign number says nothing. Only for a conversation the page says that it is not here |
+| D-CM-124 | The marks are read before the rows, and only by the first drawing. The words of the clocks are written by the browser alone | J3, J7. What comes in between is then new to the browser, and not missed. Two writers of one text would take turns |
 
 ## 6. Not settled yet, and who does
 
 | Question | Then |
 |---|---|
 | Do four threads carry ten agents (F170)? | T1703 measures one refresh with the production image, before the pages are built. If one takes more than 150 ms there, the plan says so before it goes on. SC-1608 measures all. **Measured on 2026-12-31: 20 to 32 ms, worst 58 (§8.3).** |
-| Which width is left for the conversation beside Filament's menu? | T1728, in the browser; the menu can be folded |
+| Which width is left for the conversation beside Filament's menu? | T1728, in the browser; the menu can be folded. **Measured on 2027-01-01** with the menu open (320 points), list and conversation: 272 and 366 at 1,024, 286 and 608 at 1,280, 324 and 690 at 1,400. The customer's part comes with T1728 (b), and has to fit into the 690 |
 | Does a voice message play on the operator's iPhone (F177, F180)? | The walkthrough |
 | How long may identity documents and receipts be kept? | You, after the legal review (G21). Not needed for this milestone |
 
@@ -284,6 +296,34 @@ What this does not say: the inbox's own queries come on top (§4: 25 ms for the 
 - **Do the tests notice?** Twelve faults, one at a time, after a control run without any: all found. For example without the lock, with the permissions of the beginning of the request, or with "may assign" for everybody.
 - **Older tests changed, each with a dated note:** `AuditMetadataTest`, `AuditSentenceTest` and `AuditHistoryTest` (the new actions), `AccessWalkTest` and `PermissionMatrixTest` (the whole of `app/`), `PanelTranslationCoverageTest` (the refusals).
 - **`make check`:** all passed. 5,128 Python tests (9 skipped, 2 left out), 1,190 PHP tests with 56,445 assertions. The secret scan was also run with the new files in it. Development's panel was built anew; its sign-in page opens, and `/health` is `ok`.
+
+### 8.7 Group 5: the list (T1721, T1724, T1725, T1727, T1728 (a); 2027-01-01)
+
+- **Built:** the page `Inbox` with its tabs, filters, rows and "Show more" (`InboxList`, `InboxRow`, `ShownText`), the address `POST /inbox/news` (`InboxNews`, `InboxPulse`), `inbox.css` and `inbox.js`, and our own picture of initials (`InitialsAvatar`).
+  Where the conversation will stand, the page shows its name only (group 6). On the way: F196, F197, D-CM-120…D-CM-124.
+- **The list** (`InboxListTest`, 20 tests): who may open it, the order in each state, the tabs with their numbers, filters, another organisation, forged and broken addresses, each part of a row, strange names, and the same number of questions with 10 and with 1,000 conversations.
+- **"Anything new?"** (`InboxNewsTest`, 6 tests): 12 questions to the database, 9 of them the panel's own checks. Without a message it records nothing. Another organisation's conversation answers like one that does not exist.
+- **In a real browser** (Chrome, a throwaway copy of the test database with 50 invented conversations; both are gone again):
+
+| Clause | Measured |
+|---|---|
+| J1, J2 | Asks after 4.06 to 4.09 s. In a hidden tab not once in 9 s, and at once when it is seen again |
+| J3 | With news all the time, drawn after 12.3, 12.3 and 12.4 s. A new message was in the list after 12.4 s at worst (limit 15). Without any mark, drawn after 61 s |
+| J4 | The focus, the place in the list and the chosen filter stay |
+| J5 | "Not up to date", then asked again after 4.0, 8.0 and 16.0 s. The line goes when it is answered |
+| J6 | Signed out: it says so, stops asking, and no window of Livewire opens |
+| J7 | The number stands in the title and beside the heading, and the clocks keep their words after a drawing |
+| M1, M4 | 320 to 1,440 points, English and Arabic: nothing is cut, and the page itself does not scroll. Dark mode looked at |
+| M2 | Arrows, Enter, and the browser's Back and Forward |
+| N1 | No question to another server, once F196 was repaired |
+
+  Not tried yet: what belongs to the conversation (the rest of J3 and J4, "Copy text"), which comes with groups 6 and 7 (T1730).
+- **Do the tests notice?** Seventeen faults, one at a time, after a control run. Twelve were found at once. Four showed gaps, which two new tests and two new checks closed: foreign conversations in the tabs' numbers, the number of rows said by the browser,
+  the marks read after the rows, a number sent as text. The last one changes nothing: a hidden tab that asks to record, because `mark_conversation_read` does nothing without a message.
+- **Older tests changed, each with a dated note:** `LeakageApplicationTest`, `OldAddressesTest`, `PanelArabicScreensTest`, `PanelQueryBudgetTest`, `PanelTranslationCoverageTest`; the helpers `AccessMap` and `SeedsInbox`, and `test_count` in `php_seed.py` (F197).
+- **`make check`:** the first run ended with one failure, 5,127 passed: `test_lanes.py::test_waiting_is_fifo`, a test of the model's queue that nothing here touches. It gives each waiter 0.1 s to stand in line. One that is 130 ms late gives exactly that wrong order,
+  and alone the test passed 15 times out of 15. It was left as it is. **The second run, without a change, was green:** 5,128 Python tests (9 skipped, 2 left out), 1,221 PHP tests with 57,087 assertions. The secret scan was also run with the new files in it.
+  Development's panel was built anew: without a sign-in the inbox leads to the sign-in page, and `/inbox/news` answers 401.
 
 [w1]: https://lists.w3.org/Archives/Public/public-webapps-github/2019Mar/0987.html
 [w2]: https://apple.gadgethacks.com/how-to/safari-18-4-hidden-web-features

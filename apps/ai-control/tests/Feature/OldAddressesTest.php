@@ -141,7 +141,8 @@ class OldAddressesTest extends TestCase
         $this->get('/admin?tab=one')->assertRedirect('/admin/login');
         $this->signInReturningTo('/admin?tab=one');
         $this->get('/admin?tab=one')->assertStatus(302)->assertRedirect('/admin/injazedu?tab=one');
-        $this->get('/admin/injazedu?tab=one')->assertOk()->assertSee('Home')->assertDontSee('/inbox');
+        // Amended by CM-M3 (2027-01-01), P1: the organisation's own inbox is in the menu now. The old panel's address is not.
+        $this->get('/admin/injazedu?tab=one')->assertOk()->assertSee('Home')->assertDontSee(url('/inbox'))->assertSee('/admin/injazedu/inbox');
         foreach ($inbox as $path) {
             $this->get($path)->assertStatus(302)->assertRedirect('/admin');
         }
@@ -186,6 +187,8 @@ class OldAddressesTest extends TestCase
         }
         $this->assertSame([
             '' => ['/admin/injazedu'],
+            // Amended by CM-M3 (2027-01-01), FR-1601: the Inbox group, between Home and the moderation groups.
+            'Inbox' => ['/admin/injazedu/inbox'],
             'Telegram groups' => [
                 '/admin/injazedu/live-attention-queue', '/admin/injazedu/incidents',
                 '/admin/injazedu/possible-violations', '/admin/injazedu/classification-accuracy',

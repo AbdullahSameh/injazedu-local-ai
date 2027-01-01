@@ -9,6 +9,7 @@ use App\Filament\Pages\WhatsappAccountDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Inbox;
 use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
 use App\Filament\Pages\LabelRounds;
@@ -99,6 +100,7 @@ class LeakageApplicationTest extends TestCase
         'label rounds' => ['/label-rounds', LabelRounds::class],
         'one label round' => ['/label-rounds/1', LabelRoundDetails::class],
         'channels' => ['/channels', Channels::class],
+        'inbox' => ['/inbox', Inbox::class], // CM-M3 (2027-01-01), FR-1651; what stands in it is InboxListTest's
     ];
 
     private function ownerOfTenantOne(): User

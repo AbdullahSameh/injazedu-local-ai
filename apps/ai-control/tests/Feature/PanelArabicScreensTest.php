@@ -68,6 +68,8 @@ class PanelArabicScreensTest extends TestCase
             // PF-M4b T1449 (FR-1440).
             'channels' => ['/admin/injazedu/channels', 'القنوات', 'Channels'],
             'meta apps' => ['/admin/injazedu/meta-apps', 'تطبيقات Meta', 'Meta apps'],
+            // CM-M3 (FR-1655).
+            'inbox' => ['/admin/injazedu/inbox', 'صندوق الوارد', 'Inbox'],
         ];
     }
 

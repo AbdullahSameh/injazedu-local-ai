@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\SeedsAuditEvents;
 use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Feature\Concerns\SeedsChannelStatus;
+use Tests\Feature\Concerns\SeedsInbox;
 use Tests\Feature\Concerns\SeedsLabelRounds;
 use Tests\Feature\Concerns\SeedsSystemHealth;
 use Tests\Support\SignsIn;
@@ -42,6 +43,7 @@ class PanelQueryBudgetTest extends TestCase
     use SeedsAuditEvents;
     use SeedsChannels;
     use SeedsChannelStatus;
+    use SeedsInbox;
     use SeedsLabelRounds;
     use SeedsSystemHealth;
     use SignsIn;
@@ -75,6 +77,12 @@ class PanelQueryBudgetTest extends TestCase
      * page the last of them too, and "Meta apps" two less.
      */
     private const CHANNELS = ['channels' => 30, 'meta-apps' => 16, 'meta-apps/:app' => 24, 'channels/numbers/:number' => 31, 'channels/accounts/:account' => 29];
+
+    /**
+     * CM-M3 (FR-1653, SC-1613): the inbox, everything included, as measured on 2027-01-01. Nine are its own: the marks, the labels, the numbers,
+     * the order, the rows, the people in them, how many each tab has, and for an open conversation the row and its people.
+     */
+    private const INBOX = ['inbox?tab=all' => 20, 'inbox?tab=all&conversation=:conversation' => 22];
 
     private mixed $warmed = null;
 
@@ -234,6 +242,29 @@ class PanelQueryBudgetTest extends TestCase
         foreach (self::CHANNELS as $screen => $measured) {
             $this->assertLessThanOrEqual($measured, $many[$screen], $screen);
         }
+    }
+
+    public function test_the_inbox_costs_what_was_measured_and_not_more_with_more_conversations(): void
+    {
+        $superAdmin = $this->signInAsSuperAdmin();
+        $this->get('/admin/injazedu/alert-rules')->assertOk();
+        $number = $this->number($superAdmin, $this->tenant(), $this->connectedAccount($superAdmin, $this->tenant(), $this->app_($this->tenant(), $superAdmin)));
+        $measure = function (int $rows) use ($number): array {
+            for ($i = 0; $i < $rows; $i++) {
+                $this->addMember($this->tenant(), $holder = User::factory()->create());
+                $talk = $this->talk($number, holder: $holder);
+                $this->replied($talk, $holder);
+                $this->labelled($talk, $holder, "Label {$talk['conversation']}");
+            }
+
+            return array_combine(array_keys(self::INBOX), array_map(
+                fn (string $screen): int => $this->queriesOf(strtr($screen, [':conversation' => $talk['conversation']])), array_keys(self::INBOX)));
+        };
+        $few = $measure(2);
+        $many = $measure(12);
+
+        $this->assertSame($few, $many, 'The inbox made more queries when it had more rows.');
+        $this->assertSame(self::INBOX, $many);
     }
 
     /** An own app with its address, both secrets and a former one, a token, an account through two apps, another that waits, and a number. */

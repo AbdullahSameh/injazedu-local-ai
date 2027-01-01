@@ -25,6 +25,17 @@ final class InboxWords
         'not_after_the_stop' => 'Choose a message that the customer wrote after the stop.',
     ];
 
+    /** W3: what a message is, if its text does not say it. */
+    public const KINDS = [
+        'image' => 'Picture', 'audio' => 'Voice message or audio', 'video' => 'Video', 'document' => 'Document', 'sticker' => 'Sticker',
+        'location' => 'Place', 'contacts' => 'Contact card', 'button' => 'Pressed: :text', 'template' => 'Template :name',
+        'unsupported' => 'This kind of message cannot be shown.',
+        'edit' => 'The customer edited a message. WhatsApp does not send us the new text.',
+    ];
+
+    /** The signs of a reply in the list. Its whole sentence stands in the conversation. */
+    public const SIGNS = ['refused' => 'Refused', 'unknown' => 'Not confirmed', 'queued' => 'Waiting to be sent'];
+
     /** @param array<string, string> $names */
     public static function refusal(string $why, array $names = []): string
     {
@@ -34,8 +45,44 @@ final class InboxWords
     /** A colleague's name. Somebody who was never a member is "Platform", as in the organisation's history (018 W2). */
     public static function person(Tenant $tenant, int $id): string
     {
-        $name = User::query()->whereKey($id)->whereIn('id', AuditNames::membersOf($tenant))->value('name');
+        return self::people($tenant, [$id])[$id];
+    }
 
-        return $name === null ? __('Platform') : AuditNames::isolated($name);
+    /**
+     * The same for many, in one question.
+     *
+     * @param  array<int|null>  $ids
+     * @return array<int, string> a name for each of them
+     */
+    public static function people(Tenant $tenant, array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+        $names = $ids === [] ? [] : User::query()->whereKey($ids)->whereIn('id', AuditNames::membersOf($tenant))->pluck('name', 'id')->all();
+
+        return array_map(fn (int $id): string => isset($names[$id]) ? AuditNames::isolated($names[$id]) : __('Platform'), array_combine($ids, $ids));
+    }
+
+    /**
+     * A message in few words: its text, or what it is. A place and a contact card are named and not read out: their text is an address or a number.
+     *
+     * @param  string|null  $what  the name of a template, the type of a file of ours, or Meta's word for a kind that we do not know
+     */
+    public static function message(string $kind, ?string $text, ?string $what): string
+    {
+        if ($kind === 'media') {
+            $kind = match (strstr($what ?? '', '/', true)) {
+                'image' => 'image', 'audio' => 'audio', 'video' => 'video', default => 'document',
+            };
+        }
+        if ($kind === 'unsupported' && $what === 'edit') {
+            $kind = 'edit';
+        }
+
+        return match (true) {
+            $kind === 'button' => __(self::KINDS[$kind], ['text' => $text ?? '']),
+            $kind === 'template' => __(self::KINDS[$kind], ['name' => $what ?? '']),
+            ($text ?? '') !== '' && ! in_array($kind, ['location', 'contacts'], true) => $text,
+            default => isset(self::KINDS[$kind]) ? __(self::KINDS[$kind]) : '',
+        };
     }
 }

@@ -8,6 +8,7 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\MySignInSecurity;
 use App\Filament\Auth\SetUpAuthenticator;
 use App\Http\Controllers\DownloadAttachment;
+use App\Http\Controllers\InboxNews;
 use App\Http\Controllers\RedirectOldAddress;
 use App\Http\Controllers\SwitchPanelLocale;
 use App\Http\Middleware\AssertNoTenantDatabaseContext;
@@ -17,6 +18,7 @@ use App\Http\Middleware\RequireSignInLevel;
 use App\Http\Middleware\SetPanelLocale;
 use App\Http\Middleware\SetTenantDatabaseContext;
 use App\Models\Tenant;
+use App\Support\InitialsAvatar;
 use App\Support\PanelLocale;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -63,6 +65,8 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            // CM-M3 (specs/024 contracts/inbox-page.md N1): no page of the panel asks another server.
+            ->defaultAvatarProvider(InitialsAvatar::class)
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->middleware([AssertNoTenantDatabaseContext::class], isPersistent: true)
@@ -100,6 +104,8 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('/attachments/{attachment}', DownloadAttachment::class)
                     ->where('attachment', '[0-9]{1,18}')
                     ->name('attachments.download');
+                // CM-M3 (specs/024 contracts/news-and-load.md Q). A POST, so nothing of it is in an address or a log.
+                Route::post('/inbox/news', InboxNews::class)->name('inbox.news');
             })
             // Offers the language not in use, named in its own script; posted like Filament's
             // own logout item.
