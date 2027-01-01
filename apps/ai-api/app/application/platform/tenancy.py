@@ -16,6 +16,8 @@ _SUBJECT_TABLES = frozenset(
         "audit_events",
         "outbound_messages",
         "inbound_event_parts",
+        "meta_questions",
+        "message_attachments",
     }
 )
 _logger = logging.getLogger(__name__)

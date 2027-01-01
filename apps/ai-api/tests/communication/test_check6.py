@@ -1,5 +1,8 @@
 """Check 6 (CM-M1-E7; FR-1234; specs/020 contracts/messaging-core.md B). Each probe plants files in
-a scratch tree that mirrors the repository's layout, as `test_check5.py` does."""
+a scratch tree that mirrors the repository's layout, as `test_check5.py` does.
+
+Amended by CM-M2 (2026-12-30), specs/023 asking-meta.md G1: Meta's address is only in the folder of
+its channel, and no longer anywhere among the channels."""
 
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ APP = "apps/ai-api/app"
 DOMAIN = f"{APP}/domain/communication/probe.py"
 APPLICATION = f"{APP}/application/communication/probe.py"
 CHANNEL = f"{APP}/providers/channels/probe.py"
+META = f"{APP}/providers/channels/whatsapp_cloud/probe.py"
 TASKS = f"{APP}/workers/tasks/channels.py"
 LOG = "import logging\nlogger = logging.getLogger(__name__)\n"
 
@@ -43,7 +47,7 @@ def test_the_repository_passes_and_check_sh_runs_it() -> None:
         {APPLICATION: "from app.domain.communication.events import Accepted\n"},
         {APPLICATION: "from app.application.platform.tenancy import tenant_transaction\n"},
         {APPLICATION: "from app.infrastructure.db import make_engine\n"},
-        {CHANNEL: 'import httpx\nURL = "https://graph.facebook.com/v23.0"\n'},
+        {META: 'import httpx\nURL = "https://graph.facebook.com/v23.0"\n'},
         {f"{APP}/main.py": "from app.application.communication import health\n"},
         {TASKS: "from app.application.moderation.text import normalize\n"},
         {
@@ -77,6 +81,8 @@ def test_allowed(tmp_path: Path, files: dict[str, str]) -> None:
         (f"{APP}/api/v1/probe.py", "from app.application import communication\n", ":1: B2"),
         (f"{APP}/providers/llm/probe.py", "from app.providers import channels\n", ":1: B2"),
         (f"{APP}/workers/probe.py", 'U = "https://graph.facebook.com"\n', ":1: B3"),
+        (CHANNEL, 'U = "https://graph.facebook.com"\n', ":1: B3"),
+        (APPLICATION, 'U = "https://lookaside.fbsbx.com"\n', ":1: B3"),
         (APPLICATION, "import pywa\n", ":1: B3"),
         ("apps/ai-control/app/Probe.php", "<?php\n'https://graph.instagram.com';\n", ":2: B3"),
         (APPLICATION, LOG + "logger.info('got %s', body)\n", ":3: B4"),
@@ -207,3 +213,51 @@ def test_nobody_else_opens_seals_or_logs_a_secret(
     assert result.returncode == 1, result.stdout
     # B10 adds names to B4's list, and is reported as B4.
     assert f"{path}{found.replace('B10', 'B4')}" in result.stdout
+
+
+# --- CM-M2 (2026-12-30): who calls Meta, and what its log calls may name (specs/023
+# contracts/asking-meta.md G1, G3, N1, N3; FR-1552) ---
+
+ASKS = "from app.providers.channels.whatsapp_cloud import graph\n"
+
+
+@pytest.mark.parametrize(
+    "path", [META, APPLICATION, TASKS, f"{APP}/providers/channels/registry.py"]
+)
+def test_who_may_call_meta(tmp_path: Path, path: str) -> None:
+    result = _check(tmp_path, {path: ASKS})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "found"),
+    [
+        (f"{APP}/main.py", ASKS, ":1: N1"),
+        (f"{APP}/scheduler_main.py", ASKS, ":1: N1"),
+        (f"{APP}/scripts/probe.py", ASKS.replace("import graph", "import send"), ":1: N1"),
+        (f"{APP}/application/health_service.py", ASKS, ":1: N1"),
+        (CHANNEL, ASKS, ":1: N1"),
+        (INGRESS, ASKS, ":1: B7"),
+        (f"{APP}/application/communication/files.py", OPENS, ":1: B9"),
+        (META, "from sqlalchemy import text\nimport app.application.moderation.text\n", ":2: B1"),
+        *(
+            (META, LOG + f"logger.warning('failed', extra={{'x': {private}}})\n", ":3: B4")
+            for private in (
+                "url", "request.url", "query", "pin", "phone", "row.display_phone", "found.name",
+                "verified_name", "file.file_name", "credentials", "credentials.token",
+            )
+        ),
+        (META, LOG + "logger.error('failed: %s', exc)\n", ":3: B4"),
+    ],
+)  # fmt: skip
+def test_nobody_else_calls_meta_or_logs_a_call(
+    tmp_path: Path, path: str, source: str, found: str
+) -> None:
+    result = _check(tmp_path, {path: source})
+    assert result.returncode == 1, result.stdout
+    assert f"{path}{found}" in result.stdout
+
+
+def test_the_one_module_more_that_opens_secrets(tmp_path: Path) -> None:
+    result = _check(tmp_path, {f"{APP}/application/communication/meta_questions.py": OPENS})
+    assert result.returncode == 0, result.stdout + result.stderr

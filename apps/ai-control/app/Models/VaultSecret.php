@@ -18,8 +18,7 @@ class VaultSecret extends ChannelRow
     protected function casts(): array
     {
         return [
-            'tenant_id' => 'integer', 'expires_on' => 'date:Y-m-d', 'set_at' => 'datetime', 'valid_until' => 'datetime',
-            'ended_at' => 'datetime',
+            'tenant_id' => 'integer', 'set_at' => 'datetime', 'valid_until' => 'datetime', 'ended_at' => 'datetime',
         ];
     }
 

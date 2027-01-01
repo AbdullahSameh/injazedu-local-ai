@@ -6,6 +6,8 @@ The builders below write its items.
 
 Amended by PF-M4b (2026-12-28), 022 contracts/deliveries.md P: an entry names a business account
 too, and may name no number.
+Amended by CM-M2 (2026-12-30), 023 receiving.md I4, W and sending.md U: a changed address, news as
+an event of its own, uploads, and the credentials of a call; (2026-12-31) P10: offers switched off.
 """
 
 from __future__ import annotations
@@ -15,16 +17,21 @@ import hashlib
 import hmac
 import itertools
 from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from app.domain.communication.events import (
     Accepted,
+    AccountNews,
     Address,
     ChannelEvent,
+    Follow,
+    IdentityChange,
     InboundMessage,
     IncomingFile,
     JsonObject,
+    OffersChoice,
     OtherEvent,
     ParsedBody,
     Place,
@@ -34,18 +41,26 @@ from app.domain.communication.events import (
     SendRequest,
     StatusUpdate,
     UnreadableBody,
+    UnreadableMessage,
+    Uploaded,
+    UploadOutcome,
 )
 from app.providers.channels.base import (
     AccountRef,
     Capabilities,
+    Credentials,
     MediaRef,
     MediaStream,
-    Secret,
+    OutgoingStream,
 )
 
 SIGNATURE_HEADER = "x-fake-signature"
 _KINDS = ("text", "image", "audio", "video", "document", "sticker", "location", "button")
-_LATER = ("template_status", "account_update", "quality_update", "echo", "postback")
+_LATER = ("echo", "postback")
+# What Meta calls its news, and what each is a reason to ask about.
+_NEWS: dict[str, Literal["connection", "templates"]] = {
+    "template_status": "templates", "account_update": "connection", "quality_update": "connection",
+}  # fmt: skip
 
 Scripted = SendOutcome | Exception | Callable[[SendRequest], SendOutcome]
 _numbers = itertools.count(1)
@@ -75,6 +90,25 @@ def message(
         "type": "message", "id": id or new_id("in"), "ts": at(when or datetime.now(UTC)),
         "from": dict(person), "kind": kind, "text": text, "name": name, "reply_to": reply_to,
         "files": files or [],
+    }  # fmt: skip
+
+
+def identity_change(
+    former: Mapping[str, str], current: Mapping[str, str], *, when: datetime | None = None
+) -> dict[str, Any]:
+    return {
+        "type": "identity_change", "ts": at(when or datetime.now(UTC)), "former": dict(former),
+        "current": dict(current),
+    }  # fmt: skip
+
+
+def offers(
+    person: Mapping[str, str], *, stopped: bool, when: datetime | None = None
+) -> dict[str, Any]:
+    """The person switches this business's offers off or on in the app itself."""
+    return {
+        "type": "offers", "ts": at(when or datetime.now(UTC)), "from": dict(person),
+        "stopped": stopped,
     }  # fmt: skip
 
 
@@ -118,12 +152,18 @@ def deliveries(*bodies: dict[str, Any]) -> dict[str, Any]:
 
 class FakeChannel:
     """`outcomes` are used one after the other; afterwards every send is accepted. `calls` keeps
-    every request, so a test can count them."""
+    every request, so a test can count them. `uploads` and `upload_outcomes` are the same for files,
+    and `asked_with` keeps the credentials of every call."""
 
     def __init__(self, provider: Provider = "whatsapp_cloud", *outcomes: Scripted) -> None:
         self._provider = provider
         self.outcomes: list[Scripted] = list(outcomes)
         self.calls: list[SendRequest] = []
+        self.uploads: list[bytes] = []
+        self.upload_outcomes: list[UploadOutcome | Exception] = []
+        self.asked_with: list[Credentials] = []
+        self.reasons: dict[str, Follow] = {}
+        """What a refusal with a code is a reason for."""
         self.delay_s = 0.0
 
     @property
@@ -159,7 +199,8 @@ class FakeChannel:
         except (KeyError, TypeError, ValueError, AttributeError):
             raise UnreadableBody from None
         complete = not any(
-            isinstance(event, OtherEvent) and event.kind == "unsupported"
+            isinstance(event, UnreadableMessage)
+            or isinstance(event, OtherEvent) and event.kind == "unsupported"
             or isinstance(event, InboundMessage) and event.kind == "unsupported"
             for event in events
         )  # fmt: skip
@@ -171,11 +212,24 @@ class FakeChannel:
         kind = item["type"]
         if kind in _LATER:
             return OtherEvent(account, kind, business)
-        if kind not in ("message", "reaction", "status"):
+        if kind in _NEWS:
+            return AccountNews(business, _NEWS[kind], account)
+        if kind == "lost":
+            return UnreadableMessage(account, business)
+        if kind not in ("message", "reaction", "status", "identity_change", "offers"):
             return OtherEvent(account, "unsupported", business)
         if account is None:
             raise ValueError
         when = datetime.fromtimestamp(item["ts"], UTC)
+        if kind == "identity_change":
+            former, current = (
+                tuple(Address(k, v) for k, v in item[side].items())
+                for side in ("former", "current")
+            )
+            return IdentityChange(account, when, former, current, business)
+        if kind == "offers":
+            who = tuple(Address(k, v) for k, v in item["from"].items())
+            return OffersChoice(account, when, who, item["stopped"], business)
         if kind == "status":
             return StatusUpdate(
                 account, item["id"], item["state"], when, item["reference"], item["error"],
@@ -195,10 +249,14 @@ class FakeChannel:
             files=tuple(IncomingFile(**file) for file in item["files"]),
             reply_to=item["reply_to"],
             business_account=business,
+            unsupported_type=None if known else item["kind"],
         )
 
-    async def send(self, account: AccountRef, secret: Secret, request: SendRequest) -> SendOutcome:
+    async def send(
+        self, account: AccountRef, credentials: Credentials, request: SendRequest
+    ) -> SendOutcome:
         self.calls.append(request)
+        self.asked_with.append(credentials)
         if self.delay_s:
             await asyncio.sleep(self.delay_s)
         scripted: Scripted = self.outcomes.pop(0) if self.outcomes else Accepted(new_id("out"))
@@ -206,11 +264,27 @@ class FakeChannel:
             raise scripted
         return scripted(request) if callable(scripted) else scripted
 
-    async def fetch_media(self, account: AccountRef, secret: Secret, ref: MediaRef) -> MediaStream:
+    async def upload_media(
+        self, account: AccountRef, credentials: Credentials, file: OutgoingStream
+    ) -> UploadOutcome:
+        self.asked_with.append(credentials)
+        self.uploads.append(b"".join([chunk async for chunk in file.chunks]))
+        scripted = self.upload_outcomes.pop(0) if self.upload_outcomes else Uploaded(new_id("file"))
+        if isinstance(scripted, Exception):
+            raise scripted
+        return scripted
+
+    def follows(self, code: str) -> Follow | None:
+        return self.reasons.get(code)
+
+    @asynccontextmanager
+    async def fetch_media(
+        self, account: AccountRef, credentials: Credentials, ref: MediaRef
+    ) -> AsyncIterator[MediaStream]:
         async def chunks() -> AsyncIterator[bytes]:
             yield b"fake"
 
-        return MediaStream("image/png", 4, chunks())
+        yield MediaStream("image/png", 4, chunks())
 
     def capabilities(self) -> Capabilities:
         return Capabilities(4096, True, frozenset({"image/png", "application/pdf"}))

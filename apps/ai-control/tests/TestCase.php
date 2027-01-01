@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Services\SignInStamp;
+use App\Support\UploadRoom;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
@@ -15,6 +16,13 @@ abstract class TestCase extends BaseTestCase
      * `$stampsSessions` to false and hold the method themselves.
      */
     protected bool $stampsSessions = true;
+
+    /** What a test does never depends on how full this computer's disk is. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(UploadRoom::class, new UploadRoom(0, 0));
+    }
 
     public function actingAs(Authenticatable $user, $guard = null)
     {

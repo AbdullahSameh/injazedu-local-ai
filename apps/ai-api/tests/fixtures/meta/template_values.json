@@ -1,0 +1,1002 @@
+[
+ {
+  "name": "nothing at all",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "FOOTER",
+    "text": "A school"
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": [],
+    "file": null
+   },
+   {
+    "params": {
+     "body": [],
+     "buttons": {}
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "header": [],
+     "body": [],
+     "buttons": []
+    },
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {},
+    "file": "image"
+   },
+   {
+    "params": {
+     "header": [
+      "x"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "footer": [
+      "x"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "buttons": {
+      "0": "x"
+     }
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "numbers",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Dear {{1}}, your course {{2}} starts. Bye, {{1}}."
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [
+    "1",
+    "2"
+   ],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {
+     "body": [
+      "Sara",
+      "Arabic"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": {
+      "1": "Sara",
+      "2": "Arabic"
+     }
+    },
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara",
+      "Arabic",
+      "x"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara",
+      ""
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara",
+      "  "
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara",
+      2
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": {
+      "1": "Sara",
+      "3": "Arabic"
+     }
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": "Sara"
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "numbers in another order",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "{{2}} for {{1}}, {{10}}"
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [
+    "1",
+    "2",
+    "10"
+   ],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {
+     "body": [
+      "a",
+      "b",
+      "c"
+     ]
+    },
+    "file": null
+   }
+  ],
+  "bad": []
+ },
+ {
+  "name": "names",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Dear {{first_name}}, {{course}} starts on {{ day }}."
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [
+    "first_name",
+    "course",
+    "day"
+   ],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {
+     "body": {
+      "first_name": "Sara",
+      "course": "Arabic",
+      "day": "Monday"
+     }
+    },
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {
+     "body": [
+      "Sara",
+      "Arabic",
+      "Monday"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": {
+      "first_name": "Sara",
+      "course": "Arabic"
+     }
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": {
+      "first_name": "Sara",
+      "course": "Arabic",
+      "day": "Monday",
+      "x": "y"
+     }
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a title with a value",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "TEXT",
+    "text": "Order {{1}}"
+   },
+   {
+    "type": "BODY",
+    "text": "Thank you."
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [
+    "1"
+   ],
+   "body": [],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {
+     "header": [
+      "17"
+     ]
+    },
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "header": [
+      "17",
+      "18"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "header": {
+      "1": "17"
+     }
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "header": [
+      "17"
+     ]
+    },
+    "file": "image"
+   }
+  ]
+ },
+ {
+  "name": "a title without one",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "TEXT",
+    "text": "Order"
+   },
+   {
+    "type": "BODY",
+    "text": "Thank you."
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {},
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {
+     "header": [
+      "17"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a picture",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "IMAGE"
+   },
+   {
+    "type": "BODY",
+    "text": "Hello {{1}}"
+   }
+  ],
+  "needs": {
+   "file": "image",
+   "header": [],
+   "body": [
+    "1"
+   ],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {
+     "body": [
+      "Sara"
+     ]
+    },
+    "file": "image"
+   }
+  ],
+  "bad": [
+   {
+    "params": {
+     "body": [
+      "Sara"
+     ]
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "Sara"
+     ]
+    },
+    "file": "document"
+   },
+   {
+    "params": {},
+    "file": "image"
+   }
+  ]
+ },
+ {
+  "name": "a document",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "DOCUMENT"
+   },
+   {
+    "type": "BODY",
+    "text": "Your invoice."
+   }
+  ],
+  "needs": {
+   "file": "document",
+   "header": [],
+   "body": [],
+   "buttons": []
+  },
+  "good": [
+   {
+    "params": {},
+    "file": "document"
+   }
+  ],
+  "bad": [
+   {
+    "params": {},
+    "file": "image"
+   },
+   {
+    "params": {},
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a value in an address",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Open it."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": [
+     {
+      "type": "QUICK_REPLY",
+      "text": "Later"
+     },
+     {
+      "type": "URL",
+      "text": "Open",
+      "url": "https://example.com/{{1}}"
+     },
+     {
+      "type": "PHONE_NUMBER",
+      "text": "Call",
+      "phone_number": "+15550051310"
+     },
+     {
+      "type": "URL",
+      "text": "Open",
+      "url": "https://example.com/plain"
+     }
+    ]
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [],
+   "buttons": [
+    [
+     1,
+     "1"
+    ]
+   ]
+  },
+  "good": [
+   {
+    "params": {
+     "buttons": {
+      "1": "course/7"
+     }
+    },
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "buttons": {
+      "0": "course/7"
+     }
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "buttons": {
+      "1": "a",
+      "3": "b"
+     }
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "buttons": [
+      "course/7"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "two addresses",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Open one."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": [
+     {
+      "type": "URL",
+      "text": "Open",
+      "url": "https://example.com/a/{{1}}"
+     },
+     {
+      "type": "URL",
+      "text": "Open",
+      "url": "https://example.com/b/{{1}}"
+     }
+    ]
+   }
+  ],
+  "needs": {
+   "file": null,
+   "header": [],
+   "body": [],
+   "buttons": [
+    [
+     0,
+     "1"
+    ],
+    [
+     1,
+     "1"
+    ]
+   ]
+  },
+  "good": [
+   {
+    "params": {
+     "buttons": {
+      "0": "x",
+      "1": "y"
+     }
+    },
+    "file": null
+   },
+   {
+    "params": {
+     "buttons": {
+      "1": "y",
+      "0": "x"
+     }
+    },
+    "file": null
+   }
+  ],
+  "bad": [
+   {
+    "params": {
+     "buttons": {
+      "0": "x"
+     }
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a video",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "VIDEO"
+   },
+   {
+    "type": "BODY",
+    "text": "Hello."
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a place",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "LOCATION"
+   },
+   {
+    "type": "BODY",
+    "text": "Hello."
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a code to copy",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": [
+     {
+      "type": "COPY_CODE",
+      "text": "Copy"
+     }
+    ]
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a one-time code",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "{{1}} is your code."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": [
+     {
+      "type": "OTP",
+      "otp_type": "COPY_CODE",
+      "text": "Copy"
+     }
+    ]
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a flow",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": [
+     {
+      "type": "FLOW",
+      "text": "Open"
+     }
+    ]
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "cards",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "CAROUSEL",
+    "cards": []
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "an offer that ends",
+  "components": [
+   {
+    "type": "LIMITED_TIME_OFFER",
+    "limited_time_offer": {
+     "text": "Soon"
+    }
+   },
+   {
+    "type": "BODY",
+    "text": "Hello."
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a part of tomorrow",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "SOMETHING_NEW"
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "a part that is none",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   "text"
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "buttons that are none",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": "text"
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "two values in one address",
+  "components": [
+   {
+    "type": "BODY",
+    "text": "Hello."
+   },
+   {
+    "type": "BUTTONS",
+    "buttons": [
+     {
+      "type": "URL",
+      "text": "Open",
+      "url": "https://example.com/{{1}}/{{2}}"
+     }
+    ]
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ },
+ {
+  "name": "two values in the title",
+  "components": [
+   {
+    "type": "HEADER",
+    "format": "TEXT",
+    "text": "{{1}} {{2}}"
+   },
+   {
+    "type": "BODY",
+    "text": "Hello."
+   }
+  ],
+  "needs": null,
+  "good": [],
+  "bad": [
+   {
+    "params": {},
+    "file": null
+   },
+   {
+    "params": {
+     "body": [
+      "x"
+     ]
+    },
+    "file": null
+   }
+  ]
+ }
+]

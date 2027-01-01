@@ -9,6 +9,7 @@ The labels (K, P, R, N, L) are local to this contract. Nothing writes a file bef
 - **K1** Its key is `tenants/{tenant_id}/media/{first two hex digits}/{sha256}`, built by `tenant_path()` (016 C3). It holds no name, type
   or extension. `message_attachments.storage_key` and `sha256` (CM-M1) hold it.
 - **K2** The root is `/media`: the volume `media-data`, writable in `ai-worker`, read-only in `ai-control`, and mounted nowhere else.
+  *Amended by CM-M2 (2026-12-30), 023 D-CM-54: writable in `ai-media`, and no longer mounted in `ai-worker`.*
 - **K3** Folders are 755 and files 644, because the panel runs as another user. On the server the volume lies under Docker's own folder,
   which only root can enter.
 
@@ -69,6 +70,7 @@ class MediaStore(Protocol):
 ## L — Limitations
 
 - **L1** A worker that dies while writing leaves a temporary file. CM-M2's download job removes those older than a day.
+  *Amended by CM-M2 (2026-12-30): `tidy_files`, once a day (023 `contracts/receiving.md` F9).*
 - **L2** The volume is in no `pg_dump`. The provider's daily copy of the whole server holds it; PF-M0's own backup must include it before
   the pilot.
 - **L3** Files are not encrypted on the disk, like the database.

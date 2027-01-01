@@ -48,6 +48,15 @@ return [
             'report' => false,
         ],
 
+        // CM-M2 (specs/023 contracts/sending.md U1): the file of a reply, until the service `ai-media` has taken it.
+        'uploads' => [
+            'driver' => 'local',
+            'root' => '/uploads',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

@@ -3,22 +3,29 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\AuditHistory;
+use App\Filament\Pages\ChannelNumberDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\MetaAppDetails;
 use App\Filament\Pages\MetaApps;
 use App\Filament\Pages\SystemAuditHistory;
+use App\Models\ChannelNumber;
 use App\Models\ChannelToken;
 use App\Models\MetaApp;
+use App\Models\MetaQuestion;
+use App\Models\OutboundMessage;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VaultSecret;
 use App\Services\ChannelService;
 use App\Services\FeatureService;
 use Closure;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PDOException;
@@ -26,6 +33,7 @@ use ReflectionProperty;
 use RuntimeException;
 use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Feature\Concerns\SeedsChannelStatus;
+use Tests\Feature\Concerns\SeedsMessages;
 use Tests\Support\SignsIn;
 use Tests\TestCase;
 use Throwable;
@@ -35,12 +43,16 @@ use Throwable;
  * never comes out. Every form is filled with a planted value, on the good path and on each error we can cause. Then the value,
  * and its first characters as a stack trace would cut it, are searched in every answer, both histories, the session, the cache,
  * the log and every table that the panel may read.
+ *
+ * Amended by CM-M2 (2026-12-30), T1522 (FR-1510; specs/023 contracts/channels-panel.md N1): the PIN of a number goes the same way.
+ * It is too short to be searched by its first characters, so it is searched whole. And no form asks for an end date any more.
  */
 class SecretsNeverLeaveTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsChannels;
     use SeedsChannelStatus;
+    use SeedsMessages;
     use SignsIn;
 
     /** A stack trace shows the first 15 characters of a text. */
@@ -75,7 +87,6 @@ class SecretsNeverLeaveTest extends TestCase
         $this->tenant = $this->tenant('leakage-two');
         $this->manager = $this->managerOf($this->tenant);
         $this->platform = $this->superAdmin();
-        $this->emptyChannelStatus();
         app(FeatureService::class)->switchOrganisation($this->platform, $this->tenant, 'channels', true);
         $this->own = $this->app_($this->tenant, $this->manager);
         $this->shared = $this->app_(null, $this->platform, 'Shared app');
@@ -128,8 +139,8 @@ class SecretsNeverLeaveTest extends TestCase
         return [
             'an own app' => [$this->manager, $channels, 'add_own_app', ['name' => 'One more', 'meta_app_id' => $this->metaId()], []],
             'an app secret' => [$this->manager, $channels, 'set_app_secret', ['leaked' => 'no'], ['app' => $this->own->id, 'replace' => true]],
-            'an access token' => [$this->manager, $channels, 'add_access_token', ['app_id' => $this->own->id, 'expires_on' => null], []],
-            'another access token' => [$this->manager, $channels, 'set_access_token', ['expires_on' => null], ['token' => $this->token->id, 'replace' => true]],
+            'an access token' => [$this->manager, $channels, 'add_access_token', ['app_id' => $this->own->id], []],
+            'another access token' => [$this->manager, $channels, 'set_access_token', [], ['token' => $this->token->id, 'replace' => true]],
             'a platform app' => [$this->platform, $list, 'add_platform_app', ['name' => 'One more', 'meta_app_id' => $this->metaId()], []],
             'its app secret' => [$this->platform, $details, 'set_app_secret', ['leaked' => 'yes'], ['app' => $this->shared->id, 'replace' => true]],
         ];
@@ -221,8 +232,6 @@ class SecretsNeverLeaveTest extends TestCase
         // Refused by the service, beside its field.
         $page = $this->fill('an own app', ['meta_app_id' => $this->own->meta_app_id]);
         $this->assertRefusedAt($page, 'meta_app_id', 'This App ID is already registered.');
-        $page = $this->fill('another access token', ['expires_on' => 'soon']);
-        $page->assertHasErrors('mountedActions.0.data.expires_on');
         $this->assertNothingFound();
     }
 
@@ -303,6 +312,142 @@ class SecretsNeverLeaveTest extends TestCase
         $this->assertSame(18, substr_count($log, 'planted break {'));
         $this->assertStringContainsString('SensitiveParameterValue', $log);
         $this->assertNothingFound();
+    }
+
+    // --- The PIN of a number (023 N1) ---
+
+    /** Six digits that nothing else on the way contains: neither an id, nor a time, nor a fingerprint. */
+    private function plantPin(): string
+    {
+        return $this->typed[] = '7'.random_int(10_000, 99_999);
+    }
+
+    private function register(ChannelNumber $number, #[\SensitiveParameter] mixed $typed): ?Testable
+    {
+        $this->as($this->manager);
+        $page = $this->note(Livewire::test(ChannelNumberDetails::class, ['number' => (string) $number->id]));
+        try {
+            $this->submit($page, 'register_number', ['value' => $typed], ['number' => $number->id]);
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+        $this->note($page);
+
+        return $this->note($page->call('$refresh'));
+    }
+
+    private function newNumber(): ChannelNumber
+    {
+        $account = $this->connectedAccount($this->manager, $this->tenant, $this->own);
+        $number = $this->number($this->manager, $this->tenant, $account);
+        $this->metaLists($account, $number->external_id, ['registered' => false]);
+
+        return $number;
+    }
+
+    /** An ID, a time or a cipher text may hold six digits by chance, so only the digits that stand alone count. */
+    private function assertNoPinFound(ChannelNumber $number): void
+    {
+        foreach ([[$this->manager, AuditHistory::class, []], [$this->platform, SystemAuditHistory::class, []], [$this->manager, ChannelNumberDetails::class, ['number' => (string) $number->id]]] as [$user, $page, $with]) {
+            $this->as($user);
+            $this->note(Livewire::test($page, $with));
+        }
+        $places = [
+            'an answer' => implode("\n", $this->answers),
+            'the session' => serialize(session()->all()),
+            'the cache' => serialize((new ReflectionProperty($store = Cache::store()->getStore(), 'storage'))->getValue($store)),
+            'the log' => (string) file_get_contents($this->log),
+            ...$this->tables(),
+        ];
+        $this->assertNotEmpty($this->typed);
+        foreach ($this->typed as $pin) {
+            foreach ($places as $place => $text) {
+                $this->assertSame(0, preg_match("/(?<![0-9a-zA-Z.])(?:{$pin}|".bin2hex($pin).'|'.preg_quote(base64_encode($pin)).')(?![0-9a-zA-Z])/', $text), "A PIN is in {$place}.");
+            }
+        }
+    }
+
+    public function test_a_pin_never_comes_out(): void
+    {
+        $number = $this->newNumber();
+        $this->register($number, '12'.$this->plantPin())->assertHasErrors('mountedActions.0.data.value');
+        $this->register($number, $this->plantPin().' x')->assertHasErrors('mountedActions.0.data.value');
+        $this->register($number, ['one' => $this->plantPin()]);
+        // The database refuses, and our own code breaks, at each step.
+        foreach (['meta_questions', '"audit_events"'] as $step) {
+            foreach ([true, false] as $byTheDatabase) {
+                $this->refuse = function (string $sql, array $bindings) use ($step, $byTheDatabase): void {
+                    if (stripos($sql, 'insert') === 0 && str_contains($sql, $step)) {
+                        throw $byTheDatabase ? new QueryException('pgsql', $sql, $bindings, new PDOException('ERROR: planted refusal')) : new RuntimeException('planted break');
+                    }
+                };
+                $page = $this->register($number, $this->plantPin());
+                $byTheDatabase ? $page->assertNotified('It could not be saved. Nothing was changed.') : $this->assertNull($page);
+            }
+        }
+        $this->refuse = null;
+        $this->assertSame(2, substr_count(file_get_contents($this->log), 'planted break {'));
+        $this->assertSame(0, MetaQuestion::where('kind', 'register')->count());
+
+        $this->register($number, $this->plantPin())->assertHasNoErrors();
+        $this->assertSame(1, MetaQuestion::where('kind', 'register')->count());
+        $this->register($number, $this->plantPin())->assertNotified('Wait 10 seconds before the next question.')->assertSet('mountedActions.0.data.value', null);
+        $this->assertNoPinFound($number);
+    }
+
+    // --- The words of a test message (CM-M2 T1576, FR-1552) ---
+
+    /** They are in the conversation, where they belong. The log never has them, nor the name of a file or of a person. */
+    public function test_the_words_of_a_test_message_reach_no_log(): void
+    {
+        Storage::fake('uploads');
+        $number = $this->number($this->manager, $this->tenant, $this->connectedAccount($this->manager, $this->tenant, $this->own));
+        app(ChannelService::class)->switchSending($this->manager, $this->tenant, $number->id, true);
+        $person = $this->came($number, name: $this->plant())['contact'];
+        $send = function (array $data) use ($number, $person): ?Testable {
+            $this->as($this->manager);
+            $this->inOrganisation($this->tenant); // An act that was undone has undone this too, inside a test's own transaction.
+            $page = Livewire::test(ChannelNumberDetails::class, ['number' => (string) $number->id])
+                ->mountAction(TestAction::make('send_test_message')->arguments(['number' => $number->id]));
+            try {
+                foreach (['kind' => 'text', ...$data, 'to' => $person] as $field => $value) {
+                    $page->set("mountedActions.0.data.{$field}", $value);
+                }
+
+                return $page->call('callMountedAction');
+            } catch (Throwable $e) {
+                report($e);
+
+                return null;
+            }
+        };
+        $messages = [
+            fn (): array => ['text' => $this->plant()],
+            fn (): array => ['kind' => 'file', 'caption' => $this->plant(), 'file' => [UploadedFile::fake()->createWithContent($this->plant().'.png', "\x89PNG\r\n\x1a\n".$this->plant())]],
+        ];
+        foreach ($messages as $message) {
+            foreach (['enqueue_outbound', '"audit_events"'] as $step) {
+                foreach ([true, false] as $byTheDatabase) {
+                    $this->refuse = function (string $sql, array $bindings) use ($step, $byTheDatabase): void {
+                        if (str_contains($sql, $step)) {
+                            throw $byTheDatabase ? new QueryException('pgsql', $sql, $bindings, new PDOException('ERROR: '.implode(' ', $this->typed))) : new RuntimeException('planted break');
+                        }
+                    };
+                    $page = $send($message());
+                    $byTheDatabase ? $page->assertNotified('It could not be saved. Nothing was changed.') : $this->assertNull($page);
+                }
+            }
+            $this->refuse = null;
+            $send($message())->assertHasNoErrors();
+        }
+        $this->assertSame(2, OutboundMessage::query()->where('channel_account_id', $number->id)->count());
+        $log = file_get_contents($this->log);
+        $this->assertSame([4, 4], [substr_count($log, 'planted break {'), substr_count($log, 'An act on a channel was not saved.')]);
+        foreach ($this->typed as $value) {
+            $this->assertStringNotContainsString(substr($value, 0, self::SHOWN_IN_A_TRACE), $log);
+        }
     }
 
     /** S5: the verify token is in the one answer that made it, as an event, and nowhere else. */

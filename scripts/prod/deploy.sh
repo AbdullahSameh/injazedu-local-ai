@@ -8,7 +8,9 @@
 # 3. Starts Postgres and Redis. If migrations are pending, lists them, dumps the database to
 #    ../dumps first (unless it is still empty), and asks before applying them —
 #    CONFIRM_MIGRATIONS=yes answers for you. Nothing here ever migrates down.
-# 4. Starts the stack and waits for the API's /health, the panel's /up and the webhook service.
+# 4. Starts the stack and waits for the API's /health, the panel's /up and the webhook service. Then it
+#    looks whether the service for files stays up. If not, everything else runs, and the script ends
+#    with an error that says so.
 #
 # Rollback: the last line prints the command that redeploys the previous revision; restore the
 # dump only if a migration ran (runbook §9).
@@ -88,7 +90,18 @@ main() {
     ingress_port="$(env_value INGRESS_HOST_PORT || true)"
     wait_http "http://127.0.0.1:${ingress_port:-18090}/health" 60
   fi
+  # CM-M2. It answers no address, and the others work without it: files wait, messages do not. So
+  # nothing else would tell.
+  local files_up=yes
+  if grep -qx ai-media <<< "$services" && ! stays_up ai-media; then
+    files_up=no
+  fi
   "$dc" ps
+  if [ "$files_up" = no ]; then
+    echo "deploy: ${now:0:12} runs, but ai-media does not stay up: files wait, messages do not." \
+      "Look at: scripts/prod/dc logs --tail 50 ai-media. Rollback: scripts/prod/deploy.sh ${prev}" >&2
+    exit 1
+  fi
   echo "== deployed ${now:0:12}. Rollback: scripts/prod/deploy.sh ${prev}"
 }
 
@@ -120,6 +133,21 @@ wait_http() {
     waited=$((waited + 5))
   done
   echo "  ${url}: ok"
+}
+
+stays_up() { # Twelve seconds without a restart. One that ends at its start is started again and again.
+  local service="$1" id first="" now
+  id="$(scripts/prod/dc ps -aq "$service")"
+  for _ in 1 2 3 4 5; do
+    now="$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$id" 2>/dev/null || echo gone)"
+    first="${first:-$now}"
+    if [[ "$now" != "running "* ]] || [ "$now" != "$first" ]; then
+      echo "  ${service}: ${now}" >&2
+      return 1
+    fi
+    sleep 3
+  done
+  echo "  ${service}: running"
 }
 
 dump_database() {

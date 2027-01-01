@@ -137,6 +137,33 @@ CLASSES = {
         "contact_inactive",
         1,
     ),
+    # Amended by CM-M2 (2026-12-30), 023 FR-1535: `0022` registers two more. They only count.
+    "channel_message_files": (
+        "7",
+        "media",
+        "archive",
+        "message_attachments",
+        ["storage_key", "file_name"],
+        None,
+        None,
+        "created_at",
+        365,
+        "message_conversation_closed",
+        1,
+    ),
+    "channel_reply_files": (
+        "7",
+        "media",
+        "archive",
+        "outbound_messages",
+        ["media_storage_key", "media_file_name"],
+        None,
+        None,
+        "created_at",
+        365,
+        "conversation_closed",
+        1,
+    ),
 }
 SCOPE = (
     "action",

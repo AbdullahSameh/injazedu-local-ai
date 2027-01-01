@@ -14,6 +14,7 @@ there.
 - **A2** The key says which app's secret checks the signature. It is no secret, but it is in no log either, as nothing that a caller wrote is.
 - **A3** Each app has one main address, made with the app. An address can also be dedicated to an organisation that may use the app: same secret,
   own token, own switch, own counters. Its button comes with CM-M2 (D-PF-152).
+  *Amended by CM-M2 (2026-12-30): the button comes with PF-M9 (023 D-CM-41).*
 - **A4** The address never decides whose a message is ([deliveries.md](deliveries.md) F).
 
 ## W — What the service answers
@@ -28,6 +29,7 @@ First match wins. "Open" is V1.
   | the address is not open, or does not receive | 404 | no |
   | the signature header is missing or malformed. The body is not read | 401 | no |
   | the body is over 4 MB | 413 | no |
+  | *(CM-M2, 2026-12-30; 023 `contracts/receiving.md` X1)* the app of the address is over its limit of 24 hours. The body is not read | 503 | no |
   | four others over 256 KB are in the service, and this one is larger too (D5) | 503 | no |
   | the signature fits neither the current nor the former app secret | 401 | no |
   | the body is not readable JSON, or holds more than 100,000 values (D4) | 400 | no |
@@ -57,6 +59,7 @@ First match wins. "Open" is V1.
 
 - **D1** `ai_ingress` may do two things: add a delivery (`provider`, `body_sha256`, `body`, `signature_ok`, `app_id`, `address_id`), and read the
   view `open_webhook_addresses`. Nothing else, no other table, view, function or sequence.
+  *Amended by CM-M2 (2026-12-30): and the column `body_bytes`, the size as it arrived.*
 - **D2** `record_inbound(conn, provider, raw_body, *, app_id, address_id)`: the statement as before, with two more columns. A repeat is recognised
   within one app (FR-1429).
 - **D4** *(review, 2026-12-28; D-PF-157)* Before the body is read as JSON its values are counted, without memory of their own. More than 100,000 are
@@ -67,6 +70,7 @@ First match wins. "Open" is V1.
   After a large one its connection is closed, because it would keep a buffer of that size, and the C library gives large blocks back at once
   (`MALLOC_…` in `docker-compose.yml`). Without these two a long row of large bodies filled the 192 MB.
   Of a refused body nothing is left when the answer goes out: its error holds nothing that holds it.
+  *Amended by CM-M2 (2026-12-30), 023 Receive X1, X3: one app holds at most two of the four, and an app over its limit gets 503.*
 
 ## T — `/status`
 
@@ -98,6 +102,8 @@ First match wins. "Open" is V1.
   | `tokens_ending {count}` | Access tokens that end within 14 days: :count | رموز وصول تنتهي خلال 14 يوماً: :count |
 
   An access token counts if it is current, has an end date within 14 days or in the past, and an account uses it.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` S3: four notes more: accounts that Meta blocked, app secrets that it does not accept, apps over
+  their limit, and replies that wait for a rule. The last one is no fault.*
 - **H4** The job `vault_upkeep` joins the list of jobs: "Secret check", «فحص القيم السرية».
 
 ## X — nginx
@@ -153,3 +159,4 @@ The panel's side of the proof is [channels-panel.md](channels-panel.md) S6, insi
   in Meta once more.
 - **L7** The numbers of the last hour start again with the service.
 - **L8** Whether a delivery to a dedicated address is signed with the same app secret is not stated by Meta (F104). CM-M2 tests it.
+  *Amended by CM-M2 (2026-12-30): not needed before PF-M9, so not tested (023 D-CM-41).*

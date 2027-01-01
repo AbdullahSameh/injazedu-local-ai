@@ -229,7 +229,7 @@ step may not replace it. It changes the one `location` line in place. The file i
 | D-PF-149 | A key file is named after its public half. During a rotation both files are there | The services need no restart, and a wrong pair is noticed |
 | D-PF-150 | The worker opens the access token for each message and keeps nothing | It costs 0.5 ms (F110), and a revoked token stops at once. Multi-tenant §9 had foreseen 5 minutes |
 | D-PF-151 | The Channels page is one page with four sections, not four tables | One component, one guard. An organisation has a handful of rows |
-| D-PF-152 | A dedicated address: its data, receiving and sorting now; its button with CM-M2 | Only a call to Meta can enter one (F93). A button now would make addresses that do nothing |
+| D-PF-152 | A dedicated address: its data, receiving and sorting now; its button with CM-M2 | Only a call to Meta can enter one (F93). A button now would make addresses that do nothing *Amended by CM-M2 (2026-12-30): the button comes with PF-M9 (023 D-CM-41).* |
 
 ## 7. Risks
 
@@ -419,7 +419,7 @@ before it goes live. If the answer were "Tech Provider", the shared-app row of t
 | D-PF-156 | No App Review for Labbik; the checks of F119 before its activation | F119 |
 | D-PF-157 | **Each delivery is sorted in a step of its own, the apps take turns, and a body has limits:** 100,000 values, 1,000 places, four large ones in the service at once | Until now only Meta could sign a delivery. An organisation with its own app can sign anything, so its fault, its size or its number must cost only itself (review R1, R2). A queue per organisation was left out: turns do the same with less |
 | D-PF-158 | What arrived before an organisation's confirmation is not its own if something for the same account was another one's around that time or later, also if that one had not stored it: `earlier_owner` *(replaced by D-PF-161: no account has an earlier owner)* | It completes D-PF-154: Meta sends a copy to every app of an account, and the copy is another delivery (review R3). Comparing the messages themselves was left out: the dispatcher does not read them |
-| D-PF-159 | An App ID is unique among the apps that are on and those of the platform. The ID of a WhatsApp number is unique only within its organisation | Nobody checks either ID before CM-M2. Whoever typed one first, or typed it wrongly, blocked its owner for ever (review P3, P4). The signature decides about the app, and the confirmed account about the message, so no security rests on them |
+| D-PF-159 | An App ID is unique among the apps that are on and those of the platform. The ID of a WhatsApp number is unique only within its organisation | Nobody checks either ID before CM-M2. Whoever typed one first, or typed it wrongly, blocked its owner for ever (review P3, P4). The signature decides about the app, and the confirmed account about the message, so no security rests on them *Amended by CM-M2 (2026-12-30): a number that Meta has confirmed is unique in the whole system (D-PF-168).* |
 | D-PF-160 | A super admin confirms the ID that was shown to them | Otherwise its owner could exchange it during the comparison and receive somebody else's messages (review P2) |
 
 ## 10. An account belongs to one organisation for ever (2026-12-28, later)
@@ -527,6 +527,19 @@ now name **Choose the token**: a token that is added after the account is not ch
 1,002 of the panel.
 
 **Not settled:** whether one app may serve its owner's business and customers; whether one company can verify a second Meta business; where Coexistence is available.
+
+## 12. Production (T1475–T1478, read on 2026-12-31)
+
+Deployed by the operator on 2026-12-29 as `093f527` (`0020 → 0021`, after the dump). Read by the agent on 2026-12-31 at 00:50 UTC, without writing anything:
+
+- Revision `0021`; one key for each reader, created on 2026-12-29. No app, no account, no number, no delivery, nothing receives.
+- `/health` and every part of System health: good. The webhook service can store, with no channel open.
+- The nginx step is done: the site knows the address with a key of 32 characters. From outside the new form, the old one, `/health` and `/` give 404.
+- Moderation works: 171 updates, 35 messages, 4 incidents and 4 alerts in 24 hours.
+- **The start time of Postgres could not be compared with the one before the deploy,** because the server started anew on 2026-12-30 at 17:44 UTC with a new kernel. Everything came back by itself.
+- **The short drill passed (T1477, SC-1410),** run by the operator on 2026-12-31 at about 01:00 UTC: every line `pass`, exit 0. 2,400 of 2,400 deliveries without a second try; half of the answers within 17 ms, 99 % within 559 ms, the
+  longest 955 ms; 2,402 rows for 2,402 good deliveries. The service used 69 MB at most, and the server kept 9.0 GB. Afterwards the service had its normal settings, with no row and no database left (read by the agent).
+- **Its token is in no log of nginx:** 34 files, about 65,000 lines, the ones of 14 days included: 0 times the token, 0 times `hub.verify_token`.
 
 [a1]: https://developers.facebook.com/documentation/business-messaging/whatsapp/whatsapp-business-accounts
 [a2]: https://developers.facebook.com/documentation/business-messaging/whatsapp/account-model-evolution

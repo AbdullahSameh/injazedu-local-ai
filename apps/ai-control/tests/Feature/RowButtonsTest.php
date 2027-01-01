@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ChannelNumberDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\MetaAppDetails;
 use App\Filament\Pages\MetaApps;
+use App\Filament\Pages\WhatsappAccountDetails;
+use App\Models\MetaQuestion;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\ChannelService;
@@ -42,7 +45,6 @@ class RowButtonsTest extends TestCase
     {
         parent::setUp();
         $this->tenant = $this->tenant('leakage-two');
-        $this->emptyChannelStatus();
         $this->platform = $this->superAdmin();
         app(FeatureService::class)->switchOrganisation($this->platform, $this->tenant, 'channels', true);
         $this->owner = $this->managerOf($this->tenant);
@@ -85,21 +87,34 @@ class RowButtonsTest extends TestCase
         $this->app_($this->tenant, $this->owner, 'Never connected');
         $second = $this->app_($this->tenant, $this->owner, 'Second');
         $token = $channels->addToken($this->owner, $this->tenant, $own->id, 'token-value');
-        $main = $this->account($this->owner, $this->tenant, $own, 'Main', $token->id);
+        $main = $this->connectIt($this->owner, $this->account($this->owner, $this->tenant, $own, 'Main', $token->id));
         $channels->connect($this->owner, $this->tenant, $main->id, $second->id);
-        $channels->confirmAccount($this->platform, $main, $main->waba_id);
-        $this->account($this->owner, $this->tenant, $own, 'Not confirmed');
-        $suspended = $this->account($this->owner, $this->tenant, $own, 'Suspended');
-        $channels->confirmAccount($this->platform, $suspended, $suspended->waba_id);
+        $this->metaAnswers($main, ['subscribed' => false]);
+        $this->metaAnswers($this->account($this->owner, $this->tenant, $own, 'Not connected yet', $token->id));
+        $suspended = $this->connectedAccount($this->owner, $this->tenant, $own, 'Suspended');
         $channels->suspendAccount($this->platform, $suspended);
-        [, $paused, $left] = [$this->number($this->owner, $this->tenant, $main), $this->number($this->owner, $this->tenant, $main), $this->number($this->owner, $this->tenant, $main)];
+        [$sends, $paused, $left] = [$this->number($this->owner, $this->tenant, $main), $this->number($this->owner, $this->tenant, $main), $this->number($this->owner, $this->tenant, $main)];
+        $this->metaLists($main, $paused->external_id, ['registered' => false]);
+        $this->metaLists($main);
         $channels->pause($this->owner, $this->tenant, $paused->id);
+        $channels->switchSending($this->owner, $this->tenant, $sends->id, true);
         $channels->disconnect($this->owner, $this->tenant, $left->id);
         $shared = $this->app_(null, $this->platform, 'Shared');
         $apps->give($this->platform, $shared, $this->tenant);
         $this->addressStatus($own->mainAddress->id, more: ['unowned_kept' => 3]);
 
+        foreach (range(101, 160) as $i) {
+            $this->writeRow('message_templates', [
+                'tenant_id' => $this->tenant->id, 'whatsapp_account_id' => $main->id, 'meta_template_id' => $this->metaId(), 'name' => "template_{$i}",
+                'language' => 'ar', 'category' => 'utility', 'content_hash' => hash('sha256', "{$i}"), 'status' => 'APPROVED',
+            ]);
+        }
+
+        MetaQuestion::whereNull('answered_at')->get()->each(fn (MetaQuestion $question) => $this->metaAnswered($question->id, 'ok', ago: 60));
+
         $pages = [[$this->owner, Channels::class, []], [$this->platform, Channels::class, []], [$this->platform, MetaApps::class, []],
+            [$this->owner, ChannelNumberDetails::class, ['number' => (string) $paused->id]], [$this->owner, ChannelNumberDetails::class, ['number' => (string) $sends->id]],
+            [$this->platform, WhatsappAccountDetails::class, ['account' => (string) $main->id]],
             [$this->platform, MetaAppDetails::class, ['app' => (string) $shared->id]]];
         $pressed = $defined = [];
         foreach ($pages as [$who, $class, $with]) {
@@ -111,9 +126,22 @@ class RowButtonsTest extends TestCase
                 $this->nextRequest();
                 $page->call('mountAction', $name, $arguments);
                 $this->assertNotNull($page->instance(), $what.' ends in an error');
+                $pressed[] = $name;
+                if ($name === 'more_templates') {
+                    $page->assertSee('template_160')->assertDontSee('Show more');
+
+                    continue;
+                }
+                if (in_array($name, ['test_connection', 'read_templates'], true)) { // CM-M2: they ask no question, and act at once.
+                    $page->assertNotified('Asking Meta…');
+                    $asked = MetaQuestion::whereNull('answered_at')->where('connection_id', $arguments['connection'])
+                        ->where('kind', $name === 'read_templates' ? 'templates' : 'connection')->sole();
+                    $this->metaAnswered($asked->id, 'ok', ago: 60);
+
+                    continue;
+                }
                 $open = $page->instance()->mountedActions;
                 $this->assertSame([[$name, $arguments]], array_map(fn (array $action): array => [$action['name'], $action['arguments']], $open), $what);
-                $pressed[] = $name;
             }
         }
         $this->assertSame([], array_values(array_diff(array_unique($defined), $pressed)), 'Never drawn, so never pressed.');
@@ -124,8 +152,13 @@ class RowButtonsTest extends TestCase
         $app = $this->app_($this->tenant, $this->owner);
         [$first, $second] = [$this->account($this->owner, $this->tenant, $app, 'First'), $this->account($this->owner, $this->tenant, $app, 'Second')];
         $third = $this->account($this->owner, $this->tenant, $app, 'Third');
-        foreach ([MetaApps::class => $second, Channels::class => $third] as $class => $account) {
-            $this->press($this->draw($this->platform, $class), 'confirm_account', ['account' => $account->id])
+        foreach ([$first, $second, $third] as $account) {
+            $token = app(ChannelService::class)->addToken($this->owner, $this->tenant, $app->id, "token-{$account->id}");
+            app(ChannelService::class)->chooseToken($this->owner, $this->tenant, $account->connections()->sole()->id, $token->id);
+            $this->metaAnswers($account);
+        }
+        foreach ([$second, $third] as $account) {
+            $this->press($this->draw($this->owner, Channels::class), 'connect_account', ['account' => $account->id])
                 ->assertSee($account->waba_id)->call('callMountedAction')->assertNotified('Saved');
             $this->assertSame([false, true], [$first->refresh()->isConfirmed(), $account->refresh()->isConfirmed()]);
         }

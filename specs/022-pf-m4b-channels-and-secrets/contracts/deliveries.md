@@ -68,6 +68,7 @@ The dispatcher's pass, every 5 seconds:
   `pending` until they are processed (C6).
 - **D6** Then, for every organisation, suspended ones included: its parts that are `pending` and were not handed out in the last 60 seconds are
   handed out, `process_inbound_part(tenant_id, part_id)`: at most 100 of each organisation in one pass.
+  *Amended by CM-M2 (2026-12-30), 023 Receive X6: at most two of an organisation at a time, and who finishes one hands out the next.*
 - **D7** After that the due replies, of active organisations only, as today.
 - **D8** A stop at any point loses nothing: the next pass does the missing steps, and doing one twice changes nothing. One organisation's trouble
   holds up nobody else (020 D6).
@@ -82,6 +83,7 @@ The dispatcher's pass, every 5 seconds:
   account is resumed. Suspending an account changes the same row, so it waits for a message that is being stored, and after it nothing more
   is (D-PF-155).
 - **C4** An event without a number (F3) is recognised and not applied until a later milestone. So the part is not completely parsed.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/receiving.md` W: news about an account, a number or a template is applied. It only makes us ask Meta.*
 - **C5** The part is `processed`, with `parse_complete` true only if the adapter knew everything in the delivery and every event of this
   place was applied and found what it needed.
 - **C6** In the same transaction: `settle_inbound_event`.
@@ -134,6 +136,7 @@ The dispatcher's pass, every 5 seconds:
 ## L — Limitations
 
 - **L1** Until CM-M2 no address receives and the list of adapters is empty. All of this is proven with the fake channel, extended by business accounts.
+  *Amended by CM-M2 (2026-12-30): Meta's adapter is in the list, and the tests of this contract run with it as well.*
 - **L2** An event that gets an owner after an hour may be older than the 24 hours for replying. The rules for sending see its real time.
 - **L3** After 7 days an unowned delivery is looked at again only when somebody asks: by hand (U6), or through an act of U3.
 - **L4** A confirmation for the wrong organisation cannot be undone in the panel, not even before a message has come. The question before it says so. The
@@ -144,5 +147,7 @@ The dispatcher's pass, every 5 seconds:
 - **L6** *(Gone with D-PF-161: it said what the comparison of times in F9 could not know.)*
 - **L8** A suspended account counts as `unknown_account` in the three numbers, and System health warns about its deliveries as about any others. A reply that is
   written meanwhile is refused after its tries with `no_secret`, and Resume does not send it. CM-M2 gives it a code of its own.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/sending.md` R: the reply is refused at once by rule P14, before any call, with a sentence of its own.*
 - **L7** How many deliveries one app may have stored is not limited yet. Until CM-M2 none is stored at all; its gate is in the communication
   plan (CM-M2, "What CM-M2 finds in PF-M4b").
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/receiving.md` X1: 50,000 or 1 GB in 24 hours for each app.*

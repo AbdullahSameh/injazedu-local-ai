@@ -53,6 +53,8 @@ class ComponentReport(BaseModel):
     ingress: dict[str, Any] | None = None
     # `messaging`'s only (CM-M1, specs/020 contracts/messaging-core.md H2): counts and ages.
     messaging: dict[str, Any] | None = None
+    # `files`'s only (CM-M2, specs/023 contracts/channels-panel.md S1): counts and ages.
+    files: dict[str, Any] | None = None
 
 
 class HealthReport(BaseModel):

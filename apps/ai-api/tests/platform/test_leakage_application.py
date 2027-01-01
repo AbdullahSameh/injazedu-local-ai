@@ -13,12 +13,16 @@ import logging
 import posixpath
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import pytest
 from app.application.platform.tenancy import TenantSubjectMismatch, load_tenant_subject
+from app.domain.platform.media import media_key, upload_key
 from app.domain.platform.tenancy import TenantId, tenant_key, tenant_path
 from app.infrastructure.logging import JsonFormatter
+from app.infrastructure.media_store import LocalMediaStore, LocalUploads
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
@@ -215,6 +219,57 @@ def test_a_delivery_and_its_app_keep_the_organisations_apart(
                 migrator, "inbound_event_parts", tenant_id=tenant, event_id=event,
                 business_account=str(other), account=str(other),
             )  # fmt: skip
+
+
+def test_what_meta_says_and_every_file_keep_the_organisations_apart(
+    migrator: Connection, mirror: Mirror, tmp_path: Path
+) -> None:
+    """Added by CM-M2 (2026-12-30), G3. The actors commit, so their forged pairs are in
+    `tests/communication/`: `ask_meta` in `test_meta_questions.py`, `fetch_file` in
+    `test_files_in.py`, `upload_reply_file` in `test_reply_files.py`; two organisations with one
+    app or one person in `test_blocked_by_meta.py`, `test_token_renewal.py`,
+    `test_templates_sync.py` and `test_stop_and_start.py`; every foreign key in
+    `tests/platform/test_whatsapp_constraints.py`."""
+    app = channel_rows.add_app(migrator)
+    questions: dict[int, int] = {}
+    blocked: dict[int, bool] = {}
+    for tenant in (ONE, mirror.two):
+        channel_rows.give(migrator, tenant, app)
+        to = channel_rows.connected(migrator, tenant, app=app)
+        channel_rows.confirm(migrator, to.account)
+        number = channel_rows.add_number(migrator, tenant, to.account)
+        questions[tenant] = channel_rows.insert(
+            migrator, "meta_questions", tenant_id=tenant, connection_id=to.connection,
+            kind="templates",
+        )  # fmt: skip
+        # Meta blocks the second one only.
+        reason = None if tenant == ONE else "account_restricted"
+        channel_rows.answer(
+            migrator, to, blocked_reason=reason, blocked_since=reason and datetime.now(UTC)
+        )
+        blocked[tenant] = migrator.scalar(
+            text("SELECT account_blocked FROM channel_readiness WHERE channel_account_id = :n"),
+            {"n": number},
+        )
+    assert blocked == {ONE: False, mirror.two: True}
+    for tenant, other in ((ONE, mirror.two), (mirror.two, ONE)):
+        load = partial(_actor_loads, migrator, "meta_questions", tenant)
+        assert load(questions[tenant]) == questions[tenant]
+        with pytest.raises(TenantSubjectMismatch):
+            load(questions[other])
+
+    # The same content of two organisations is two files, and neither store opens the other's.
+    sha256 = "ab" * 32
+    assert len({key(t, sha256) for key in (media_key, upload_key) for t in (ONE, mirror.two)}) == 4
+    for key in (media_key, upload_key):
+        path = tmp_path / key(mirror.two, sha256)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"theirs")
+    assert LocalUploads(tmp_path).open(mirror.two, sha256).read() == b"theirs"
+    with pytest.raises(FileNotFoundError):
+        LocalUploads(tmp_path).open(ONE, sha256)
+    with pytest.raises((FileNotFoundError, ValueError)):
+        LocalMediaStore(tmp_path).open(ONE, media_key(mirror.two, sha256))
 
 
 def insert_secret(conn: Connection, tenant: int, token: int) -> int:

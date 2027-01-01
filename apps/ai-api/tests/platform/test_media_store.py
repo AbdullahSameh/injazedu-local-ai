@@ -1,20 +1,26 @@
 """PF-M4-E6: a file is stored whole, once per organisation, and read only by its own organisation
-(FR-1317…FR-1319; specs/021 contracts/media-store.md K, P)."""
+(FR-1317…FR-1319; specs/021 contracts/media-store.md K, P).
+
+Extended by CM-M2 (FR-1531, FR-1535; specs/023 contracts/receiving.md F3, F7, F9): the file that was
+announced, room on the disk, and what a stopped worker leaves behind.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import errno
 import os
+import shutil
 import stat
+import time
 from collections.abc import AsyncIterator
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from app.domain.platform.media import MediaTooLarge, media_key
+from app.domain.platform.media import MediaChanged, MediaTooLarge, media_key
 from app.domain.platform.tenancy import TenantId
-from app.infrastructure.media_store import LocalMediaStore
+from app.infrastructure.media_store import LocalMediaStore, remove_old
 
 ONE, TWO = TenantId(1), TenantId(2)
 CONTENT = b"a photo of a document" * 5_000
@@ -173,3 +179,66 @@ async def test_a_file_that_is_gone(store: LocalMediaStore) -> None:
 def test_a_key_needs_a_hash(bad: str) -> None:
     with pytest.raises(ValueError):
         media_key(ONE, bad)
+
+
+# --- CM-M2 ---
+
+
+async def test_only_the_file_that_was_announced(store: LocalMediaStore, tmp_path: Path) -> None:
+    for announced in (["ab" * 32], [HASH, "ab" * 32]):
+        with pytest.raises(MediaChanged):
+            await store.put(ONE, _chunks(CONTENT), max_bytes=10**6, announced=announced)
+    assert _files(tmp_path) == []
+    stored = await store.put(ONE, _chunks(CONTENT), max_bytes=10**6, announced=[HASH, HASH])
+    assert stored.sha256 == HASH
+
+
+GB = 1024**3
+
+
+@pytest.mark.parametrize(
+    ("total", "free", "room"),
+    [
+        (200 * GB, 21 * GB, True), (200 * GB, 19 * GB, False),
+        (40 * GB, 5 * GB, True), (40 * GB, 5 * GB - 1, False),
+    ],
+)  # fmt: skip
+def test_room_on_the_disk(
+    store: LocalMediaStore, monkeypatch: pytest.MonkeyPatch, total: int, free: int, room: bool
+) -> None:
+    """F7: 5 GB, and a tenth of the disk."""
+    usage = type(shutil.disk_usage("/"))(total, total - free, free)
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: usage)
+    assert store.has_room() is room
+
+
+def _older(path: Path, hours: float) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x")
+    then = time.time() - hours * 3600
+    os.utime(path, (then, then))
+    return path
+
+
+async def test_what_a_stopped_worker_left_is_removed(
+    store: LocalMediaStore, tmp_path: Path
+) -> None:
+    """F9: after a day, and never a stored file, however old it is."""
+    stored = await store.put(ONE, _chunks(CONTENT), max_bytes=10**6)
+    os.utime(tmp_path / stored.storage_key, (0, 0))
+    _older(tmp_path / ".incoming-old", 25)
+    _older(tmp_path / ".incoming-now", 23)
+    assert store.tidy() == 1
+    assert _files(tmp_path) == sorted([".incoming-now", stored.storage_key])
+    assert store.tidy() == 0
+
+
+def test_only_files_are_removed(tmp_path: Path) -> None:
+    """Not a folder, not what a link points at, and one that is gone already is no error."""
+    kept = _older(tmp_path / "elsewhere", 48)
+    link = tmp_path / "link"
+    link.symlink_to(kept)
+    folder = _older(tmp_path / "folder" / "file", 48).parent
+    assert remove_old([link, folder, tmp_path / "gone"]) == 0
+    assert kept.exists() and folder.exists()
+    assert remove_old([kept]) == 1 and not kept.exists()

@@ -9,7 +9,8 @@ use Filament\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
- * A page with forms for secrets (PF-M4b FR-1414, FR-1415, FR-1420; specs/022 contracts/channels-panel.md S, research F116).
+ * A page with forms for secrets (PF-M4b FR-1414, FR-1415, FR-1420; specs/022 contracts/channels-panel.md S, research F116; the
+ * PIN of a number, CM-M2 FR-1510).
  *
  * A typed value travels from the browser once, to the service, and never back: every secret's field is called `value`, and the
  * page empties each `value` before Livewire writes its state into the answer, whatever happened in the request. So a form
@@ -46,9 +47,9 @@ trait HandlesSecrets
      * Do an act of a service. It returns nothing, because Filament sends what an action returns to the browser: a row, with
      * columns that the page does not show.
      */
-    protected function attempt(Action $action, callable $act): void
+    protected function attempt(Action $action, callable $act, ?string $done = null): void
     {
-        $this->outcome($action, $act);
+        $this->outcome($action, $act, $done);
     }
 
     /**
@@ -58,9 +59,10 @@ trait HandlesSecrets
      * @template T
      *
      * @param  callable(): T  $act
+     * @param  string|null  $title  what to say afterwards instead of "Saved"
      * @return T
      */
-    protected function outcome(Action $action, callable $act): mixed
+    protected function outcome(Action $action, callable $act, ?string $title = null): mixed
     {
         try {
             $done = $act();
@@ -69,7 +71,7 @@ trait HandlesSecrets
         } finally {
             $this->forget();
         }
-        Notification::make()->success()->title(__('Saved'))->send();
+        Notification::make()->success()->title($title ?? __('Saved'))->send();
 
         return $done;
     }

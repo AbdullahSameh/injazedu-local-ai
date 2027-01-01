@@ -3,6 +3,8 @@
 The panel seals a value for the public half of a key; only the service that holds the private half
 can open it. Only the public webhook service, the worker's tasks and the key script may import this
 (check 6, B9). It loads PyNaCl and nothing else of ours.
+
+Since CM-M2 the worker seals too, for itself: a token that Meta has renewed (D-CM-40).
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from nacl.exceptions import CryptoError
-from nacl.public import PrivateKey, SealedBox
+from nacl.public import PrivateKey, PublicKey, SealedBox
 
 FOLDER = Path("/run/secrets/vault")
 _NAME = re.compile(r"[0-9a-f]{16}")
@@ -29,6 +31,16 @@ class CannotOpen(Exception):
 def name_of(public_half: bytes) -> str:
     """K2: a key is known by this, in the database and as its file's name."""
     return sha256(public_half).hexdigest()[:16]
+
+
+def fingerprint(value: bytes) -> str:
+    """Vault S5, as the panel makes it: enough to tell two values apart, and nothing to open."""
+    return sha256(value).hexdigest()[:8]
+
+
+def seal(public_half: bytes, value: bytes) -> bytes:
+    """As the panel's `Vault` does it. Whoever seals cannot open it with this."""
+    return SealedBox(PublicKey(public_half)).encrypt(value)
 
 
 def read_key(path: Path) -> PrivateKey | None:

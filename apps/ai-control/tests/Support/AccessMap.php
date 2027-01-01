@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Filament\Pages\Alerts;
 use App\Filament\Pages\AuditHistory;
+use App\Filament\Pages\ChannelNumberDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\ClassificationAccuracy;
 use App\Filament\Pages\Features;
@@ -19,6 +20,7 @@ use App\Filament\Pages\Security;
 use App\Filament\Pages\SystemAuditHistory;
 use App\Filament\Pages\SystemHealth;
 use App\Filament\Pages\SystemSecurity;
+use App\Filament\Pages\WhatsappAccountDetails;
 use App\Filament\Resources\AlertRules\Pages\CreateAlertRule;
 use App\Filament\Resources\AlertRules\Pages\EditAlertRule;
 use App\Filament\Resources\AlertRules\Pages\ListAlertRules;
@@ -83,6 +85,9 @@ final class AccessMap
         LabelRoundDetails::class => 'label_rounds.manage',
         // PF-M4b (022 contracts/channels-panel.md P).
         Channels::class => 'channels.manage',
+        // CM-M2 (023 contracts/channels-panel.md P2, P3).
+        ChannelNumberDetails::class => 'channels.manage',
+        WhatsappAccountDetails::class => 'channels.manage',
         MetaApps::class => self::PLATFORM,
         MetaAppDetails::class => self::PLATFORM,
         Features::class => self::PLATFORM,
@@ -196,7 +201,14 @@ final class AccessMap
         'close_label_round' => 'label_rounds.manage',
         'add_number' => 'channels.manage',
         'edit_number' => 'channels.manage',
-        'number_steps' => 'channels.manage',
+        'switch_sending' => 'channels.manage',
+        'register_number' => 'channels.manage',
+        'send_test_message' => 'channels.manage',
+        'test_connection' => 'channels.manage',
+        'connect_account' => 'channels.manage',
+        'subscribe_again' => 'channels.manage',
+        'read_templates' => 'channels.manage',
+        'more_templates' => 'channels.manage',
         'pause_number' => 'channels.manage',
         'resume_number' => 'channels.manage',
         'disconnect_number' => 'channels.manage',
@@ -220,8 +232,8 @@ final class AccessMap
         'make_verify_token' => 'channels.manage',
         'revoke_verify_token' => 'channels.manage',
         'switch_webhook_address' => 'channels.manage',
+        'switch_receiving' => 'channels.manage',
         'look_for_owner_again' => self::PLATFORM,
-        'confirm_account' => self::PLATFORM,
         'suspend_account' => self::PLATFORM,
         'resume_account' => self::PLATFORM,
         'add_platform_app' => self::PLATFORM,
@@ -276,6 +288,8 @@ final class AccessMap
         // `dehydrateHandlesSecrets` empties typed secrets, and `dehydrateHoldsRowActions` refuses an action that the person may
         // not do. So a call from a browser does no harm.
         Channels::class => ['getTitle', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
+        ChannelNumberDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
+        WhatsappAccountDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         MetaApps::class => ['getTitle', 'table', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         MetaAppDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],

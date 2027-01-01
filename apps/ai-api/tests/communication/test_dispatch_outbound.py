@@ -38,6 +38,26 @@ def test_a_suspended_organisation_waits(world: World, second: World) -> None:
     assert world.dispatch()[1] == [(second.tenant, theirs)]
 
 
+def test_a_suspension_stops_what_is_already_waiting(second: World) -> None:
+    """023 O6: whoever finishes a reply hands out the next one, so each of them asks again."""
+    replies = []
+    for person in ("SA.one", "SA.two", "SA.three"):
+        second.person = {"wa_bsuid": person}
+        second.write()
+        replies.append(second.reply(conversation=second.conversation))
+    second.dispatch()
+    second.rows("UPDATE tenants SET status = 'suspended' WHERE id = :t", t=second.tenant)
+    for reply in replies:
+        assert second.send(reply) is None
+    assert second.channel.calls == []
+    assert {second.outbound(reply).send_state for reply in replies} == {"queued"}
+
+    second.rows("UPDATE tenants SET status = 'active' WHERE id = :t", t=second.tenant)
+    second.rows("UPDATE outbound_messages SET dispatched_at = NULL WHERE tenant_id = :t",
+                t=second.tenant)  # fmt: skip
+    assert second.send(replies[0]) == replies[1]
+
+
 @pytest.mark.parametrize(("seconds", "state"), [(119, "sending"), (121, "unknown")])
 def test_two_minutes_of_sending(world: World, seconds: int, state: str) -> None:
     world.write()

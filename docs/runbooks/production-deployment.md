@@ -19,7 +19,7 @@ Internet ─443─▶ host nginx ─┬─ ai-control.injazedu.co ─▶ 127.0.0
                             ├─ ai.injazedu.co: GET /health/live only ─▶ 127.0.0.1:18000 ─▶ ai-api
                             └─ hooks.injazedu.co: /webhooks/whatsapp_cloud only ─▶ 127.0.0.1:18090 ─▶ ai-ingress
 Compose project "injazedu-local-ai", network 172.31.240.0/24 — nothing else published:
-  postgres (pgvector 0.8.6, pg16)   redis (AOF)   ai-worker   ai-classifier   ai-telegram
+  postgres (pgvector 0.8.6, pg16)   redis (AOF)   ai-worker   ai-media   ai-classifier   ai-telegram
   ollama (0.40.4, CPU) ◀── reached through model_profiles.base_url
 ```
 
@@ -30,12 +30,14 @@ Compose project "injazedu-local-ai", network 172.31.240.0/24 — nothing else pu
 | `ollama` | CPU inference, CPUs 1–5, one model loaded, one request at a time, volume `ollama-models` | unless-stopped | `OLLAMA_MEM_LIMIT` (6500m) |
 | `ai-api` | FastAPI: `/health`, diagnostics | unless-stopped | 512m |
 | `ai-worker` | Dramatiq `default`, `channel_inbound` and `channel_outbound` queues | unless-stopped | 768m |
+| `ai-media` | Dramatiq `channel_media`: files from and to WhatsApp, 4 threads (CM-M2). Alone, so that a large file holds up neither a reply nor moderation | unless-stopped | 384m |
 | `ai-classifier` | `moderation_attention` + `moderation_classify`, 1 thread | unless-stopped | 384m |
 | `ai-telegram` | `getUpdates` poller; **token blank until go-live**, so it exits 0 | **on-failure** | 256m |
 | `ai-ingress` | Receives channels' signed deliveries and stores them, as a login that can do nothing else (PF-M4a). Closed while no secret is set | unless-stopped | 192m |
 | `ai-control` | Laravel/Filament (`Dockerfile.prod`), volume `control-storage` | unless-stopped | 512m |
 
-The volume `media-data` holds customers' files: written by `ai-worker`, read by `ai-control`, empty until CM-M2.
+The volume `media-data` holds customers' files and the files of replies: written by `ai-media` alone, read by `ai-control`. **It exists nowhere else: a database dump does not hold it (§9).**
+The volume `uploads-data` holds the file of a reply for a moment, until `ai-media` has checked and stored it. What is left there after a day is removed. It needs no backup.
 
 Laravel never calls FastAPI; both share Postgres. Telegram is polled, so nothing outside calls the
 API. The production override is `infra/docker-compose.prod.yml`; its header lists everything it
@@ -53,7 +55,7 @@ answers. `ai-ingress` needs Postgres alone: no Redis, no model, and no setting b
 ├── secrets/vault/ the keys that open the channels' secrets (0700, files 0600), written only by
 │   │              scripts/prod/vault-keys.sh. The secrets themselves are in the database, encrypted (PF-M4b)
 │   ├── ingress/   mounted in ai-ingress only: app secrets and verify tokens
-│   └── worker/    mounted in ai-worker only: app secrets and access tokens
+│   └── worker/    mounted in ai-worker and ai-media: app secrets and access tokens
 └── dumps/         pg_dump files written before each migration (§9)
 ```
 
@@ -101,6 +103,7 @@ changes. You read it, then run it yourself and type the sudo password in your ow
 | `scripts/prod/sudo/01-bootstrap.sh` | Once | `/var/www/injazedu-ai/{repo,dumps,fixtures}`, a 4 GiB `/swapfile` plus its fstab line, `vm.swappiness=10` |
 | `scripts/prod/sudo/02-nginx-certbot.sh` | Once DNS resolves (§4), and again when a release adds a site | Five nginx files plus three symlinks, never over an existing one; `nginx -t` (rolls back on failure), reload, `certbot --nginx` per domain |
 | `scripts/prod/sudo/05-hooks-address.sh` | Once, after PF-M4b's deploy | One line of `hooks.injazedu.co`'s site file and the log format in `conf.d`, with a dated copy first. `nginx -t`, reload, one test call; it puts both files back if anything is wrong. Running it again changes nothing |
+| `scripts/prod/sudo/06-panel-uploads.sh` | Once, after CM-M2's deploy | One `location` in `ai-control.injazedu.co`'s site file, and two zones in our limits file: files up to 100 MB, five at a time, at the one address where the panel takes uploads, 2 MB everywhere else as before. A dated copy first, `nginx -t`, reload, two test calls; it puts the file back if anything is wrong. Running it again changes nothing |
 | `scripts/prod/sudo/03-maintenance-journald.sh` | Maintenance window only (§13) | Dry run by default; `--apply` caps the journal at 1 GiB |
 
 **Without sudo,** also run by the operator (PF-M4a, PF-M4b):
@@ -221,7 +224,7 @@ scripts/prod/deploy.sh <commit-sha>
 - checks out the commit and builds every image, including the `migrate` tool image;
 - if migrations are pending, lists them, writes a dump to `../dumps/`, and asks before applying them
   (`CONFIRM_MIGRATIONS=yes` answers for you);
-- recreates the changed services and health-gates them;
+- recreates the changed services and health-gates them. If only `ai-media` does not stay up, the rest is deployed and the script ends with an error that names it (CM-M2);
 - prints the rollback command.
 
 **When the postgres service's settings change** (e.g. `jit=off`, 2026-11-11), its `up -d postgres`
@@ -244,7 +247,10 @@ The `/health` output has three required components: database, broker and worker 
 **The webhook service** (`ai-ingress`) has its own report, for the host only: `curl -s http://127.0.0.1:18090/health`. `can_store`
 must be true. It never changes the API's `/health`.
 
-Since PF-M3.2 the panel shows the same without the server: **Platform › System health** (super admins). It lists ten parts,
+**Files from and to WhatsApp** (`ai-media`): the panel's part **Channel files** says how many wait and since when. If the service stands still, messages and replies without a file go on, and
+files are fetched afterwards: Meta keeps them for 7 days. It writes nothing more while less than a tenth or 5 GB of the disk is free.
+
+Since PF-M3.2 the panel shows the same without the server: **Platform › System health** (super admins). It lists eleven parts,
 each with a word, since when, and why, and is stricter than `/health`: a bot that stopped itself, or a stopped
 `ai-classifier` beside a running `ai-worker`, shows there while `/health` stays `ok`. "No report since …" means that
 `ai-api` is not writing: look at its logs, and check that `HEALTH_RECORD_INTERVAL_S` is not 0.
@@ -273,6 +279,25 @@ scripts/prod/dc exec redis redis-cli LLEN dramatiq:moderation_classify
 - `dramatiq:<queue>` holds pending messages;
 - `dramatiq:<queue>.DQ` holds delayed ones;
 - `ZCARD dramatiq:<queue>.XQ` counts dead-lettered ones.
+
+**Reading a WhatsApp message or file again** (CM-M2). Only after the reason is gone, for example after a deploy that knows the new
+kind of message. Nothing arrives twice: a message that is stored already is left as it is. Make a dump first (§9), then run one of
+the two with `scripts/prod/dc exec -T postgres psql -U postgres -d injaz_ai <<'SQL'` … `SQL`.
+
+Messages that failed or could not be read (System health: "Channel messages that could not be processed", "Messages that could not
+be read"):
+```sql
+UPDATE inbound_event_parts SET state = 'pending', attempts = 0, process_error = NULL, processed_at = NULL,
+       parse_complete = NULL, dispatched_at = NULL, unreadable_messages = 0
+WHERE state = 'failed' OR unreadable_messages > 0;
+```
+Files that were not fetched. Meta keeps a file for 7 days, so an older one stays lost:
+```sql
+UPDATE message_attachments a SET download_state = 'pending', attempts = 0, last_error = NULL, claimed_at = NULL, not_before = now()
+FROM messages m
+WHERE m.tenant_id = a.tenant_id AND m.id = a.message_id AND m.received_at > now() - interval '7 days'
+  AND a.download_state IN ('failed', 'expired', 'rejected');
+```
 
 **Resources:**
 ```bash
@@ -420,7 +445,7 @@ scripts/prod/dc --profile tools run --rm migrate alembic history --indicate-curr
 
 **Import over the live database.** This replaces all its data, so first stop everything that writes:
 ```bash
-scripts/prod/dc stop ai-api ai-worker ai-classifier ai-telegram ai-control
+scripts/prod/dc stop ai-api ai-worker ai-media ai-classifier ai-telegram ai-ingress ai-control
 scripts/prod/dc exec -T postgres pg_restore -U postgres -d injaz_ai --clean --if-exists --single-transaction \
   < /var/www/injazedu-ai/dumps/<file>.dump
 scripts/prod/dc up -d
@@ -433,12 +458,21 @@ scripts/prod/dc up -d
 3. Then `deploy.sh`, which finds the database already at head.
 4. **The channels' secrets** (PF-M4b): a dump holds them encrypted, and never the keys. Copy `secrets/vault/` from the old server directly, not
    through a backup. Without it, run `scripts/prod/vault-keys.sh new ingress` and `new worker`, and enter every secret again in the panel.
+5. **Customers' files** (CM-M2) are not in the dump. Copy them as well, or the conversations show names of files that nobody can open:
+   ```bash
+   # on the old server, then on the new one
+   ( umask 077; scripts/prod/dc exec -T ai-media tar -C /media -cf - . > /var/www/injazedu-ai/dumps/media-$(date -u +%Y%m%d).tar )
+   scripts/prod/dc exec -T ai-media tar -C /media -xf - < /var/www/injazedu-ai/dumps/media-<date>.tar
+   ```
+   It is private data of customers: remove the copy when it is no longer needed.
 
 **Rollback:**
 - **Code only** (no migration ran): `scripts/prod/deploy.sh <previous sha>`. The previous deploy printed
   it.
 - **A migration ran:** import the `dumps/…-before-<sha>.dump` file written by that deploy (above), then
   `scripts/prod/deploy.sh <previous sha>`.
+- **Once customers' messages arrive (CM-M2), never import an older dump to undo a release:** it would lose what came since. Switch off sending and receiving in the panel, and repair
+  forward (`specs/023-cm-m2-whatsapp-channel/quickstart.md` §5).
 
 **Backups.** Contabo Auto Backup copies the whole disk daily (10 versions), including Docker volumes.
 - **Its restore is whole-VPS only:** it rolls back every site on the host. It is the last resort.
@@ -607,13 +641,20 @@ oldest entries, so archive first.
 | Ollama is killed (OOM) | `docker inspect -f '{{.State.OOMKilled}}' $(scripts/prod/dc ps -q ollama)`. Check that only one model is loaded, then check `OLLAMA_MEM_LIMIT` |
 | Very slow answers (under 1 token/s) | `scripts/prod/dc logs ollama \| grep n_threads`: it must equal the number of CPUs in `OLLAMA_CPUSET` (§8) |
 | Slow answers | `docker stats` for CPU steal and saturation; §7's latency query. CPU inference is the limit, and §10 is the way out |
-| The webhook address answers 404 | The key in the address is wrong; or the address or its app is off, does not receive yet (before CM-M2 none does), or lacks a secret. The panel says which: Platform › Meta apps |
+| The webhook address answers 404 | The key in the address is wrong; or the address or its app is off, does not receive (Channels › Receiving messages), or lacks a secret. The panel says which: Platform › Meta apps |
 | The webhook address answers 401 | The app secret here and in the Meta app differ. System health and the app's page count them. After changing it in Meta, press **Replace** beside the app secret |
 | The panel says "Cannot be opened" beside a secret | The service lacks the key or the value is damaged: `scripts/prod/vault-keys.sh status`. Entering the secret again repairs one value; a lost key needs `new` |
 | The panel says "The server has no key for this secret yet" | `scripts/prod/vault-keys.sh create` |
 | A channel secret leaked | In Meta: make a new one. In the panel: **Replace**, "It leaked". The old value stops at once. Then look at the audit history for who else changed something |
 | A key file leaked | `scripts/prod/vault-keys.sh rotate <service>`, then replace every secret of that service in Meta and in the panel, because a copy of the database could have been opened with it |
-| The webhook address answers 502, 503 or 504 | `ai-ingress` is stopped, or cannot store: its logs and its `/health` (§7). Nothing is lost, the provider sends again |
+| The webhook address answers 502, 503 or 504 | `ai-ingress` is stopped, or cannot store: its logs and its `/health` (§7). Nothing is lost, the provider sends again. If only one app gets 503, it is over its limit of 24 hours: Platform › Meta apps shows its load |
+| The panel says that WhatsApp blocked something, or a token ends | `docs/runbooks/whatsapp-connecting.md` §5: every warning, and what it asks for |
+| System health: "Files waiting", or "No process is running" at Channel files | `scripts/prod/dc ps ai-media` and its logs |
+| System health: "Files that could not be fetched" | `SELECT last_error, count(*) FROM message_attachments WHERE download_state IN ('failed', 'expired', 'rejected') GROUP BY 1;` Once the reason is gone, §7 says how to fetch them again |
+| System health: "Files that wait because Meta names a server that we do not know" | Meta uses a new server for files. Its name is in the logs of `ai-media`. Nothing is fetched from it before the code names it (`SERVERS` in `whatsapp_cloud/media.py`, 023 D-CM-58). Meta deletes a file after 7 days, so do not wait with it |
+| System health: "Messages that could not be read" | Meta sent a message in a form that the code does not know. The logs of `ai-worker` name the delivery's part, never what it says. After the code knows the form, §7 says how to read them again |
+| System health: "The disk is nearly full" | `df -h /` and `docker system df`. Messages go on; files wait until there is room |
+| A file over 2 MB cannot be chosen for a reply | `scripts/prod/sudo/06-panel-uploads.sh` has not run (§3) |
 | Certificate renewal fails | `sudo certbot renew --dry-run`. If the Cloudflare proxy was switched on, see §4 |
 | 409 conflicts in the `ai-telegram` logs | Another poller uses the token (§11) |
 | `ai-telegram` exited 0 with "another capture process already holds the poll lease" | A poller died without releasing `ai:tg:poll:lease` (killed, OOM). It lapses within 30 s (`redis-cli PTTL ai:tg:poll:lease` returns -2); then `scripts/prod/dc up -d ai-telegram`. Since 2026-10-21 a `docker stop` releases it, so deploys no longer cause this |

@@ -6,6 +6,9 @@ FR-1311, FR-1313, FR-1315, FR-1332; specs/021 contracts/ingress.md W5, S1, S4, X
 Amended by PF-M4b (2026-12-28): each key folder is in one service only, the address has a key, and
 `set-secret.sh` is gone: secrets are entered in the panel (specs/022 contracts/vault.md K2,
 contracts/webhook-addresses.md X2, X4).
+
+Amended by CM-M2 (2026-12-30, D-CM-54): `ai-media` has the worker's key too, and is the only service
+that writes customers' files.
 """
 
 from __future__ import annotations
@@ -44,6 +47,10 @@ def services(request: pytest.FixtureRequest) -> dict[str, Any]:
     return {"name": request.param, **json.loads(out.stdout)["services"]}
 
 
+def _each(services: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    return [(name, service) for name, service in services.items() if name != "name"]
+
+
 def test_the_service_has_no_more_than_it_needs(services: dict[str, Any]) -> None:
     ingress = services["ai-ingress"]
     # Three settings of the C library, no secrets: large blocks go back to the system (022 §8.4).
@@ -77,22 +84,66 @@ def test_postgres_and_the_others_do_not_know_the_new_login(services: dict[str, A
                 assert word not in told, name
 
 
-def test_the_workers_key_is_in_one_service(services: dict[str, Any]) -> None:
+def test_the_workers_key_is_in_two_services(services: dict[str, Any]) -> None:
     """022 K2, N2: neither the panel nor the classifier, which runs the same code, has a key."""
-    production = services.pop("name") == "production"
+    production = services["name"] == "production"
     holders = {}
-    for name, service in services.items():
+    for name, service in _each(services):
         for mount in service.get("volumes", []):
             if mount["target"] == str(vault.FOLDER):
                 holders[name] = mount
-    assert set(holders) == {"ai-ingress", "ai-worker"}
-    mount = holders["ai-worker"]
-    assert mount["source"].endswith("secrets/vault/worker") and mount["read_only"] is True
-    if production:
-        assert Path(mount["source"]).parents[2] == ROOT.parent
+    assert set(holders) == {"ai-ingress", "ai-worker", "ai-media"}
+    for name in ("ai-worker", "ai-media"):
+        mount = holders[name]
+        assert mount["source"].endswith("secrets/vault/worker") and mount["read_only"] is True
+        if production:
+            assert Path(mount["source"]).parents[2] == ROOT.parent
     assert "/vault" not in json.dumps(services["ai-control"])
     address = services["ai-control"]["environment"]["WEBHOOK_BASE_URL"]
     assert address == "https://hooks.injazedu.co"
+
+
+def test_files_have_a_service_of_their_own(services: dict[str, Any]) -> None:
+    """CM-M2 (023 data-model §10, D-CM-54): files wait for nobody, and nobody waits for them."""
+    production = services["name"] == "production"
+    media = services["ai-media"]
+    assert media["command"] == [
+        "dramatiq", "app.workers.main", "--processes", "1", "--threads", "6",
+        "--queues", "channel_media",
+    ]  # fmt: skip
+    assert int(media["mem_limit"]) == 384 * 1024 * 1024
+    assert "ports" not in media
+    assert set(media["environment"]) == {
+        "DATABASE_URL", "REDIS_URL", "LOG_LEVEL", "WORKER_HEARTBEAT_INTERVAL_S",
+        "WORKER_HEARTBEAT_TTL_S",
+    }  # fmt: skip
+    if production:
+        assert media["restart"] == "unless-stopped"
+        assert media["logging"]["options"]["max-size"] == "10m"
+    # Who may see the files, and who may write them.
+    seen = {
+        (name, mount["target"], mount.get("read_only", False))
+        for name, service in _each(services)
+        for mount in service.get("volumes", [])
+        if mount["target"] in ("/media", "/uploads")
+    }
+    assert seen == {
+        ("ai-media", "/media", False), ("ai-media", "/uploads", False),
+        ("ai-control", "/media", True), ("ai-control", "/uploads", False),
+    }  # fmt: skip
+    # Its queue has one reader.
+    readers = [name for name, service in _each(services)
+               if "channel_media" in (service.get("command") or [])]  # fmt: skip
+    assert readers == ["ai-media"]
+
+
+@pytest.mark.parametrize("image", ["ai-api/Dockerfile", "ai-control/Dockerfile"])
+def test_the_folder_for_uploads_belongs_to_the_panels_user(image: str) -> None:
+    """A new volume takes its owner from the image that is started first, so both say the same."""
+    assert "install -d -o 10001 -g 10001 -m 0750 /uploads" in (ROOT / "apps" / image).read_text()
+    released = (ROOT / "apps/ai-control/Dockerfile.prod").read_text()
+    assert "useradd --uid 10001 --user-group" in released
+    assert "install -d -o panel -g panel -m 0750 /uploads" in released
 
 
 def test_the_limits_of_the_service() -> None:

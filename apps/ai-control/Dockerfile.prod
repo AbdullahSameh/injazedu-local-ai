@@ -38,6 +38,7 @@ RUN mkdir -p storage/app/private storage/framework/cache/data storage/framework/
         storage/framework/views storage/logs bootstrap/cache \
     && useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin panel \
     && chown -R panel:panel storage bootstrap/cache /config/caddy /data/caddy \
+    && install -d -o panel -g panel -m 0750 /uploads \
     && setcap -r /usr/local/bin/frankenphp
 COPY --chmod=0755 docker/prod/entrypoint.sh /usr/local/bin/panel-entrypoint
 

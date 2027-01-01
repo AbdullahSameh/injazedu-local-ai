@@ -65,17 +65,37 @@ class SystemAuditHistoryTest extends TestCase
         $number = $this->number($this->superAdmin, $second, $this->account($this->superAdmin, $second, $shared, 'Their account'), 'Their number');
         $key = $this->event('vault_key.rotated', null, null, ['reader' => 'ingress'], kind: 'system');
         $events = AuditEvent::where('id', '>', $before)->orderBy('id')->get()->keyBy('action');
-        $this->assertSame(['meta_app.added', 'meta_app.given', 'whatsapp_account.added', 'channel_number.added', 'vault_key.rotated'], $events->keys()->all());
+        $this->assertSame(['meta_app.added', 'meta_app.given', 'whatsapp_account.added', 'secret.set', 'whatsapp_connection.token_changed',
+            'whatsapp_account.connected', 'channel_number.added', 'vault_key.rotated'], $events->keys()->all());
         $page = $this->page()->filterTable('kind', 'channels')
             ->assertTableColumnStateSet('organisation', '—', $events['meta_app.added'])
             ->assertTableColumnStateSet('organisation', "\u{2068}{$second->name}\u{2069}", $events['meta_app.given'])
             ->assertTableColumnStateSet('what', "Given the Meta app \u{2068}Shared app\u{2069}", $events['meta_app.given'])
-            ->assertTableColumnStateSet('what', "Added and confirmed the WhatsApp account \u{2068}Their account\u{2069}", $events['whatsapp_account.added'])
+            ->assertTableColumnStateSet('what', "Added the WhatsApp account \u{2068}Their account\u{2069}", $events['whatsapp_account.added'])
             ->assertTableColumnStateSet('what', "Added the number \u{2068}Their number\u{2069}", $events['channel_number.added'])
             ->assertTableColumnStateSet('who', 'Server command', $key)
             ->assertTableColumnStateSet('what', 'Replaced the key of the public webhook service and encrypted every secret again', $key);
         // No ID of Meta is written into the history (H1).
         $page->assertDontSee($shared->meta_app_id)->assertDontSee($number->external_id);
+    }
+
+    /** CM-M2 T1570 (H1, H3): what the worker finds out has nobody behind it. An entry of PF-M4b, from before Meta was asked, still reads. */
+    public function test_what_the_system_did_to_a_channel_is_named(): void
+    {
+        $tenant = $this->tenant('leakage-two');
+        $account = $this->account($this->superAdmin, $tenant, $this->app_($tenant, $this->superAdmin), 'Their account');
+        $about = ['subjectType' => 'whatsapp_account', 'subjectId' => $account->id];
+        $blocked = $this->event('whatsapp_account.blocked', $tenant, null, ['reason' => 'token_invalid'], ...$about, kind: 'system');
+        $released = $this->event('whatsapp_account.released', $tenant, null, [], ...$about, kind: 'system');
+        $former = $this->event('whatsapp_account.confirmed', $tenant, $this->superAdmin, [], ...$about);
+        $page = $this->page()->filterTable('kind', 'channels');
+        foreach ([[$blocked, "WhatsApp blocked the account \u{2068}Their account\u{2069}: Meta does not accept this access token any more: it has ended or was revoked. Enter a new one."],
+            [$released, "WhatsApp released the account \u{2068}Their account\u{2069}"]] as [$event, $sentence]) {
+            $page->assertTableColumnStateSet('what', $sentence, $event)->assertTableColumnStateSet('who', 'Server command', $event)
+                ->assertTableColumnStateSet('organisation', "\u{2068}{$tenant->name}\u{2069}", $event);
+        }
+        $page->assertTableColumnStateSet('what', "Confirmed the WhatsApp account \u{2068}Their account\u{2069}", $former)
+            ->assertTableColumnStateSet('who', "\u{2068}{$this->superAdmin->name}\u{2069}", $former);
     }
 
     public function test_a_role_of_an_organisation_that_is_not_open_is_named(): void

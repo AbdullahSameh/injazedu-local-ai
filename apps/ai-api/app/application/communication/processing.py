@@ -1,6 +1,6 @@
 """One place of a delivery, applied as a whole or not at all (CM-M1-E4, E6; specs/020
 contracts/messaging-core.md P, C and S, contracts/messaging-policy.md K; specs/022
-contracts/deliveries.md C)."""
+contracts/deliveries.md C; specs/023 contracts/receiving.md I, S, W)."""
 
 from __future__ import annotations
 
@@ -13,21 +13,27 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 from app.application.communication.accounts import owner_of
-from app.application.communication.contacts import Writer, find_writer
+from app.application.communication.contacts import change_addresses, find_writer
+from app.application.communication.meta_questions import ask, follow_up
+from app.application.communication.stops import Said, choose_offers, stop_or_start
 from app.application.platform.tenancy import (
     TenantSubjectMismatch,
     load_tenant_subject,
     tenant_transaction,
 )
 from app.domain.communication.events import (
+    AccountNews,
     ChannelEvent,
+    IdentityChange,
     InboundMessage,
+    OffersChoice,
     OtherEvent,
     Place,
     Provider,
     Reaction,
     StatusUpdate,
     UnreadableBody,
+    UnreadableMessage,
     clean_code,
 )
 from app.domain.communication.keywords import Normalizer, detect
@@ -151,23 +157,37 @@ def _apply(
 
     parsed = adapter.parse(delivery.body)
     complete = parsed.complete
+    news: set[str] = set()
+    lost = 0
     for event in parsed.events:
         if event.place != place:
             continue
-        # C4: news without a number is recognised, and applied by a later milestone.
+        if isinstance(event, AccountNews):
+            news.add(event.about)
+            continue
+        if isinstance(event, UnreadableMessage):
+            lost += 1
+            continue
         applied = owner.account_id is not None and _apply_event(
-            conn, tenant_id, owner.account_id, event, delivery, normalize
+            conn, tenant_id, owner.account_id, event, delivery, normalize, adapter
         )
         complete = applied and complete
+    if news:
+        _ask_about(conn, tenant_id, place, delivery.app_id, news)
     conn.execute(
         text("""
         UPDATE inbound_event_parts
         SET state = 'processed', processed_at = now(), parse_complete = :complete,
-            process_error = NULL
+            process_error = NULL, unreadable_messages = :lost
         WHERE tenant_id = :t AND id = :id
         """),
-        {"t": tenant_id, "id": part_id, "complete": complete},
+        {"t": tenant_id, "id": part_id, "complete": complete and not lost, "lost": lost},
     )
+    if lost:  # 023 P9: nobody sees them in a conversation.
+        logger.warning(
+            "messages could not be read",
+            extra={"tenant_id": tenant_id, "part_id": part_id, "row_count": lost},
+        )
     _settle(conn, delivery.id)
 
 
@@ -191,6 +211,7 @@ def _apply_event(
     event: ChannelEvent,
     delivery: Any,
     normalize: Normalizer,
+    adapter: ChannelAdapter,
 ) -> bool:
     """P6: True when the event was applied and found what it needed."""
     match event:
@@ -200,9 +221,38 @@ def _apply_event(
             return _reaction(conn, tenant_id, account_id, event, delivery)
         case StatusUpdate():
             _status(conn, tenant_id, account_id, event)
+            if event.status == "failed" and event.error_code is not None:
+                # 023 sending.md E4: the same as if the answer had said so.
+                follow_up(conn, tenant_id, account_id, adapter.follows(event.error_code))
             return True
-        case OtherEvent():
+        case IdentityChange():
+            at = min(event.occurred_at, delivery.received_at)
+            return change_addresses(conn, tenant_id, account_id, event.former, event.current, at)
+        case OffersChoice():
+            at = min(event.occurred_at, delivery.received_at)
+            choose_offers(conn, tenant_id, account_id, event, delivery.id, at)
+            return True
+        case AccountNews() | OtherEvent() | UnreadableMessage():
             return False
+
+
+def _ask_about(
+    conn: Connection, tenant_id: TenantId, place: Place, app_id: int | None, news: set[str]
+) -> None:
+    """W2: news is a reason to ask Meta, with the app that signed it. It changes nothing itself."""
+    connections = conn.scalars(
+        text("""
+        SELECT c.id FROM whatsapp_connections c
+        JOIN whatsapp_accounts w ON w.tenant_id = c.tenant_id AND w.id = c.whatsapp_account_id
+        WHERE c.tenant_id = :t AND w.waba_id = :waba AND c.app_id = :app
+          AND c.ended_at IS NULL AND c.token_id IS NOT NULL
+        ORDER BY c.id
+        """),
+        {"t": tenant_id, "waba": place.business_account, "app": app_id},
+    ).all()
+    for connection_id in connections:
+        for kind in sorted(news):
+            ask(conn, tenant_id, connection_id, kind)
 
 
 def _message(
@@ -232,17 +282,18 @@ def _message(
     )
     message_id = _store_message(
         conn, tenant_id, account_id, conversation_id, message.provider_message_id, message.kind,
-        message.text, quoted, at, delivery,
+        message.text, quoted, at, delivery, message.unsupported_type,
     )  # fmt: skip
     for file in message.files:
         conn.execute(
             text("""
             INSERT INTO message_attachments (tenant_id, message_id, provider_media_id, mime_type,
-                                             size_bytes, sha256)
-            VALUES (:t, :m, :media, :mime, :size, :sha256)
+                                             size_bytes, sha256, file_name)
+            VALUES (:t, :m, :media, :mime, :size, :sha256, :name)
             """),
             {"t": tenant_id, "m": message_id, "media": file.provider_media_id,
-             "mime": file.mime_type, "size": file.size_bytes, "sha256": file.sha256},
+             "mime": file.mime_type, "size": file.size_bytes, "sha256": file.sha256,
+             "name": file.name},
         )  # fmt: skip
     conn.execute(
         text("""
@@ -260,57 +311,29 @@ def _message(
         """),
         {"t": tenant_id, "thread": writer.thread_id, "at": at},
     )
-    if message.kind == "text":
-        _stop_or_start(
-            conn, tenant_id, account_id, writer, conversation_id, message_id, at,
-            detect(message.text, normalize),
+    if message.kind in ("text", "button"):
+        stop_or_start(
+            conn, tenant_id, account_id, writer, detect(message.text, normalize),
+            Said(message_id, conversation_id, at, _button_of(conn, tenant_id, message, quoted)),
         )  # fmt: skip
     return known and (message.reply_to is None or quoted is not None)
 
 
-def _stop_or_start(
-    conn: Connection,
-    tenant_id: TenantId,
-    account_id: int,
-    writer: Writer,
-    conversation_id: int,
-    message_id: int,
-    at: datetime,
-    word: str | None,
-) -> None:
-    """Policy K4, K5: in the step that stores the message, with the message as its proof."""
-    if word is None:
-        return
-    if word == "start" and not _stopped(conn, tenant_id, account_id, writer.contact_id):
-        return
-    action, purposes = (
-        ("opt_out", ("service", "utility", "marketing"))
-        if word == "stop"
-        else ("opt_in", ("service", "utility"))
+def _button_of(
+    conn: Connection, tenant_id: TenantId, message: InboundMessage, quoted: int | None
+) -> str | None:
+    """K8: the purpose of our message whose button this is."""
+    if message.kind != "button":
+        return None
+    purpose: str | None = conn.scalar(
+        text("""
+        SELECT o.purpose FROM messages m
+        JOIN outbound_messages o ON o.tenant_id = m.tenant_id AND o.id = m.outbound_message_id
+        WHERE m.tenant_id = :t AND m.id = :m
+        """),
+        {"t": tenant_id, "m": quoted},
     )
-    for purpose in purposes:
-        conn.execute(
-            text("""
-            SELECT record_consent(:t, :contact, :account, :purpose, :action, 'keyword',
-                                  :evidence, :at, NULL, :conversation)
-            """),
-            {"t": tenant_id, "contact": writer.contact_id, "account": account_id,
-             "purpose": purpose, "action": action, "evidence": f"message:{message_id}", "at": at,
-             "conversation": conversation_id},
-        )  # fmt: skip
-
-
-def _stopped(conn: Connection, tenant_id: TenantId, account_id: int, contact_id: int) -> bool:
-    return bool(
-        conn.scalar(
-            text("""
-            SELECT action = 'opt_out' FROM contact_consent_current
-            WHERE tenant_id = :t AND channel_account_id = :a AND contact_id = :c
-              AND purpose = 'service'
-            """),
-            {"t": tenant_id, "a": account_id, "c": contact_id},
-        )
-    )
+    return purpose or "unknown"
 
 
 def _reaction(
@@ -371,19 +394,22 @@ def _store_message(
     reply_to: int | None,
     at: datetime,
     delivery: Any,
+    unsupported_type: str | None = None,
 ) -> int:
     return int(
         conn.execute(
             text("""
             INSERT INTO messages (tenant_id, conversation_id, channel_account_id, direction,
                                   provider_message_id, kind, text, reply_to_message_id,
-                                  provider_ts, received_at, origin, inbound_event_id)
+                                  provider_ts, received_at, origin, inbound_event_id,
+                                  unsupported_type)
             VALUES (:t, :c, :a, 'in', :p, :kind, :content, :reply_to, :at, :received, 'customer',
-                    :event)
+                    :event, :unsupported)
             RETURNING id
             """),
             {"t": tenant_id, "c": conversation_id, "a": account_id, "p": provider_message_id,
              "kind": kind, "content": content, "reply_to": reply_to, "at": at,
-             "received": delivery.received_at, "event": delivery.id},
+             "received": delivery.received_at, "event": delivery.id,
+             "unsupported": unsupported_type},
         ).scalar_one()
     )  # fmt: skip

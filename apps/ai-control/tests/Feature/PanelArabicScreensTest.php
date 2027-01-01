@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ChannelNumberDetails;
 use App\Filament\Pages\Channels;
 use App\Filament\Pages\Labelling;
 use App\Filament\Pages\LabelRoundDetails;
@@ -9,6 +10,7 @@ use App\Filament\Pages\LabelRounds;
 use App\Filament\Pages\LiveAttentionQueue;
 use App\Filament\Pages\MetaAppDetails;
 use App\Filament\Pages\MetaApps;
+use App\Filament\Pages\WhatsappAccountDetails;
 use App\Filament\Resources\Incidents\Pages\ListIncidents;
 use App\Filament\Resources\Incidents\Support\IncidentDisplay;
 use App\Filament\Resources\Moderators\Pages\CreateModerator;
@@ -100,17 +102,30 @@ class PanelArabicScreensTest extends TestCase
     /** PF-M4b T1449 (FR-1440): with everything on them, the three pages keep only Meta's own words in Latin letters. */
     public function test_the_channel_screens_have_no_english_left_in_arabic(): void
     {
-        $this->emptyChannelStatus();
         $superAdmin = $this->signInAsSuperAdmin();
         $shared = $this->app_(null, $superAdmin, 'مشترك');
         app(MetaAppService::class)->give($superAdmin, $shared, $this->tenant());
         $app = $this->app_($this->tenant(), $superAdmin, 'تطبيقنا');
         app(SecretService::class)->set($superAdmin, $this->tenant(), $app, 'another-value', leaked: false);
-        $token = app(ChannelService::class)->addToken($superAdmin, $this->tenant(), $app->id, 'token-value', now()->addDays(3)->format('Y-m-d'));
+        $token = app(ChannelService::class)->addToken($superAdmin, $this->tenant(), $app->id, 'token-value');
+        $this->changeRow('channel_tokens', $token->id, [
+            'checked_secret_id' => VaultSecret::where('token_id', $token->id)->sole()->id, 'checked_at' => $this->ago(60), 'expires_at' => $this->ago(-3 * 86400),
+        ]);
         $account = $this->account($superAdmin, $this->tenant(), $app, 'الحساب', $token->id);
         app(ChannelService::class)->connect($superAdmin, $this->tenant(), $account->id, $shared->id, null);
         $this->account($this->managerOf($this->tenant()), $this->tenant(), $shared, 'ينتظر');
-        $number = $this->number($superAdmin, $this->tenant(), $account, 'القبول');
+        $number = $this->number($superAdmin, $this->tenant(), $this->connectIt($superAdmin, $account), 'القبول');
+        $this->metaAnswers($account, ['subscribed' => false, 'tried_at' => $this->ago(30), 'tried_code' => 'no_answer', 'blocked_reason' => 'account_restricted', 'blocked_since' => $this->ago(60)], ago: 60);
+        $this->metaLists($account, $number->external_id, ['registered' => false, 'verified_name' => 'اسم في ميتا', 'status' => null]);
+        $this->metaLists($account, more: ['verified_name' => 'رقم آخر', 'status' => null, 'quality' => 'RED']);
+        // T1571: the templates, the limit, the warnings and the last day of a number.
+        foreach (range(1, 55) as $i) {
+            $this->writeRow('message_templates', [
+                'tenant_id' => $this->tenant()->id, 'whatsapp_account_id' => $account->id, 'meta_template_id' => $this->metaId(), 'name' => "0{$i}",
+                'language' => 'ar', 'category' => 'other', 'content_hash' => hash('sha256', "{$i}"), 'status' => 'APPROVED', 'quality' => 'GREEN',
+                'components' => [['type' => 'BODY', 'text' => 'نص القالب']],
+            ]);
+        }
         $counts = ['signatures_refused_1h' => 1, 'unreadable_1h' => 1, 'last_delivery_at' => now(), 'unknown_account_7d' => 1, 'unowned_kept' => 1];
         $this->addressStatus($app->mainAddress->id, more: $counts);
         $this->addressStatus($shared->mainAddress->id, age: 900, more: $counts);
@@ -118,16 +133,24 @@ class PanelArabicScreensTest extends TestCase
 
         foreach ([
             Livewire::test(Channels::class)->html(),
-            Livewire::test(Channels::class)->mountAction(TestAction::make('number_steps')->arguments(['number' => $number->id]))->getMountedActionModalHtml(),
+            // Amended by CM-M2 (2026-12-30), FR-1562: the two new pages, and the questions of their acts.
+            Livewire::test(ChannelNumberDetails::class, ['number' => (string) $number->id])->html(),
+            Livewire::test(WhatsappAccountDetails::class, ['account' => (string) $account->id])->html(),
+            ...array_map(fn (string $action): string => Livewire::test(Channels::class)->mountAction(TestAction::make($action)->arguments([
+                'number' => $number->id, 'account' => $account->id, 'waba_id' => $account->waba_id, 'address' => $app->mainAddress->id, 'on' => false,
+                'connection' => $account->connections()->where('for_sending', true)->sole()->id,
+            ]))->getMountedActionModalHtml(), ['register_number', 'switch_sending', 'switch_receiving', 'connect_account', 'subscribe_again']),
             Livewire::test(MetaApps::class)->html(),
             Livewire::test(MetaAppDetails::class, ['app' => (string) $shared->id])->html(),
         ] as $html) {
-            $html = str_replace([$app->mainAddress->url(), $shared->mainAddress->url(), $superAdmin->name, $this->tenant()->name, ...VaultSecret::pluck('fingerprint')], '', $html);
+            $html = str_replace([$app->mainAddress->url(), $shared->mainAddress->url(), $superAdmin->name, $number->timezone, $this->tenant()->name, ...VaultSecret::pluck('fingerprint')], '', $html);
             // Alpine's attributes hold code with ">" in it, so the attributes go first.
             $html = preg_replace(['~<!--.*?-->~s', '~\s[\w:.@-]+="[^"]*"~s'], ' ', $html);
             $text = preg_replace('~<(script|style|svg)\b.*?</\1>|<[^>]*>~s', ' ', $html);
             preg_match_all('~[A-Za-z]{2,}~', html_entity_decode($text), $latin);
-            $this->assertSame([], array_values(array_diff(array_unique($latin[0]), ['Meta', 'WABA', 'ID', 'Messaging', 'account', 'WhatsApp', 'Configuration', 'Verify', 'and', 'save', 'System', 'User'])));
+            $this->assertSame([], array_values(array_diff(array_unique($latin[0]), ['Meta', 'WABA', 'ID', 'Messaging', 'account', 'WhatsApp', 'Configuration', 'Verify', 'and', 'save', 'System', 'User', 'PIN',
+                // Amended by CM-M2 (2026-12-30): the name of Meta's page in a warning (R4), and Meta's words for a template (R8).
+                'Business', 'Support', 'Home', 'ar', 'APPROVED', 'OTHER'])));
         }
     }
 

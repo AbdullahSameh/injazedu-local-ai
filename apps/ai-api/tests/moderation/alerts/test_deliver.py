@@ -426,14 +426,15 @@ class _Capture(logging.Handler):
 
 async def test_no_log_line_carries_the_words(
     alert_session_factory, scripted_telegram: ScriptedTelegram, destination_chat: Chat,
-    question_alert, monkeypatch: pytest.MonkeyPatch,
+    question_alert, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
     # Captured on the module's own logger: elsewhere in the suite a logging configuration may
     # stop propagation or disable existing loggers, which would leave `caplog` empty.
     module_logger = logging.getLogger(alert_delivery.__name__)
     capture = _Capture()
     monkeypatch.setattr(module_logger, "disabled", False)
-    monkeypatch.setattr(module_logger, "level", logging.DEBUG)
+    # Not the attribute: a logger remembers what it skipped.
+    caplog.set_level(logging.DEBUG, logger=module_logger.name)
     module_logger.addHandler(capture)
     alert_id, _ = await question_alert()
     scripted_telegram.script("sendMessage", httpx.ConnectError("refused"))

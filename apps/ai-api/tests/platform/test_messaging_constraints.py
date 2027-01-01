@@ -50,6 +50,7 @@ BAD = [
     ("contact_consents", "purpose = 'everything'"),
     ("contact_consents", "action = 'maybe'"),
     ("contact_consents", "source = 'agent'"),  # Without a person.
+    ("contact_consents", "source = 'rumour'"),
     ("contact_consents", "evidence_ref = 'they said so on the phone'"),
     ("conversations", "status = 'closed'"),
     ("conversations", "status = 'resolved'"),  # Without a time.

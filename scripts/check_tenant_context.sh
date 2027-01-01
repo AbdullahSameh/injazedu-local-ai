@@ -40,7 +40,7 @@ fi
 
 # Rule c (C4): a Dramatiq actor outside the legacy modules takes tenant_id as its first parameter.
 # The legacy list is what exists at revision 0015 and only shrinks (PF-M7). CM-M1 and PF-M4b added
-# one exception each, by file and name.
+# one exception each, and CM-M2 two, by file and name.
 if ! python3 -I - "$PY_APP/workers/tasks" <<'PYEOF'
 import ast
 import sys
@@ -50,9 +50,13 @@ tasks = Path(sys.argv[1])
 LEGACY = {tasks / "moderation", tasks / "retention.py", tasks / "diagnostics.py"}
 # CM-M1 (specs/020 EC-7): the one task that finds the organisation, and hands the work out with it.
 # PF-M4b (specs/022 D-PF-146): the secrets of every organisation, and of the platform, which has none.
+# CM-M2 (specs/023 plan): what is due at Meta for each organisation, and leftovers on the disk, which
+# belong to none.
 FINDS_THE_TENANT = {
     (tasks / "channels.py", "dispatch_channel_work"),
     (tasks / "channels.py", "vault_upkeep"),
+    (tasks / "channels.py", "channel_upkeep"),
+    (tasks / "channels.py", "tidy_files"),
 }
 
 

@@ -100,6 +100,9 @@ forms of alef do not matter: "Stop!", "STOP" and "ايقاف" all count; "stop s
 
 The spelling "الرسايل" counts as "الرسائل".
 
+*Amended by CM-M2 (2026-12-31), decided by the operator: "stop", "unsubscribe", "opt out" and «إيقاف» alone stop the offers only, and the customer is asked once. "Stop all", «إيقاف الكل» and «إيقاف الرسائل» stop everything.
+"Stop offers" and «إيقاف العروض» are new. 023 FR-1563…FR-1566, `contracts/messaging-policy.md` K8…K12.*
+
 ## Provenance: what this milestone changes, and what it keeps
 
 - **New:**
@@ -377,6 +380,8 @@ No automatic message and no template reaches them, until they write "استئن�
 **Contacts and conversations (E1, E4; EC-5, EC-11)**
 - **FR-1207** A person is found by any of their addresses on that account, the strongest first (WhatsApp's own id, then the
   WhatsApp number, then the phone). New addresses are added to them. Contacts are never merged automatically.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/receiving.md` I: on WhatsApp a phone number never joins two WhatsApp IDs. If it comes with another ID,
+  it belongs to somebody else from then on, unless WhatsApp announced the change.*
 - **FR-1208** One person on one account has one thread. A thread has at most one unresolved conversation; the database refuses a
   second.
 - **FR-1209** A customer's message reopens a conversation resolved within the account's reopening time (72 hours unless changed),
@@ -408,6 +413,8 @@ No automatic message and no template reaches them, until they write "استئن�
 **Rules (E2; EC-2, EC-3)**
 - **FR-1222** P1, P4, P5, P13 and P14 are built exactly as worded above, as `policy_v1`: the same facts always give the same
   answer. A changed rule is a new version. An agent's reply within the 24 hours never needs a consent (EC-3).
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/sending.md` R: `policy_v2` decides now, with P2, P3, P6, P8 and P9 as well. `policy_v1` stays as it is,
+  for the decisions that name it.*
 - **FR-1223** Every answer is recorded with its version, all its codes and the facts, without text.
 - **FR-1224** The end of the 24 hours is worked out in one place, for the panel and the rules.
 - **FR-1225** Until their milestones, AI, workflow, broadcast, greeting and away messages are refused by P13. The one confirmation
@@ -419,6 +426,8 @@ No automatic message and no template reaches them, until they write "استئن�
 - **FR-1227** A stop is stored with the message, in the same step, for service, utility and marketing, with that message as its
   proof. A start is stored for service and utility, only if service is stopped.
 - **FR-1228** Consents are only added. The latest by the customer's own time holds, for each contact, account and purpose.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/receiving.md` S: the latest holds for the person in the whole organisation, and no longer for one
+  number.*
 
 **The channel contract (E3; EC-15)**
 - **FR-1229** One contract covers every channel: signature and handshake, reading a delivery without side effects, sending with

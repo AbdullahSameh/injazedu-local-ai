@@ -149,9 +149,19 @@ class VaultTest extends TestCase
             SQL);
     }
 
+    /** CM-M2 T1514, D-CM-40: `app/infrastructure/vault.py` sealed this for the public half of the worker's test key. */
+    public function test_what_python_sealed_is_the_same_kind_of_box(): void
+    {
+        $sealed = 'c467ed6b5ca2c748f1c52e9a09861656bfa48532bfb8075513b495b562db88776bb39232'
+            .'63a741b3d72973119ebca37245c8d6dc4dca5acb1bd48a2afd343bda5f1464c7032f8781';
+        $this->assertSame('sealed by Python: worker', sodium_crypto_box_seal_open(sodium_hex2bin($sealed), $this->testKeyPair('worker')));
+    }
+
     public function test_the_fingerprint(): void
     {
         $this->assertSame(substr(hash('sha256', 'value-1'), 0, 8), Vault::fingerprint('value-1'));
+        // CM-M2 T1514: Python's `test_the_fingerprint_is_the_panels` has the same value.
+        $this->assertSame('50d6517a', Vault::fingerprint('planted-value-4711'));
         $app = $this->app_($this->tenant());
         $secret = VaultSecret::where('app_id', $app->id)->firstOrFail();
         $this->assertMatchesRegularExpression('/\A[0-9a-f]{8}\z/', $secret->fingerprint);

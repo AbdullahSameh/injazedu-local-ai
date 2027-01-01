@@ -21,6 +21,7 @@ from sqlalchemy import Connection, text
 # Amended by PF-M4b (2026-12-28), data-model §1…§3: a Meta app may serve several organisations, a
 # stranger's call to a webhook address names none, and the vault's keys and sealed values are read
 # only by the two services that hold a private key.
+# Amended by CM-M2 (2026-12-30), data-model §1: the load of an app, which may serve several.
 PLATFORM_TABLES = frozenset(
     {
         "alembic_version",
@@ -28,6 +29,7 @@ PLATFORM_TABLES = frozenset(
         "capability_roles",
         "features",
         "inbound_events",
+        "meta_app_load",
         "meta_apps",
         "model_profiles",
         "model_runs",
@@ -97,6 +99,11 @@ GLOBAL_KEYS: Mapping[str, str] = {
     "uq_whatsapp_account_confirmed": (
         "FR-1406, MTD-03, D-PF-161: a confirmed WhatsApp account is one organisation's for ever."
     ),
+    # CM-M2 (2026-12-30).
+    "uq_channel_number_confirmed": (
+        "FR-1506: a number that Meta lists belongs to one organisation until that one disconnects"
+        " it."
+    ),
     "uq_inbound_event_part": (
         "D-PF-154: a place of a delivery goes to one organisation, and to it once."
     ),
@@ -145,15 +152,10 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ("channel_accounts", "external_id"): (
         "The provider's id of the organisation's own number, Page or bot."
     ),
-    ("channel_accounts", "waba_id"): (
-        "The provider's id of the organisation's own business account."
-    ),
     ("channel_accounts", "display_name"): (
         "The organisation's own name for its number. Configuration."
     ),
     ("channel_accounts", "status"): "Closed vocabulary (CHECK active, paused, ...).",
-    ("channel_accounts", "quality_rating"): "A rating word of the provider (CM-M2).",
-    ("channel_accounts", "messaging_tier"): "A tier word of the provider (CM-M2).",
     ("channel_accounts", "timezone"): "A time zone name. Configuration.",
     ("contact_identities", "kind"): "Closed vocabulary (CHECK wa_bsuid, wa_id, phone, ...).",
     ("contact_identities", "value_hash"): "Generated from `value`, and empty once the value is.",
@@ -177,17 +179,11 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ),
     ("message_attachments", "mime_type"): "A media type.",
     ("message_attachments", "sha256"): "A hash of the file.",
-    ("message_attachments", "storage_key"): (
-        "Our own path of the file. CM-M2 registers the media class."
-    ),
     ("message_attachments", "download_state"): "Closed vocabulary (CHECK pending, stored, ...).",
     ("message_attachments", "last_error"): "A code (CHECK), never a sentence.",
     ("outbound_messages", "origin"): "Closed vocabulary (CHECK agent, auto_fixed, ...).",
     ("outbound_messages", "purpose"): "Closed vocabulary (CHECK service, utility, marketing).",
     ("outbound_messages", "kind"): "Closed vocabulary (CHECK text, media, template).",
-    ("outbound_messages", "media_storage_key"): (
-        "Our own path of the file. CM-M2 registers the media class."
-    ),
     ("outbound_messages", "media_mime_type"): "A media type.",
     ("outbound_messages", "send_state"): "Closed vocabulary (CHECK queued, sending, ...).",
     ("outbound_messages", "delivery_state"): "Closed vocabulary (CHECK none, sent, ...).",
@@ -210,11 +206,11 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ("message_templates", "name"): "The organisation's template. Configuration.",
     ("message_templates", "language"): "A language code.",
     ("message_templates", "category"): "Closed vocabulary (CHECK utility, marketing, ...).",
-    ("message_templates", "status"): "A status word of the provider (CM-M2).",
+    ("message_templates", "status"): "A status word of the provider, as a code (CHECK).",
     ("message_templates", "components"): (
         "The organisation's template text, with placeholders. Configuration."
     ),
-    ("message_templates", "quality"): "A rating word of the provider (CM-M2).",
+    ("message_templates", "quality"): "A rating word of the provider, as a code (CHECK).",
     ("labels", "name"): "The organisation's label. Configuration.",
     ("labels", "color"): "A colour name. Configuration.",
     ("quick_replies", "title"): "The organisation's saved answer. Configuration.",
@@ -239,6 +235,41 @@ KEPT_COLUMNS: Mapping[tuple[str, str], str] = {
     ),
     ("inbound_event_parts", "state"): "Closed vocabulary (CHECK pending, processed, ...).",
     ("inbound_event_parts", "process_error"): "A code (CHECK), never a sentence.",
+    # CM-M2 (2026-12-30), data-model §6: Meta's codes, and what the organisation itself has written
+    # in Meta: its numbers, names and templates. A customer's file and its name are registered.
+    ("contact_identities", "retired_reason"): "Closed vocabulary (CHECK changed, taken).",
+    ("messages", "unsupported_type"): "A type word of the provider, as a code (CHECK).",
+    ("outbound_messages", "provider_media_id"): (
+        "The provider's id of our own file. It expires with the file there."
+    ),
+    ("outbound_messages", "waiting_rule"): "A rule code named by code (CHECK).",
+    ("message_templates", "meta_template_id"): "The provider's id of the template.",
+    ("message_templates", "value_form"): "Closed vocabulary (CHECK positional, named, none).",
+    ("message_templates", "content_hash"): "A hash of the organisation's own template.",
+    ("channel_tokens", "renewal_code"): "A code (CHECK), never a sentence.",
+    ("meta_questions", "kind"): "Closed vocabulary (CHECK connection, subscribe, ...).",
+    ("meta_questions", "code"): "A code (CHECK), never a sentence.",
+    ("meta_questions", "details"): "Codes only (CHECK), for example the missing rights.",
+    ("meta_questions", "sealed_pin"): (
+        "Sealed for the worker, and emptied before the call (CHECK, D-CM-49)."
+    ),
+    ("meta_connection_state", "waba_id"): (
+        "The provider's id of the organisation's own business account."
+    ),
+    ("meta_connection_state", "code"): "A code (CHECK), never a sentence.",
+    ("meta_connection_state", "tried_code"): "A code (CHECK), never a sentence.",
+    ("meta_connection_state", "name"): "The organisation's own name for its account in Meta.",
+    ("meta_connection_state", "ownership_type"): "A word of the provider, as a code (CHECK).",
+    ("meta_connection_state", "review_status"): "A word of the provider, as a code (CHECK).",
+    ("meta_connection_state", "verification_status"): "A word of the provider, as a code (CHECK).",
+    ("meta_connection_state", "blocked_reason"): "A code (CHECK), never a sentence.",
+    ("meta_numbers", "external_id"): "The provider's id of the organisation's own number.",
+    ("meta_numbers", "display_phone"): "The organisation's own phone number.",
+    ("meta_numbers", "verified_name"): "The organisation's own name for its number in Meta.",
+    ("meta_numbers", "status"): "A word of the provider, as a code (CHECK).",
+    ("meta_numbers", "host_platform"): "A word of the provider, as a code (CHECK).",
+    ("meta_numbers", "quality"): "Closed vocabulary (CHECK GREEN, YELLOW, RED, UNKNOWN).",
+    ("meta_numbers", "blocked_reason"): "A code (CHECK), never a sentence.",
 }
 
 RUNTIME_ROLES = ("ai_app", "ai_control")

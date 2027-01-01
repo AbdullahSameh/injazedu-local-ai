@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChannelNumber;
 use App\Models\LabelRound;
 use App\Models\MetaApp;
 use App\Models\Moderator;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\ChannelService;
 use App\Services\MetaAppService;
 use App\Services\SecretService;
+use Filament\Navigation\NavigationManager;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\SeedsAuditEvents;
@@ -60,14 +62,19 @@ class PanelQueryBudgetTest extends TestCase
 
     private const EXTRA = 12;
 
-    /** PF-M3.2 T1031 (FR-1028, D-PF-95): the queries of each new screen, everything included, as measured on 2026-12-24. */
-    private const NEW = ['system-health' => 11, 'system-audit-history' => 16, 'audit-history' => 17];
+    /** PF-M3.2 T1031 (FR-1028, D-PF-95): the queries of each new screen, everything included, as measured on 2026-12-24.
+     *  Amended by CM-M2 (2026-12-30), 023 P7: the menu is counted too, here and below, with the one query for its red number (R4). */
+    private const NEW = ['system-health' => 15, 'system-audit-history' => 20, 'audit-history' => 19];
 
     /** DE-M1a T1136 (FR-1134): the three labelling screens, everything included, as measured on 2026-12-25. */
-    private const LABELLING = ['labelling' => 18, 'label-rounds' => 15, 'label-rounds/1' => 18];
+    private const LABELLING = ['labelling' => 19, 'label-rounds' => 16, 'label-rounds/1' => 19];
 
-    /** PF-M4b T1449 (SC-1412): the three channel screens, everything included, as measured on 2026-12-28. */
-    private const CHANNELS = ['channels' => 24, 'meta-apps' => 14, 'meta-apps/:app' => 19];
+    /**
+     * PF-M4b T1449 (SC-1412): the channel screens, everything included, as measured on 2026-12-28. Amended by CM-M2 (2026-12-30),
+     * 023 P7: Channels has five more (the questions, the answers, Meta's numbers, the people of a day, how much each own app sends), a platform app's
+     * page the last of them too, and "Meta apps" two less.
+     */
+    private const CHANNELS = ['channels' => 30, 'meta-apps' => 16, 'meta-apps/:app' => 24, 'channels/numbers/:number' => 31, 'channels/accounts/:account' => 29];
 
     private mixed $warmed = null;
 
@@ -76,6 +83,8 @@ class PanelQueryBudgetTest extends TestCase
     {
         // The first page of a session also writes the audit event for opening an organisation (D8): not a per-page cost.
         $this->warmed ??= $this->get('/admin/injazedu');
+        // In a browser each page builds its menu anew. A test would keep the first one, and its red number would cost nothing (CM-M2).
+        $this->app->forgetInstance(NavigationManager::class);
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->get('/admin/injazedu/'.$screen)->assertOk();
@@ -199,18 +208,21 @@ class PanelQueryBudgetTest extends TestCase
 
     public function test_the_channel_screens_cost_what_was_measured_and_not_more_with_more_rows(): void
     {
-        $this->emptyChannelStatus();
         $superAdmin = $this->signInAsSuperAdmin();
         $this->get('/admin/injazedu/alert-rules')->assertOk();
         $shared = $this->app_(null, $superAdmin, 'Shared app');
         app(MetaAppService::class)->give($superAdmin, $shared, $this->tenant());
-        $measure = function (int $rows) use ($superAdmin, $shared): array {
+        $number = null;
+        $measure = function (int $rows) use ($superAdmin, $shared, &$number): array {
             for ($i = 0; $i < $rows; $i++) {
-                $this->addChannel($superAdmin, $shared);
+                $added = $this->addChannel($superAdmin, $shared);
+                $number ??= $added;
+                $this->number($superAdmin, $this->tenant(), $number->account, "Another {$added->id}");
+                $this->metaLists($number->account);
             }
             $counts = [];
             foreach (array_keys(self::CHANNELS) as $screen) {
-                $counts[$screen] = $this->queriesOf(str_replace(':app', (string) $shared->id, $screen));
+                $counts[$screen] = $this->queriesOf(strtr($screen, [':app' => $shared->id, ':number' => $number->id, ':account' => $number->whatsapp_account_id]));
             }
 
             return $counts;
@@ -225,7 +237,7 @@ class PanelQueryBudgetTest extends TestCase
     }
 
     /** An own app with its address, both secrets and a former one, a token, an account through two apps, another that waits, and a number. */
-    private function addChannel(User $superAdmin, MetaApp $shared): void
+    private function addChannel(User $superAdmin, MetaApp $shared): ChannelNumber
     {
         $manager = $this->managerOf($this->tenant());
         $app = $this->app_($this->tenant(), $manager);
@@ -234,10 +246,13 @@ class PanelQueryBudgetTest extends TestCase
         $account = $this->account($superAdmin, $this->tenant(), $app, token: $token->id);
         app(ChannelService::class)->connect($manager, $this->tenant(), $account->id, $shared->id, null);
         $this->account($manager, $this->tenant(), $shared, 'Waiting');
-        $this->number($manager, $this->tenant(), $account);
+        $number = $this->number($manager, $this->tenant(), $account);
+        $this->metaAnswers($account);
         $this->addressStatus($app->mainAddress->id);
         $this->app_(null, $superAdmin, 'Another shared one');
         app(MetaAppService::class)->give($superAdmin, $shared, $this->anotherTenant());
+
+        return $number;
     }
 
     private function anotherTenant(): Tenant

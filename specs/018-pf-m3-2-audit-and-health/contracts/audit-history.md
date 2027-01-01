@@ -32,6 +32,8 @@ The labels (G, W, S, F, E, N, L) are local to this contract. It extends 017's `c
 - **S4** An action with no definition is shown as its key, and nothing else of the row is shown.
 - **S5** For `role.created`, `role.changed` and `role.reset`, a second line names the permissions added and removed, as
   the Roles screen does.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/channels-panel.md` H: the group Channels has more actions, some of them written by the worker, and two
+  new kinds of value: a reason and a kind of message.*
 
 *Amended by PF-M4b (2026-12-28): a group Channels with 28 actions, and three new kinds of value for metadata: a fingerprint, a kind of secret and a
 reader (022 `contracts/channels-panel.md` H).*

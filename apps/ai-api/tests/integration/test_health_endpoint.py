@@ -42,6 +42,8 @@ _ALL_COMPONENTS = {
     "messaging",
     # PF-M4a (2026-12-27), 021 Ingress H1.
     "ingress",
+    # CM-M2 (2026-12-30), 023 Panel S1.
+    "files",
 }
 
 
@@ -344,6 +346,7 @@ async def test_the_answer_keeps_its_keys_and_their_order(
         "ingress",
         "telegram_ingestion",
         "messaging",
+        "files",
     ]
     for name, component in body["components"].items():
         assert list(component) == [
@@ -358,4 +361,5 @@ async def test_the_answer_keeps_its_keys_and_their_order(
             "gateway_state",
             "ingress",
             "messaging",
+            "files",
         ], name

@@ -1,0 +1,337 @@
+{
+ "delivered": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "contacts": [
+        {
+         "profile": {
+          "name": "Pablo M.",
+          "username": "pablomorales"
+         },
+         "user_id": "US.13491208655302741918"
+        }
+       ],
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgASGBQzQUFERjg0NDEzNDdFODU3MUMxMAA=",
+         "recipient_user_id": "US.13491208655302741918",
+         "status": "delivered",
+         "timestamp": "1750030073"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "delivered_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "contacts": [
+        {
+         "parent_user_id": "US.ENT.11815799212886844830",
+         "profile": {
+          "name": "Pablo M.",
+          "username": "pablomorales"
+         },
+         "user_id": "US.13491208655302741918",
+         "wa_id": "16505551234"
+        }
+       ],
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgASGBQzQUFERjg0NDEzNDdFODU3MUMxMAA=",
+         "pricing": {
+          "billable": true,
+          "category": "marketing",
+          "pricing_model": "PMP",
+          "type": "regular"
+         },
+         "recipient_id": "16505551234",
+         "recipient_parent_user_id": "US.ENT.11815799212886844830",
+         "recipient_user_id": "US.13491208655302741918",
+         "status": "delivered",
+         "timestamp": "1750030073"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "delivered_3": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "contacts": [
+        {
+         "parent_user_id": "US.ENT.11815799212886844830",
+         "profile": {
+          "name": "Pablo M.",
+          "username": "pablomorales"
+         },
+         "user_id": "US.13491208655302741918"
+        }
+       ],
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgASGBQzQUFERjg0NDEzNDdFODU3MUMxMAA=",
+         "pricing": {
+          "billable": true,
+          "category": "marketing",
+          "pricing_model": "PMP",
+          "type": "regular"
+         },
+         "recipient_parent_user_id": "US.ENT.11815799212886844830",
+         "recipient_user_id": "US.13491208655302741918",
+         "status": "delivered",
+         "timestamp": "1750030073"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "delivered_4": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "contacts": [
+        {
+         "profile": {
+          "name": "Sheena Nelson"
+         },
+         "user_id": "US.13491208655302741918",
+         "wa_id": "16505551234"
+        }
+       ],
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "conversation": {
+          "id": "6ceb9d929c9bdc4f90e967a32f8639b4",
+          "origin": {
+           "type": "service"
+          }
+         },
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgARGBI3MTE5MjVBOTE3MDk5QUVFM0YA",
+         "pricing": {
+          "billable": true,
+          "category": "service",
+          "pricing_model": "CBP"
+         },
+         "recipient_id": "16505551234",
+         "recipient_user_id": "US.13491208655302741918",
+         "status": "delivered",
+         "timestamp": "1750263773"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "failed": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "errors": [
+          {
+           "code": 131049,
+           "error_data": {
+            "details": "In order to maintain a healthy ecosystem engagement, the message failed to be delivered."
+           },
+           "href": "/documentation/business-messaging/whatsapp/support/error-codes",
+           "message": "This message was not delivered to maintain healthy ecosystem engagement.",
+           "title": "This message was not delivered to maintain healthy ecosystem engagement."
+          }
+         ],
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgARGBI0QUQ2MjA4NEYyRkExNjMyREUA",
+         "recipient_id": "16505551234",
+         "status": "failed",
+         "timestamp": "1751142888"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "failed_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "errors": [
+          {
+           "code": 131049,
+           "error_data": {
+            "details": "In order to maintain a healthy ecosystem engagement, the message failed to be delivered."
+           },
+           "href": "/documentation/business-messaging/whatsapp/support/error-codes",
+           "message": "This message was not delivered to maintain healthy ecosystem engagement.",
+           "title": "This message was not delivered to maintain healthy ecosystem engagement."
+          }
+         ],
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgASGBQzQUFERjg0NDEzNDdFODU3MUMxMAA=",
+         "recipient_id": "16505551234",
+         "status": "failed",
+         "timestamp": "1750030073"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "sent": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "contacts": [
+        {
+         "profile": {
+          "name": "Pablo M."
+         },
+         "user_id": "US.13491208655302741918",
+         "wa_id": "16505551234"
+        }
+       ],
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "conversation": {
+          "expiration_timestamp": "1750116480",
+          "id": "72b14d6bd5407799e66f64d1b338e567",
+          "origin": {
+           "type": "marketing"
+          }
+         },
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgASGBQzQUFERjg0NDEzNDdFODU3MUMxMAA=",
+         "pricing": {
+          "billable": true,
+          "category": "marketing",
+          "pricing_model": "PMP",
+          "type": "regular"
+         },
+         "recipient_id": "16505551234",
+         "recipient_user_id": "US.13491208655302741918",
+         "status": "sent",
+         "timestamp": "1750030073"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ },
+ "sent_2": {
+  "entry": [
+   {
+    "changes": [
+     {
+      "field": "messages",
+      "value": {
+       "messaging_product": "whatsapp",
+       "metadata": {
+        "display_phone_number": "15550783881",
+        "phone_number_id": "106540352242922"
+       },
+       "statuses": [
+        {
+         "id": "wamid.HBgLMTY1MDM4Nzk0MzkVAgASGBQzQUFERjg0NDEzNDdFODU3MUMxMAA=",
+         "recipient_id": "16505551234",
+         "status": "sent",
+         "timestamp": "1750030073"
+        }
+       ]
+      }
+     }
+    ],
+    "id": "102290129340398"
+   }
+  ],
+  "object": "whatsapp_business_account"
+ }
+}

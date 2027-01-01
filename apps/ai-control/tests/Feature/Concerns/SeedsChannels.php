@@ -7,7 +7,9 @@ use App\Models\ChannelNumber;
 use App\Models\MetaApp;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\VaultSecret;
 use App\Models\WhatsappAccount;
+use App\Models\WhatsappConnection;
 use App\Services\ChannelRefused;
 use App\Services\ChannelService;
 use App\Services\MetaAppService;
@@ -25,6 +27,8 @@ use Livewire\Features\SupportTesting\Testable;
  */
 trait SeedsChannels
 {
+    use WritesForOthers;
+
     protected const APP_SECRET = 'planted-app-secret-4711';
 
     protected const ACCESS_TOKEN = 'planted-access-token-4712';
@@ -88,6 +92,10 @@ trait SeedsChannels
         if (isset($data['app_id'], $data['token_id'])) { // Choosing the app empties the choice of a token.
             $page->set('mountedActions.0.data.app_id', $data['app_id']);
             unset($data['app_id']);
+        }
+        if (isset($data['account'], $data['external_id'])) { // Choosing the account empties the choice of a number.
+            $page->set('mountedActions.0.data.account', $data['account']);
+            unset($data['account']);
         }
         $typed = [];
         foreach ($data as $field => $value) {
@@ -153,9 +161,68 @@ trait SeedsChannels
         return app(ChannelService::class)->addAccount($actor, $tenant, $name, $this->metaId(), $app->id, $token);
     }
 
+    /** One of Meta's list (CM-M2 FR-1505). Only a connected account takes a number (D-CM-79). */
     protected function number(User $actor, Tenant $tenant, WhatsappAccount $account, string $name = 'Support', ?string $id = null): ChannelNumber
     {
-        return app(ChannelService::class)->addNumber($actor, $tenant, $name, $id ?? $this->metaId(), $account->id, 'Asia/Riyadh');
+        if (! $account->refresh()->isConnected()) {
+            $this->connectIt($actor, $account);
+        }
+
+        return app(ChannelService::class)->addNumber($actor, $tenant, $name, $this->metaLists($account, $id), $account->id, 'Asia/Riyadh');
+    }
+
+    /** What the worker stores when Meta has answered about an account (CM-M2, 023 contracts/asking-meta.md A). */
+    protected function metaAnswers(WhatsappAccount $account, array $more = [], int $ago = 0, ?WhatsappConnection $through = null): void
+    {
+        $through ??= $account->connections()->whereNull('ended_at')->where('for_sending', true)->sole();
+        $this->writeRow('meta_connection_state', [
+            'tenant_id' => $account->tenant_id, 'connection_id' => $through->id,
+            'secret_id' => VaultSecret::where('token_id', $through->token_id)->current()->value('id'),
+            'waba_id' => $account->refresh()->waba_id, 'code' => 'ok', 'answered_at' => $at = $this->ago($ago), 'tried_at' => $at,
+            'tried_code' => $more['code'] ?? 'ok', 'name' => 'Name in Meta', 'subscribed' => true, ...$more,
+        ], 'tenant_id, connection_id');
+    }
+
+    /** Meta's list has this number, registered and in good order. Returns its ID. */
+    protected function metaLists(WhatsappAccount $account, ?string $id = null, array $more = []): string
+    {
+        $this->writeRow('meta_numbers', [
+            'tenant_id' => $account->tenant_id, 'whatsapp_account_id' => $account->id, 'external_id' => $id ??= $this->metaId(),
+            'display_phone' => '+966 50 000 0000', 'verified_name' => 'Verified name', 'status' => 'CONNECTED', 'host_platform' => 'CLOUD_API',
+            'quality' => 'GREEN', 'unlimited' => false, 'people_limit' => 1000, 'registered' => true, 'listed' => true, ...$more,
+        ], 'tenant_id, whatsapp_account_id, external_id');
+
+        return $id;
+    }
+
+    /** The worker has taken the question, and closed it. */
+    protected function metaAnswered(int $question, string $code, int $ago = 0, array $details = []): void
+    {
+        $this->changeRow('meta_questions', $question, [
+            'taken_at' => $this->ago($ago), 'answered_at' => $this->ago($ago), 'code' => $code, 'details' => $details,
+            'sealed_pin' => null, 'pin_key_id' => null,
+        ]);
+    }
+
+    /** The whole way: an access token, Meta's good answer, and a person who connects the account. */
+    protected function connectIt(User $actor, WhatsappAccount $account): WhatsappAccount
+    {
+        $tenant = Tenant::findOrFail($account->tenant_id);
+        $channels = app(ChannelService::class);
+        $connection = $account->connections()->whereNull('ended_at')->where('for_sending', true)->sole();
+        if ($connection->token_id === null) {
+            $token = $channels->addToken($actor, $tenant, $connection->app_id, self::ACCESS_TOKEN.$this->metaId());
+            $channels->chooseToken($actor, $tenant, $connection->id, $token->id);
+        }
+        $this->metaAnswers($account);
+        $channels->connectAccount($actor, $tenant, $account->id, $account->waba_id);
+
+        return $account->refresh();
+    }
+
+    protected function connectedAccount(User $actor, Tenant $tenant, MetaApp $app, string $name = 'Main account'): WhatsappAccount
+    {
+        return $this->connectIt($actor, $this->account($actor, $tenant, $app, $name));
     }
 
     /** The act is refused with this sentence, and leaves no event. */

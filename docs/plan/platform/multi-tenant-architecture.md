@@ -211,6 +211,9 @@ CREATE INDEX ix_conversations_tenant_status ON conversations (tenant_id, status,
    `inbound_events`, and nothing else (`0020`).
    **Amended by PF-M4b (2026-12-28)**. Two more for `ai_ingress`: the columns `app_id` and `address_id`, and SELECT on one view, `open_webhook_addresses`, which runs
    with its owner's rights and is the only such view (`0021`, 022 D-PF-140). For `ai_control`, UPDATE on `channel_accounts` became narrower.
+   **Amended by CM-M2 (2026-12-30)**. Two more, in `0022`: `ai_app`, the worker's login, may add an access token and its sealed value, only in the place of one that is in use
+   (022 D-PF-169; triggers of the vault check it); and `ai_ingress` one more column of `inbound_events`, `body_bytes`. `ai_control` gets the two switches that `0021` had kept
+   from it: receiving and sending.
 4. Every view over tenant tables is created `WITH (security_invoker = true)` (finding S12).
 5. Shared transitions are SQL functions (R-8), `SECURITY INVOKER` so RLS applies. Each takes `p_tenant_id` and
    asserts it equals the context. *Amended 2026-12-08:* the only `SECURITY DEFINER` functions are routing (§6.3)
@@ -337,7 +340,7 @@ exists yet. **PF-M5 makes it the definer function above.** The name and the answ
 | Knowledge: approve | ✓ | ✓ | per tenant setting | — | — |
 | AI rollout modes and thresholds | ✓ | ✓ | — | — | — |
 | Approve workflows and approved answers | ✓ | ✓ | — | — | — |
-| Broadcasts (CM-M8) | ✓ | ✓ | draft only | — | — |
+| Notifications and campaigns (CM-M8a) | ✓ | ✓ | draft only | — | — |
 | Exports and subject requests (PF-M6a: operator-run scripts at first) | ✓ | ✓ | — | — | — |
 | Audit log, usage | ✓ | ✓ | — | — | — |
 
@@ -502,6 +505,9 @@ until approved (R-11).
 | 12 | Staff accounts | `users`; `moderators.display_name` | Kept while employed | Deactivate, never delete, so acts stay attributed | Yes | None | **Approved** |
 | 13 | Evaluation sets | Redacted JSONL files outside the repository, pinned by SHA-256 | Kept like the text they come from (option C; G19) | Keep | — | None | **Decided** with option C |
 | 14 | Backups | Encrypted `pg_dump` and media (PF-M0) | 30 daily + 12 monthly | Copies age out | Yes, until they age out | Architectural (recovery). ⚠ The legal view on erased data that remains in backups. | **Approved** |
+
+**Registered by CM-M2 (2026-12-30), row 7:** `channel_message_files` (a customer's file and its name) and `channel_reply_files` (the file of a reply and its name). Both are
+archive classes: they count and remove nothing.
 
 **What is decided.** Every row is decided (2026-12-10) except row 7a's periods, deferred to their milestone and the
 legal review. Rows 5 and 6 carry your condition (§10.3). Rows 2, 4, 10 and 11 are subject to the legal review (G2).

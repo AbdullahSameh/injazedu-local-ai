@@ -38,8 +38,7 @@ def prepare(folder: Path) -> str:
         f"INSERT INTO vault_keys (reader, name, public_key)"
         f" VALUES ('{READER}', '{name}', '\\x{public.hex()}');",
         "INSERT INTO meta_apps (meta_app_id, name) VALUES ('1000000000', 'Drill');",
-        f"INSERT INTO webhook_addresses (app_id, path_key, receiving)"
-        f" SELECT id, '{in_path}', true FROM meta_apps;",
+        f"INSERT INTO webhook_addresses (app_id, path_key) SELECT id, '{in_path}' FROM meta_apps;",
     ]
     owner = {"app_secret": ("app_id", "meta_apps"), "verify_token": ("address_id",
              "webhook_addresses")}  # fmt: skip
@@ -54,6 +53,13 @@ def prepare(folder: Path) -> str:
             f" SELECT s.id, k.id, '\\x{box}' FROM vault_secrets s, vault_keys k"
             f" WHERE s.kind = '{kind}';",
         ]
+    # An address receives only after its service has opened both secrets (023 FR-1513), and here
+    # no service runs yet.
+    lines += [
+        "INSERT INTO vault_checks (secret_id, reader, opens, checked_at)"
+        " SELECT id, 'ingress', true, now() FROM vault_secrets;",
+        "UPDATE webhook_addresses SET receiving = true;",
+    ]
     return "\n".join(lines)
 
 

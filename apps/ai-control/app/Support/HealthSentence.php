@@ -41,12 +41,14 @@ final class HealthSentence
         'telegram' => 'Telegram bot',
         'ingress' => 'Webhook address',
         'messaging' => 'Messaging',
+        'files' => 'Channel files',
     ];
 
     public const QUEUES = [
         'default' => 'Main queue',
         'channel_inbound' => 'Incoming messages',
         'channel_outbound' => 'Outgoing messages',
+        'channel_media' => 'Channel files',
         'moderation_attention' => 'Question detection',
         'moderation_classify' => 'Classification',
     ];
@@ -56,6 +58,8 @@ final class HealthSentence
         'label_rounds' => 'Label round check',
         'channel_dispatch' => 'Message dispatch',
         'vault_upkeep' => 'Secret check',
+        'channel_upkeep' => 'Channel check',
+        'channel_tidy' => 'File clean-up',
     ];
 
     public const SENTENCES = [
@@ -97,6 +101,16 @@ final class HealthSentence
         'sends_unconfirmed' => 'Replies not confirmed in the last 24 hours: :count',
         'secrets_unreadable' => 'Secrets that their service cannot open: :count',
         'tokens_ending' => 'Access tokens that end within 14 days: :count',
+        'accounts_blocked' => 'WhatsApp accounts blocked by Meta: :count',
+        'app_secrets_wrong' => 'Meta apps whose secret Meta does not accept: :count',
+        'apps_over_limit' => 'Meta apps over their limit: :count',
+        'replies_deferred' => "Replies that wait because of WhatsApp's limits: :count",
+        'messages_unreadable' => 'Messages that could not be read in the last 7 days: :count',
+        'files_gone' => 'No process is running. Files of customers are waiting.',
+        'files_waiting' => 'Files waiting: :count, oldest :duration',
+        'files_lost' => 'Files that could not be fetched in the last 7 days: :count',
+        'disk_low' => 'The disk is nearly full. Files wait, messages do not.',
+        'unknown_server' => 'Files that wait because Meta names a server that we do not know: :count',
     ];
 
     public static function part(string $part): string

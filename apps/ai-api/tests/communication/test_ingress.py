@@ -3,6 +3,9 @@ specs/021 contracts/ingress.md W1–W6). Through the service's own login.
 
 Amended by PF-M4b (2026-12-28): the address has a key and its secrets are in the database (FR-1417,
 FR-1423…FR-1426, SC-1406; specs/022 contracts/webhook-addresses.md W, V1, V6, T1).
+
+Amended by CM-M2 (2026-12-30): one app holds two of the four places for large deliveries, and an app
+over its limit gets 503 (FR-1521, FR-1522, SC-1511; specs/023 contracts/receiving.md X1–X3).
 """
 
 from __future__ import annotations
@@ -90,6 +93,7 @@ async def test_a_signed_delivery_is_stored_once(
     (row,) = world.rows("SELECT * FROM inbound_events")
     assert (row.provider, row.body, row.state) == ("whatsapp_cloud", json.loads(BODY), "pending")
     assert (row.app_id, row.address_id) == (world.meta_app, address.id)
+    assert row.body_bytes == len(BODY)  # 023 X1.
 
 
 @pytest.mark.parametrize(
@@ -124,18 +128,35 @@ def _large(n: int = 0) -> bytes:
     return b'"%d' % n + b"x" * ingress_main.LARGE_BYTES + b'"'
 
 
+def _other_apps(count: int, *owners: World) -> list[OpenedAddress]:
+    """The addresses of apps of their own, so many for each organisation."""
+    with owners[0].migrator.begin() as conn:
+        return [
+            open_address(conn, channel_rows.add_app(conn, owner.tenant))
+            for owner in owners for _ in range(count)
+        ]  # fmt: skip
+
+
 async def test_only_a_few_large_deliveries_are_inside_at_once(
-    world: World, ingress: Ingress, address: OpenedAddress
+    world: World, second: World, ingress: Ingress, address: OpenedAddress
 ) -> None:
     """022 D5: twenty of 4 MB would not fit into 192 MB. The next one is not read, and gets 503, so
     Meta sends it again. A small one waits for none of them."""
-    most = ingress_main.LARGE_AT_ONCE
+    most, for_one = ingress_main.LARGE_AT_ONCE, ingress_main.LARGE_FOR_ONE
+    assert (most, for_one) == (4, 2)
+    others = _other_apps(2, world, second)
     async with ingress._one_large:  # As if one were being stored.
-        inside = [asyncio.create_task(_post(ingress, address, _large(n))) for n in range(most)]
-        while ingress._large_ones < most:
+        inside = [asyncio.create_task(_post(ingress, address, _large(n))) for n in range(for_one)]
+        while ingress._large_ones.total() < for_one:
             await asyncio.sleep(0.01)
         body = _large(most)
+        # 023 X3: two of this app, so its third is refused, and another app still has its places.
         assert await _post(ingress, address, body) == 503
+        # The own apps of one organisation share theirs.
+        inside += [asyncio.create_task(_post(ingress, others[n], _large(n))) for n in range(2)]
+        while ingress._large_ones.total() < most:
+            await asyncio.sleep(0.01)
+        assert await _post(ingress, others[2], body) == 503
         assert await _post(ingress, address, headers=signed(b"")) == 401
         assert await _post(ingress, address) == 200
         # Without a declared length it is noticed on the way.
@@ -144,7 +165,8 @@ async def test_only_a_few_large_deliveries_are_inside_at_once(
         assert answer.status_code == 503
         assert world.count("inbound_events") == 1
     assert await asyncio.gather(*inside) == [200] * most
-    assert (ingress._large_ones, world.count("inbound_events")) == (0, 1 + most)
+    assert (ingress._large_ones.total(), world.count("inbound_events")) == (0, 1 + most)
+    assert await _post(ingress, address, body) == 200
 
 
 async def test_a_connection_is_closed_after_a_large_delivery(
@@ -193,10 +215,10 @@ async def test_a_large_delivery_gives_its_place_back(
             (too_long, signed(b""), 413), (good, signed(good), 200),
         ):  # fmt: skip
             answer = await http.post(address.path, content=content, headers=right)
-            assert (answer.status_code, ingress._large_ones) == (status, 0)
+            assert (answer.status_code, ingress._large_ones.total()) == (status, 0)
         with pytest.raises(AssertionError):  # The test client's: there was no answer.
             await http.post(address.path, content=hangs_up(), headers=signed(good))
-    assert ingress._large_ones == 0
+    assert ingress._large_ones.total() == 0
 
 
 async def test_many_values_are_not_readable(
@@ -224,6 +246,42 @@ async def test_a_body_is_not_read_without_need(
         ):
             answer = await http.post(path, content=never(), headers=headers)
             assert answer.status_code == status
+
+
+def _load(world: World, app: int, over: str | None, checked: str = "0 seconds") -> None:
+    world.rows(
+        "INSERT INTO meta_app_load (app_id, over_since, checked_at)"
+        " VALUES (:a, now() - CAST(:o AS interval), now() - CAST(:c AS interval))"
+        " ON CONFLICT (app_id) DO UPDATE"
+        " SET over_since = excluded.over_since, checked_at = excluded.checked_at",
+        a=app, o=over, c=checked,
+    )  # fmt: skip
+
+
+async def test_an_app_over_its_limit(
+    world: World, ingress: Ingress, address: OpenedAddress
+) -> None:
+    """023 X1, X2: nothing of it is read, the other apps go on, and an old count limits nobody."""
+    (other,) = _other_apps(1, world)
+
+    async def never() -> AsyncIterator[bytes]:
+        raise AssertionError("the body was read")
+        yield b""
+
+    _load(world, address.app, "1 hour")
+    async with client(ingress) as http:
+        answer = await http.post(address.path, content=never(), headers=signed(BODY))
+    assert answer.status_code == 503
+    assert await _post(ingress, address, headers={}) == 401
+    assert await _get(ingress, address) == 200  # Meta may still check the address.
+    assert await _post(ingress, other) == 200
+    for over, checked, status in (
+        ("1 hour", "5 minutes 1 second", 200), ("1 hour", "4 minutes", 503),
+        (None, "0 seconds", 200),
+    ):  # fmt: skip
+        _load(world, address.app, over, checked)
+        _forget(ingress)
+        assert await _post(ingress, address) == status
 
 
 @pytest.mark.parametrize(

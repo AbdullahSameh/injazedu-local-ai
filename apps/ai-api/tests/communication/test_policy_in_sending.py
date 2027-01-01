@@ -1,5 +1,8 @@
 """The rules at the moment a reply leaves (CM-M1-A5; FR-1214, FR-1222…FR-1225; specs/020
-contracts/messaging-policy.md, contracts/messaging-core.md N1)."""
+contracts/messaging-policy.md, contracts/messaging-core.md N1).
+
+Amended by CM-M2 (2026-12-30), 023 Send R: `policy_v2` is asked, so a template has the category of
+its purpose, and a decision has more facts."""
 
 from __future__ import annotations
 
@@ -10,7 +13,7 @@ from typing import Any
 
 import pytest
 from app.domain.communication.events import Rejected
-from app.domain.communication.policy import SendFacts
+from app.domain.communication.policy import SendFactsV2
 
 from tests.communication.conftest import World
 
@@ -35,7 +38,8 @@ def _try(world: World, **kwargs: Any) -> tuple[str, list[str]]:
     """Requests a reply and lets it leave: the verdict and its rules."""
     calls = len(world.channel.calls)
     if kwargs.get("kind") == "template":
-        kwargs["template"] = world.template()
+        marketing = kwargs.get("purpose") == "marketing"
+        kwargs["template"] = world.template("marketing" if marketing else "utility")
     reply = world.reply(**kwargs)
     world.send(reply)
     decision, row = _decision(world), world.outbound(reply)
@@ -122,13 +126,13 @@ def test_a_decision_holds_its_facts_and_no_text(world: World) -> None:
     world.write("a secret question", name="Sara")
     world.send(world.reply("a secret answer"))
     decision = _decision(world)
-    assert decision.policy_version == "policy_v1"
-    assert set(decision.facts) == set(SendFacts.__dataclass_fields__)
+    assert decision.policy_version == "policy_v2"
+    assert set(decision.facts) == set(SendFactsV2.__dataclass_fields__)
     kept = str(decision.facts)
     for private in ("secret", "Sara", *world.person.values(), world.external_id):
         assert private not in kept
     for value in decision.facts.values():
-        assert isinstance(value, bool | int) or re.fullmatch(r"[a-z_]+", value)
+        assert value is None or isinstance(value, bool | int) or re.fullmatch(r"[A-Za-z_]+", value)
 
 
 def test_every_try_asks_again_with_fresh_facts(world: World) -> None:
@@ -137,7 +141,7 @@ def test_every_try_asks_again_with_fresh_facts(world: World) -> None:
     world.channel.outcomes = [Rejected("busy", True, True)]
     reply = world.reply()
     world.send(reply)
-    world.write("STOP")
+    world.write("stop all")
     world.age("outbound_messages", reply, not_before=60)
     world.send(reply)
     verdicts = [
@@ -148,17 +152,28 @@ def test_every_try_asks_again_with_fresh_facts(world: World) -> None:
     assert len(world.channel.calls) == 1
 
 
-def test_one_place_calls_a_channel() -> None:
-    """O7: `.send(` on an adapter appears once, after the decision."""
+@pytest.mark.parametrize(
+    ("call", "place", "taken"),
+    [
+        ("adapter.send(", "sending.py", "return Taken("),
+        ("adapter.upload_media(", "reply_files.py", "return _Taken("),
+    ],
+)
+def test_one_place_calls_a_channel(call: str, place: str, taken: str) -> None:
+    """O7: `.send(` on an adapter appears once, after the decision. 023 N1: and so does an
+    upload."""
     callers = [
-        path.relative_to(APP).as_posix()
-        for path in APP.rglob("*.py")
-        if re.search(r"adapter\.send\(", path.read_text())
+        path.relative_to(APP).as_posix() for path in APP.rglob("*.py") if call in path.read_text()
     ]
-    assert callers == ["application/communication/sending.py"]
+    assert callers == [f"application/communication/{place}"]
     source = (APP / callers[0]).read_text()
-    assert source.count("adapter.send(") == 1
+    assert source.count(call) == source.count(taken) == source.count("may_leave(conn") == 1
     # The only thing that carries an adapter to it is made after `allow`.
-    taken = source.index("return Taken(")
-    assert source.index('if verdict.answer != "allow":') < taken
-    assert source.count("return Taken(") == 1
+    assert source.index("may_leave(conn") < source.index(taken)
+
+
+def test_only_an_allow_lets_a_reply_leave() -> None:
+    source = (APP / "application/communication/rules.py").read_text()
+    body = source[source.index("def may_leave(") : source.index("def finish(")]
+    assert body.index('if verdict.answer == "allow":') < body.index("return facts")
+    assert body.count("return facts") == body.count("return None") == body.count("return ") / 2

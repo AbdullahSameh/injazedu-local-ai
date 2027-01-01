@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\DB;
  */
 trait SeedsSystemHealth
 {
-    /** Amended by CM-M1 (2026-12-26, 020 FR-1235): `messaging`. Amended by PF-M4a (2026-12-27, 021 FR-1323): `ingress`. */
-    protected const PARTS = ['database', 'redis', 'worker', 'classifier', 'scheduler', 'queues', 'model', 'telegram', 'ingress', 'messaging'];
+    /** Amended by CM-M1 (2026-12-26, 020 FR-1235): `messaging`. Amended by PF-M4a (2026-12-27, 021 FR-1323): `ingress`.
+     *  Amended by CM-M2 (2026-12-30, 023 Panel S1): `files`. */
+    protected const PARTS = ['database', 'redis', 'worker', 'classifier', 'scheduler', 'queues', 'model', 'telegram', 'ingress', 'messaging', 'files'];
 
     protected function emptyHealthReport(): void
     {
@@ -20,7 +21,7 @@ trait SeedsSystemHealth
     }
 
     /**
-     * A report of all ten parts, checked $age seconds ago. $parts gives a part its word and notes; the others work.
+     * A report of all the parts, checked $age seconds ago. $parts gives a part its word and notes; the others work.
      *
      * @param  array<string, array{0: string, 1?: list<array<string, mixed>>}>  $parts
      */

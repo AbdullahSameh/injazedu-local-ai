@@ -1,11 +1,31 @@
-"""Session-wide safety net: no test may run against a non-test database (Principle II)."""
+"""Session-wide safety nets: no test may run against a non-test database (Principle II), and
+none may reach another computer (CM-M2, FR-1559)."""
 
 from __future__ import annotations
 
+import logging
 import os
+from collections.abc import Iterator
 
 import pytest
 from app.infrastructure.test_safety import check_test_database_url
+
+from tests.support import no_network
+
+no_network.install()
+
+
+@pytest.fixture(autouse=True)
+def _nobody_else_is_called() -> Iterator[None]:
+    yield from no_network.watched()
+
+
+@pytest.fixture(autouse=True)
+def _every_logger_speaks() -> None:
+    """Alembic's fileConfig turns all loggers off. Then "nothing was logged" would prove nothing."""
+    for each in list(logging.root.manager.loggerDict.values()):
+        if isinstance(each, logging.Logger):
+            each.disabled = False
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -16,6 +36,24 @@ def _test_database_guard() -> None:
     reason = check_test_database_url(test_database_url, database_url)
     if reason is not None:
         pytest.exit(f"Refusing to run: unsafe TEST_DATABASE_URL — {reason}", returncode=1)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _without_php_tools(_test_database_guard: None) -> None:
+    """CM-M2: check.sh leaves two functions for PHP's tests behind (`tests/support/php_seed.py`)."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import OperationalError
+
+    from tests.support.php_seed import DROP_TOOLS
+
+    engine = create_engine(os.environ["TEST_DATABASE_URL"])
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(DROP_TOOLS))
+    except OperationalError:
+        pass  # Without a database only the tests that need none can run.
+    finally:
+        engine.dispose()
 
 
 @pytest.fixture(scope="session")

@@ -16,7 +16,7 @@ import dramatiq
 import pytest
 import redis
 from app.application.communication import dispatch as dispatch_module
-from app.application.communication.dispatch import dispatch
+from app.application.communication.dispatch import HandOuts, dispatch
 from app.domain.communication.events import Place
 from app.workers.tasks import channels
 from dramatiq.brokers.redis import RedisBroker
@@ -200,7 +200,8 @@ def test_a_provider_without_a_channel_waits(world: World) -> None:
     """EC-15: production, until CM-M2."""
     event = _event(world, world.external_id)
     with world.app.connect() as conn:
-        dispatch(conn, {}, lambda *_: pytest.fail("handed out"), lambda *_: None)
+        never = lambda *_: pytest.fail("handed out")  # noqa: E731
+        dispatch(conn, {}, HandOuts(never, never, never, never, never))
     world.channel = FakeChannel("messenger")
     assert world.dispatch()[0] == []
     row = world.event(event)
@@ -219,7 +220,9 @@ def test_a_suspended_organisation_receives_and_does_not_send(world: World, secon
     assert world.event(event).state == "processed"
 
 
-def test_two_dispatchers_share_the_work(world: World) -> None:
+def test_two_dispatchers_share_the_work(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Amended by CM-M2 (2026-12-30), 023 Receive X6: with room for all of them at a time."""
+    monkeypatch.setattr(dispatch_module, "PARTS_AT_ONCE", 100)
     ids = {_event(world, world.external_id) for _ in range(30)}
     with ThreadPoolExecutor(4) as pool:
         passes = list(pool.map(lambda _: world.dispatch()[0], range(4)))

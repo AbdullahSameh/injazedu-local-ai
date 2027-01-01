@@ -6,7 +6,8 @@ import traceback
 from pathlib import Path
 
 import pytest
-from app.infrastructure.vault import CannotOpen, KeyRing, name_of, read_key
+from app.infrastructure.vault import CannotOpen, KeyRing, fingerprint, name_of, read_key, seal
+from nacl.exceptions import CryptoError
 from nacl.public import SealedBox
 
 from tests.support.channel_rows import TestKey
@@ -88,3 +89,26 @@ def test_the_error_says_nothing(tmp_path: Path) -> None:
         assert error.__cause__ is None and error.__context__ is None
         for private in (VALUE, bytes(KEY.private).hex(), KEY.name, sealed.hex() or "~", "nacl"):
             assert private not in told
+
+
+def test_what_the_worker_seals_only_its_key_opens(tmp_path: Path) -> None:
+    """CM-M2 T1514, D-CM-40. The panel's `VaultTest` opens a value that this function sealed."""
+    worker = TestKey("worker")
+    worker.write(tmp_path)
+    KEY.write(tmp_path)
+    box = seal(worker.public, VALUE.encode())
+    assert VALUE.encode() not in box and box != seal(worker.public, VALUE.encode())
+    ring = KeyRing(tmp_path)
+    assert ring.open(worker.name, box) == VALUE.encode()
+    _refused(ring, KEY.name, box)
+
+
+def test_the_fingerprint_is_the_panels() -> None:
+    # `VaultTest::test_the_fingerprint` has the same value.
+    assert fingerprint(VALUE.encode()) == "50d6517a"
+
+
+def test_sealing_for_what_is_no_key_shows_no_value() -> None:
+    with pytest.raises((CryptoError, ValueError, TypeError)) as caught:
+        seal(b"too short", VALUE.encode())
+    assert VALUE not in "".join(traceback.format_exception(caught.value))

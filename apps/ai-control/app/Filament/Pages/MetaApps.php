@@ -5,7 +5,6 @@ namespace App\Filament\Pages;
 use App\Filament\Pages\Concerns\ManagesMetaApps;
 use App\Models\MetaApp;
 use App\Models\Tenant;
-use App\Models\WhatsappAccount;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -18,15 +17,13 @@ use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * Platform › Meta apps (PF-M4b FR-1402, FR-1406; specs/022 contracts/channels-panel.md P2): every app with its owner, and the
- * WhatsApp accounts of all organisations that wait for a super admin. An organisation's own app is managed on its Channels page.
+ * Platform › Meta apps (PF-M4b FR-1402; specs/022 contracts/channels-panel.md P2; 023 P4): every app with its owner. An
+ * organisation's own app is managed on its Channels page. Accounts are confirmed by Meta alone, so none waits here any more.
  */
 class MetaApps extends Page implements HasTable
 {
     use InteractsWithTable;
     use ManagesMetaApps;
-
-    private const WAITING_SHOWN = 100;
 
     protected static ?int $navigationSort = 104;
 
@@ -84,19 +81,10 @@ class MetaApps extends Page implements HasTable
         return [$this->addAppAction(Action::make('add_platform_app')->label(__('Add app')))];
     }
 
+    /** Each app has its own page, so there is no act in a row. */
     protected function rowActions(): array
     {
-        return $this->confirmationActions();
-    }
-
-    protected function getViewData(): array
-    {
-        return [
-            'waiting' => $waiting = WhatsappAccount::query()->whereNull('confirmed_at')->with('tenant')->orderBy('id')->limit(self::WAITING_SHOWN)->get(),
-            // One organisation could add more than that, and hide the others'. So the page says that there are more.
-            'waitingCount' => $waiting->count() < self::WAITING_SHOWN ? $waiting->count() : WhatsappAccount::query()->whereNull('confirmed_at')->count(),
-            'button' => $this->button(...),
-        ];
+        return [];
     }
 
     protected function appsOf(): ?Tenant

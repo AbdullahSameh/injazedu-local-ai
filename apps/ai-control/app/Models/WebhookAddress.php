@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
- * An address that Meta calls (PF-M4b FR-1423). Without an organisation it is the app's main one. `receiving` is locked for the
- * panel's login until CM-M2.
+ * An address that Meta calls (PF-M4b FR-1423). Without an organisation it is the app's main one. While it does not receive, Meta
+ * gets an error and tries again (CM-M2 FR-1512).
  */
 class WebhookAddress extends ChannelRow
 {

@@ -26,7 +26,7 @@ final class Audit
     /**
      * Kinds: bool, id (a positive integer), level (0–3), status, panel, feature, method, scope, keys (a list of
      * registered permission keys), number (a positive whole number that is not an id), fingerprint (8 hex digits of a
-     * secret's hash), secret_kind, reader. A key may be left out.
+     * secret's hash), secret_kind, reader, reason (why Meta blocks an account), message_kind. A key may be left out.
      */
     private const SCHEMAS = [
         'sign_in.succeeded' => self::PANEL,
@@ -92,6 +92,23 @@ final class Audit
         'secret.replaced' => [...self::SECRET, 'former' => 'fingerprint', 'leaked' => 'bool'],
         'secret.former_ended' => self::SECRET,
         'secret.revoked' => self::SECRET,
+        // CM-M2 (023 contracts/channels-panel.md H). `blocked`, `released`, `registered` and `renewed` are the worker's. To
+        // whom a test message went is not here: it is in the conversation. `whatsapp_account.confirmed` and the key `confirmed`
+        // are of before, and are only read (H4).
+        'whatsapp_account.tested' => ['app_id' => 'id'],
+        'whatsapp_account.connected' => [],
+        'whatsapp_account.subscribed' => [],
+        'whatsapp_account.blocked' => ['reason' => 'reason'],
+        'whatsapp_account.released' => [],
+        'channel_number.blocked' => [],
+        'channel_number.released' => [],
+        'channel_number.registration_asked' => [],
+        'channel_number.registered' => [],
+        'channel_number.sending_switched' => ['enabled' => 'bool'],
+        'webhook_address.receiving_switched' => ['app_id' => 'id', 'enabled' => 'bool'],
+        'message_templates.asked' => [],
+        'access_token.renewed' => ['app_id' => 'id', 'fingerprint' => 'fingerprint', 'former' => 'fingerprint'],
+        'test_message.sent' => ['message_kind' => 'message_kind'],
         // Written by the key script (contracts/vault.md K3), never by the panel.
         'vault_key.created' => ['reader' => 'reader'],
         'vault_key.rotated' => ['reader' => 'reader'],
@@ -107,6 +124,8 @@ final class Audit
     private const SECRET_KINDS = ['app_secret', 'verify_token', 'access_token'];
 
     private const READERS = ['ingress', 'worker'];
+
+    private const MESSAGE_KINDS = ['text', 'file', 'template'];
 
     /** @return list<string> every action that may be written */
     public static function actions(): array
@@ -135,6 +154,8 @@ final class Audit
             'fingerprint' => is_string($value) && preg_match('/\A[0-9a-f]{8}\z/', $value) === 1,
             'secret_kind' => in_array($value, self::SECRET_KINDS, true),
             'reader' => in_array($value, self::READERS, true),
+            'reason' => in_array($value, MetaWords::BLOCKS, true),
+            'message_kind' => in_array($value, self::MESSAGE_KINDS, true),
             default => false,
         };
     }

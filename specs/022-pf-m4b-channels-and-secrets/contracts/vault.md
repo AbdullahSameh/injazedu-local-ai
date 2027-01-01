@@ -33,6 +33,8 @@ The labels (K, S, O, C, E, R, B, N, L) are local to this contract.
   | `app_secret` | `ingress` and `worker` |
   | `verify_token` | `ingress` |
   | `access_token` | `worker` |
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/asking-meta.md` R2, T3: of the panel's side that stays true, also for the PIN of a number. The worker
+  seals too, in `app/infrastructure/vault.py`: only an access token that Meta has renewed, only in the place of the former one.*
 
 - **S2** In one transaction: the row of `vault_secrets`, its sealed values, the audit event. Without a current key for one of the readers it throws
   `VaultHasNoKey` before anything is written (FR-1416).
@@ -58,10 +60,13 @@ The labels (K, S, O, C, E, R, B, N, L) are local to this contract.
 - **O3** `CannotOpen` holds no value, no key and no text of the library. It is one error for a missing key, a wrong key and a damaged value.
 - **O4** Only `ingress_main.py`, `app/workers/tasks/`, `app/scripts/`, and the messaging modules `addresses.py`, `credentials.py` and `upkeep.py` may import it. `app/main.py`, the scheduler and the bot may not (check 6,
   B9). The classifier runs the same code as the worker; it has no key folder.
+  *Amended by CM-M2 (2026-12-30): and `meta_questions.py`, which opens the token, the app secret and the PIN for one question.*
 - **O5** The worker opens an access token for one message and keeps nothing (D-PF-150): `access_token_for(tenant_id, channel_account_id)` in
   `app/application/communication/credentials.py`. It reads `channel_readiness`: only an account that is confirmed and not suspended, a sending connection that is not ended, an
   app in use and a current token give one. It returns the `Secret` of CM-M1, or raises `NoCredential`. `sending.py` then rejects the reply with
   `no_secret`, as today. Before that it tries again after the pauses of CM-M1: nothing can have been sent, and the key may come back.
+  *Amended by CM-M2 (2026-12-30), 023 `contracts/sending.md` O4: `credentials_for()` gives the token and the app secret, because every call carries a
+  proof made of both. A reply without them still ends with `no_secret`.*
 
 ## C — Can its service open it?
 
@@ -120,6 +125,7 @@ The labels (K, S, O, C, E, R, B, N, L) are local to this contract.
 
 - **N1** No plain value in the database, also not for a moment, and no way to save one unsealed.
 - **N2** No private key in the database, in an image, in a dump, in `.env`, or in a service that does not need it.
+  *Amended by CM-M2 (2026-12-30), 023 D-CM-54: `ai-media` has the worker's key too, for the token of each file.*
 - **N3** No value, sealed or not, in a log, an answer, an error or an audit event.
 - **N4** No sealed value of an access token for the public service. The database refuses it.
 

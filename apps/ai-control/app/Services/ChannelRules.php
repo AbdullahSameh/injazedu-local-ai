@@ -8,24 +8,34 @@ use App\Models\MetaAppAccess;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WebhookAddress;
+use App\Models\WhatsappAccount;
+use App\Models\WhatsappConnection;
 use App\Support\Permission;
 use App\Support\VaultHasNoKey;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * What the three services of the channels share (PF-M4b, specs/022 contracts/channels-panel.md A): who may act on whose things,
- * and how a refusal of the database is said.
+ * What the services of the channels share (PF-M4b, specs/022 contracts/channels-panel.md A; CM-M2, 023 D): who may act on whose
+ * things, and how a refusal of the database is said.
  */
 final class ChannelRules
 {
-    /** What the database calls it, the sentence, and the field. */
+    /** What the database calls it, the sentence, and the field, if it belongs to one. */
     private const REFUSALS = [
         'uq_meta_app"' => ['This App ID is already registered.', 'meta_app_id'],
         'uq_whatsapp_account_own' => ['This account is already registered.', 'waba_id'],
         'uq_whatsapp_account_confirmed' => ['This account is already registered.', 'waba_id'],
         'uq_channel_account_own' => ['This number is already registered.', 'external_id'],
+        'uq_channel_number_confirmed' => ['This number is already registered.', 'external_id'],
+        'not_confirmed_by_meta' => ['Test the connection first. Meta must confirm the account, at most 15 minutes ago.', null],
+        'number_not_listed' => ['Meta does not list this number for the account. Test the connection to read the list again.', 'external_id'],
+        'number_not_connected' => ['Connect the account and the number first.', null],
+        'account_not_connected' => ['Connect the account first.', 'account'],
+        'address_not_ready' => ['The app secret and the verify token must be in use first.', null],
+        'uq_meta_question_open' => ['Wait 10 seconds before the next question.', null],
         'confirmed_account_fixed' => ['The ID of a confirmed account cannot be changed.', 'waba_id'],
         'uq_whatsapp_connection"' => ['The account is already connected through this app.', 'app_id'],
     ];
@@ -55,6 +65,42 @@ final class ChannelRules
     public static function requireManager(User $actor, Tenant $tenant): void
     {
         self::requireOwner($actor, $tenant, $tenant->getKey());
+    }
+
+    /** Locked, and only if it is this organisation's. */
+    public static function account(User $actor, Tenant $tenant, int $id): WhatsappAccount
+    {
+        self::requireManager($actor, $tenant);
+
+        return WhatsappAccount::query()->where('tenant_id', $tenant->getKey())->whereKey($id)->lock('for no key update')->first()
+            ?? throw new ChannelRefused(__('You cannot manage channels here.'));
+    }
+
+    /** The same for a number. */
+    public static function number(User $actor, Tenant $tenant, int $id): ChannelNumber
+    {
+        self::requireManager($actor, $tenant);
+
+        return ChannelNumber::query()->where('tenant_id', $tenant->getKey())->where('provider', ChannelNumber::PROVIDER)
+            ->whereKey($id)->lock('for no key update')->first()
+            ?? throw new ChannelRefused(__('You cannot manage channels here.'));
+    }
+
+    /** An open connection, with its account locked, so that acts on one account run one after the other. */
+    public static function openConnection(User $actor, Tenant $tenant, int $id): WhatsappConnection
+    {
+        $accountId = WhatsappConnection::query()->where('tenant_id', $tenant->getKey())->whereKey($id)->value('whatsapp_account_id');
+        $account = self::account($actor, $tenant, (int) $accountId);
+
+        return self::openOf($account)->find($id)?->setRelation('account', $account)
+            ?? throw new ChannelRefused(__('This connection has ended.'));
+    }
+
+    /** @return Builder<WhatsappConnection> */
+    public static function openOf(WhatsappAccount $account): Builder
+    {
+        return WhatsappConnection::query()->where('tenant_id', $account->tenant_id)
+            ->where('whatsapp_account_id', $account->getKey())->whereNull('ended_at');
     }
 
     /**

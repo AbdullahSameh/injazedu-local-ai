@@ -1,18 +1,31 @@
 """What the vault's tables refuse (FR-1412, FR-1418, SC-1408; specs/022 data-model.md §3,
-contracts/vault.md N4), as the migrator, whom no privilege stops."""
+contracts/vault.md N4), as the migrator, whom no privilege stops.
+
+Amended by CM-M2 (2026-12-30), 023 data-model §3: nobody types the end of a token any more
+(`expires_on` is gone), and the worker's login may store a renewed one: at the end of this file.
+"""
 
 from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from dataclasses import dataclass
 from threading import Thread
 from typing import Any
 
 import pytest
-from psycopg.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
+from psycopg.errors import (
+    CheckViolation,
+    ForeignKeyViolation,
+    InsufficientPrivilege,
+    UniqueViolation,
+)
 from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.pool import NullPool
 
+from tests.communication.conftest import _empty
 from tests.support import channel_rows as rows
 from tests.support.channel_rows import TestKey
 
@@ -95,7 +108,6 @@ def test_a_secret_belongs_to_the_owner_of_its_subject(
     [
         "fingerprint = 'secret!!'",
         "fingerprint = 'AAAAAAAA'",
-        "expires_on = '2027-01-01'",  # Access tokens only.
         "ended_at = now()",  # Without a reason.
         "end_reason = 'revoked'",
         "end_reason = 'tired', ended_at = now()",
@@ -298,3 +310,129 @@ def test_two_people_who_replace_at_once(engine: Engine) -> None:
         with engine.begin() as conn:
             for table in ("vault_sealed", "vault_secrets", "vault_keys", "meta_apps"):
                 conn.execute(text(f"DELETE FROM {table}"))
+
+
+# --- The worker stores a renewed token, and nothing else (CM-M2 FR-1555, SC-1510, D-CM-62) ---
+
+ADD = """
+    INSERT INTO vault_secrets (tenant_id, kind, app_id, address_id, token_id, fingerprint)
+    VALUES (:tenant, :kind, :app, :address, :token, 'bbbbbbbb') RETURNING id
+"""
+# The two columns that the worker's login has no right to are left out.
+RENEW = """
+    INSERT INTO vault_secrets (tenant_id, kind, token_id, fingerprint)
+    VALUES (:tenant, 'access_token', :token, 'bbbbbbbb') RETURNING id
+"""
+END = "UPDATE vault_secrets SET ended_at = now(), end_reason = :r WHERE id = :s"
+
+
+@dataclass(frozen=True)
+class Renewal:
+    worker: Engine
+    tenant: int
+    two: int
+    app: int
+    address: int
+    token: int
+    secret: int
+    empty: int
+    """A token's place without a value."""
+    theirs: int
+    their_secret: int
+    key: int
+
+
+@pytest.fixture
+def renewal(engine: Engine) -> Iterator[Renewal]:
+    """Committed, because the worker has a login of its own."""
+    with engine.begin() as conn:
+        two = int(conn.scalar(text("SELECT create_tenant('va-renew', 'T', 'ar', 'UTC', true)")))
+        app, their_app = rows.add_app(conn, 1), rows.add_app(conn, two)
+        token, theirs = rows.add_token(conn, 1, app), rows.add_token(conn, two, their_app)
+        made = {
+            "tenant": 1, "two": two, "app": app, "token": token, "theirs": theirs,
+            "address": rows.add_address(conn, app)[0], "empty": rows.add_token(conn, 1, app),
+            "secret": rows.add_secret(conn, "access_token", "old", token=token, tenant=1),
+            "their_secret": rows.add_secret(conn, "access_token", "x", token=theirs, tenant=two),
+            "key": rows.add_key(conn, TestKey("worker")),
+        }  # fmt: skip
+    url = make_url(os.environ["TEST_DATABASE_URL"])
+    worker = create_engine(
+        url.set(username="ai_app", password=os.environ["AI_APP_PASSWORD"]), poolclass=NullPool
+    )
+    yield Renewal(worker, **made)
+    _empty(engine)
+    with engine.begin() as conn:
+        rows.remove_tenant(conn, two)
+
+
+def test_the_worker_puts_a_renewed_token_in_the_same_place(renewal: Renewal) -> None:
+    with renewal.worker.begin() as conn:
+        conn.execute(text(END), {"r": "replaced", "s": renewal.secret})
+        new = conn.scalar(text(RENEW), {"tenant": 1, "token": renewal.token})
+        conn.execute(text(SEAL), {"s": new, "k": renewal.key, "v": BOX})
+    with renewal.worker.connect() as conn:
+        current = "SELECT id FROM vault_secrets WHERE token_id = :t AND ended_at IS NULL"
+        assert conn.scalars(text(current), {"t": renewal.token}).all() == [new]
+        # In the next step nothing more is sealed for it, also not by the same login.
+        _refused(
+            conn, CheckViolation, "worker_may_only_renew", SEAL, s=new, k=renewal.key, v=BOX
+        )
+
+
+@pytest.mark.parametrize("reason", ["revoked", "leaked", "expired"])
+def test_the_worker_brings_no_token_back(renewal: Renewal, reason: str) -> None:
+    """Whoever revoked it meant it."""
+    with renewal.worker.connect() as conn:
+        conn.execute(text(END), {"r": reason, "s": renewal.secret})
+        _refused(
+            conn, CheckViolation, "worker_may_only_renew", RENEW, tenant=1, token=renewal.token
+        )
+
+
+def test_the_worker_renews_only_what_it_ended_itself_just_now(renewal: Renewal) -> None:
+    refused = (CheckViolation, "worker_may_only_renew", RENEW)
+    with renewal.worker.connect() as conn:
+        # The current value is still there; a place that never had one.
+        for token in (renewal.token, renewal.empty):
+            _refused(conn, *refused, tenant=1, token=token)
+        conn.execute(text(END), {"r": "replaced", "s": renewal.secret})
+        # Another place of the same organisation, another organisation's, and a mixture of both.
+        for tenant, token in (
+            (1, renewal.empty), (renewal.two, renewal.theirs), (1, renewal.theirs),
+            (renewal.two, renewal.token),
+        ):  # fmt: skip
+            _refused(conn, *refused, tenant=tenant, token=token)
+        conn.commit()
+        # Replaced in an earlier step.
+        _refused(conn, *refused, tenant=1, token=renewal.token)
+
+
+@pytest.mark.parametrize("kind", ["app_secret", "verify_token"])
+def test_the_worker_adds_no_other_kind(renewal: Renewal, kind: str) -> None:
+    subject = {"app_secret": "app", "verify_token": "address"}[kind]
+    values = {"tenant": 1, "kind": kind, "app": None, "address": None, "token": None}
+    values[subject] = getattr(renewal, subject)
+    with renewal.worker.connect() as conn:
+        _refused(conn, InsufficientPrivilege, "vault_secrets", ADD, **values)
+
+
+def test_the_worker_seals_nothing_for_an_older_secret(renewal: Renewal) -> None:
+    with renewal.worker.connect() as conn:
+        for secret in (renewal.secret, renewal.their_secret, 0):
+            _refused(
+                conn, CheckViolation, "worker_may_only_renew", SEAL, s=secret, k=renewal.key,
+                v=BOX,
+            )  # fmt: skip
+
+
+def test_a_temporary_table_does_not_help_the_worker(renewal: Renewal) -> None:
+    with renewal.worker.connect() as conn:
+        conn.execute(text("CREATE TEMP TABLE vault_secrets AS SELECT * FROM public.vault_secrets"))
+        conn.execute(
+            text("UPDATE pg_temp.vault_secrets SET ended_at = now(), end_reason = 'replaced'")
+        )
+        _refused(
+            conn, CheckViolation, "worker_may_only_renew",
+            RENEW.replace("INTO vault", "INTO public.vault"), tenant=1, token=renewal.token,
+        )  # fmt: skip

@@ -10,7 +10,7 @@ live in production, and the next step is PF-M3. *2026-12-17:* PF-M3 (step 3) is 
 production (`93f0f5f`, revision `0016`); email codes are not yet on there (T970). *2026-12-24:* PF-M3.2 (a) is implemented in
 development (`specs/018-pf-m3-2-audit-and-health/`). *2026-12-25:* PF-M3.2 (a) is live in production (`681ab83`, revision
 `0017`). *2026-12-27:* DE-M1a, CM-M1 and PF-M4a are live (revision `0020`). The order after them changed (§4.7), and PF-M4b's spec awaits your review. *2026-12-28:* you approved
-it; its plan and tasks await your review. *2026-12-29:* PF-M4b is built and tested in development, not merged; the review against Meta's documentation is decided (§4.8). *Planning-time note:*
+it; its plan and tasks await your review. *2026-12-29:* PF-M4b is built and tested in development, not merged; the review against Meta's documentation is decided (§4.8). *2026-12-30:* PF-M4b is merged (`093f527`, revision `0021`), its production steps not recorded yet; CM-M2 is being built in development (`specs/023-cm-m2-whatsapp-channel/`). *2026-12-31:* PF-M4b is live and closed; CM-M2 is built and tried with Meta's test number, not merged. *Planning-time note:*
 nothing in the code, schema, settings, specs, servers or Git history was changed by planning.
 · **Asked by**: the operator ("Architecture Review & Implementation Planning" brief). · **Coordinates**: the four
 domain plans listed in §0.
@@ -93,7 +93,7 @@ domain plans listed in §0.
 |---|---|---|---|
 | 1 | this file | Vision, current state, target architecture, cross-cutting rules, reliability model, security, AI capacity, workload inputs, compatibility, the PD register, amendments, the issue register, the roadmap, operator actions | PF-M0, PF-M1a, PF-M1b, PF-M2, PF-M4a, PF-M4b |
 | 2 | [`multi-tenant-architecture.md`](multi-tenant-architecture.md) | Tenancy, identity, roles, isolation (RLS), the credentials vault design, retention and privacy, legacy migration, usage, SaaS deferrals | PF-M3, PF-M5, PF-M6a, PF-M6b, PF-M7…PF-M9 |
-| 3 | [`../communication/omnichannel-communication-plan.md`](../communication/omnichannel-communication-plan.md) | Channels, adapters, contacts, conversations, outbox, messaging policy engine, inbox, Meta onboarding, ban risk | CM-M0…CM-M8 |
+| 3 | [`../communication/omnichannel-communication-plan.md`](../communication/omnichannel-communication-plan.md) | Channels, adapters, contacts, conversations, outbox, messaging policy engine, inbox, Meta onboarding, ban risk | CM-M0…CM-M9 |
 | 4 | [`../knowledge/knowledge-base-rag-plan.md`](../knowledge/knowledge-base-rag-plan.md) | Knowledge base, retrieval, evaluation | KB-M0…KB-M4 |
 | 5 | [`../intelligence/ai-decision-engine-plan.md`](../intelligence/ai-decision-engine-plan.md) | Decision engine, the Telegram attention redesign, support assist, workflows, handoff, business tools | DE-M0, DE-M1a, DE-M1b, DE-M2…DE-M8 |
 
@@ -410,7 +410,7 @@ You work and test on InjazEdu now. Once everything around WhatsApp is finished a
 
 | # | Topic | Decision | Lands in |
 |---|---|---|---|
-| 1 | Order | **PF-M4b → CM-M2 → CM-M3 → PF-M6a → CM-M4 (the pilot on InjazEdu) → PF-M5 → Labbik.** PF-M4b moves up from step 17 and PF-M5 from step 16. If Labbik wants Telegram moderation, PF-M7 comes before that. | §13.2, §13.3 |
+| 1 | Order *(2026-12-31: CM-M8a joins after CM-M4, §4.9)* | **PF-M4b → CM-M2 → CM-M3 → PF-M6a → CM-M4 (the pilot on InjazEdu) → PF-M5 → Labbik.** PF-M4b moves up from step 17 and PF-M5 from step 16. If Labbik wants Telegram moderation, PF-M7 comes before that. | §13.2, §13.3 |
 | 2 | Secrets | **Access tokens, app secrets, verify tokens and webhook addresses are managed in the panel,** with replacement, rotation, revocation and history. No server script for a channel. | PF-M4b (§14.4); multi-tenant §9, MTD-09 |
 | 3 | Meta apps | **Both ways from the beginning:** several organisations on one app, and an organisation with its own. No one-to-one link. Several WhatsApp accounts and numbers per organisation; shared and dedicated webhook addresses. | PF-M4b; omnichannel §5 |
 | 4 | Administration | **Shared apps belong to the platform's administration; an organisation's own channel secrets to that organisation's.** | PF-M4b; multi-tenant §7.2 |
@@ -436,6 +436,19 @@ You asked whether the design fits a platform for external businesses, and approv
 
 The order of §4.7 stays. What the review adds to CM-M2: one organisation per confirmed number, acting on Meta's news that an account was disconnected or disabled,
 and renewing access tokens that end (omnichannel CM-M2-E14…E16).
+
+### 4.9 2026-12-31, notifications and campaigns; what a stop stops
+
+| # | Topic | Decision | Lands in |
+|---|---|---|---|
+| 1 | **Notifications and campaigns** | **A milestone of its own, CM-M8a, after the pilot and before PF-M5 and Labbik.** For any organisation and any branch, changeable by each, easy for people without technical knowledge. Courses are one ready-made example, not the design | Omnichannel §15 CM-M8a |
+| 2 | One-time passwords | **Later, as CM-M9** | Omnichannel §15 CM-M9 |
+| 3 | A customer's stop | **Offers and everything are two things.** An unclear "STOP" stops the offers and is asked about. No stop button is added to templates by itself | CM-M2 (023 EC-14) |
+| 4 | Disk | A share for each organisation **before Labbik** | Before step 9b; 023 receiving L9 |
+
+**The order now:** CM-M2 → CM-M3 → PF-M6a → CM-M4 (the pilot) → **CM-M8a** → PF-M5 → Labbik.
+
+**A rule for every milestone from here:** nothing is built for one company or one branch. A spec names its second example from another branch.
 
 ---
 
@@ -807,7 +820,7 @@ unchanged. Until then PF-M2 reports ceilings (§8.3), and no plan states a produ
 | WL-5 | The share of inbound messages that are images, voice notes, documents or video | You | The media store and disk (ISS-22); the "not assessable" share (decision plan §6.2) |
 | WL-6 | Agent replies per day, and the share sent outside business hours | You | The outbox; the pair-rate guard; FRT targets (G15) |
 | WL-7 | The number of agents, their concurrent shifts, and the business hours | You | ISS-19/ISS-20 (panel and nginx load); the away message (OCD-19); CM-M3-A5 |
-| WL-8 | Template sends expected per day after the pilot, and the reach of a typical announcement | You | Portfolio limits; billing; CM-M8 |
+| WL-8 | Template sends expected per day after the pilot, and the reach of a typical announcement | You | Portfolio limits; billing; CM-M8a |
 
 When you raise them, a count for WL-3…WL-8 from one ordinary week and one busy week is enough, each marked counted
 or estimated:
@@ -1068,7 +1081,7 @@ is `docs/plan/side/contabo-production-deployment-plan.md`.
 | ISS-46 | Data | No tenant concept; single-deployment uniques | §2.2 | PF-M3, PF-M7 | Conformance and leakage suites green |
 | ISS-47 | Data | No knowledge store (pgvector unused) | revisions 0001–0013 | KB-M1 | Schema plus tests; unapproved content never retrievable |
 | ISS-48 | Product | Rule-opened noise made the attention queue unworkable (2,533 of 2,873 expired; queue paused) | production read 2026-11-11 | DE-M0…DE-M4 | A group's active opening policy meets the replacement targets with 0 confirmed dangerous misses (decision plan §7.3) |
-| ISS-49 | Product | WhatsApp restrictions caused by bulk broadcasts from the Business app (Q4) | operator | CM-M0 (O), CM-M8 | No unsolicited broadcasts from the go-live date; CM-M8 sends only to consented recipients |
+| ISS-49 | Product | WhatsApp restrictions caused by bulk broadcasts from the Business app (Q4) | operator | CM-M0 (O), CM-M8a | No unsolicited broadcasts from the go-live date; CM-M8a sends only to consented recipients |
 | ISS-50 | Reliability | Deploys and maintenance restart services. Inbound events must survive an ingress restart, and Messenger's 1-hour webhook disable must never be reached. | `scripts/prod/deploy.sh`; Meta webhook docs | PF-M4a, CM-M4 | A deploy drill that stops the ingress for 3 minutes loses 0 events (counted after Meta's retries). The deploy runbook states an ingress restart budget under 5 minutes. |
 | ISS-51 | Data | Purging needs a write path that append-only privileges remove (R-7 revokes UPDATE) | R-7 | PF-M6b | Runtime roles cannot UPDATE a purgeable column directly (privilege test); `purge_content()` changes only designated columns and writes `purge_events` with no values (test) |
 | ISS-52 | Security | Livewire update requests (`/livewire/update`) can run without the page middleware that sets the tenant context | Livewire request model ⚠ (verify Filament 5's persistent-middleware API) | PF-M3 | The context is set on every request, Livewire included, and asserted empty on platform pages; a Livewire update without a context returns 0 tenant rows (test) |
@@ -1107,7 +1120,7 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | PF-M4b | Channels, Meta apps and encrypted secrets, managed in the panel (widened 2026-12-27, §4.7; `specs/022-pf-m4b-channels-and-secrets/`) | master | E + O | PF-M4a, CM-M1, PF-M3.1 | CM-M2, CM-M5, PF-M9 |
 | PF-M5 | Isolation hardening (RLS, the database layer of the leakage suite) | multi-tenant | E | CM-M1; after the pilot (§4.7) | tenant #2: Labbik |
 | PF-M6a | Pilot privacy minimum: erasure, export, ledger, the 30-day raw-body purge | multi-tenant | E + O | PF-M6b, PF-M4a, CM-M1 | CM-M4 |
-| PF-M6b | Automated retention: engine, registry, the Telegram classes (text archived under option C; ready before 2027-01-15) | multi-tenant | E + O | PF-M1a | PF-M6a, CM-M8; every later data class (R-11) |
+| PF-M6b | Automated retention: engine, registry, the Telegram classes (text archived under option C; ready before 2027-01-15) | multi-tenant | E + O | PF-M1a | PF-M6a, CM-M8a; every later data class (R-11) |
 | PF-M7 | Legacy (moderation) tenancy migration | multi-tenant | E | PF-M5 | tenant #2 using moderation |
 | PF-M8 | Usage accounting | multi-tenant | E | CM-M4 | PF-M9 |
 | PF-M9 | SaaS productization (deferred) | multi-tenant | E + O | PF-M4b, PF-M5, PF-M7, PF-M8 | — |
@@ -1119,7 +1132,9 @@ Types: **E** = engineering, **O** = operator-led, **M** = measurement. "Needs" l
 | CM-M5 | Messenger and Instagram | omnichannel | E + O | CM-M4, App Review (CM-M0). PF-M4b, which Instagram Login's refreshed tokens need, is done by then (§4.7) | — |
 | CM-M6 | Telegram direct support | omnichannel | E + O | CM-M3; scheduled after the pilot (PD-27) | — |
 | CM-M7 | Inbox operations: teams, supervisor and viewer roles, snooze, routing, SLAs, analytics | omnichannel | E | CM-M4 | — |
-| CM-M8 | Governed broadcasts | omnichannel | E + O | CM-M4, PF-M6b | — |
+| CM-M8a | Notifications and campaigns, for any organisation (added 2026-12-31, §4.9; the first version of CM-M8) | omnichannel | E + O | CM-M3, CM-M4, PF-M6b | CM-M9 |
+| CM-M8 | More for campaigns: series, groups by behaviour, other channels | omnichannel | E + O | CM-M8a | — |
+| CM-M9 | One-time passwords (added 2026-12-31) | omnichannel | E | CM-M8a | — |
 | KB-M0 | Content and evaluation set | knowledge | O | — | KB-M1 (content), KB-M2 (evaluation set) |
 | KB-M1 | Knowledge foundation, model-free: authoring, approval, full-text search, insert into the composer | knowledge | E | PF-M3, CM-M3 | KB-M2; DE-M1b arm 4s (the context card) |
 | KB-M2 | Embeddings, hybrid retrieval, evaluation, playground | knowledge | E + O | KB-M1, KB-M0, PF-M2 | KB-M3; DE-M1b arm 4 |
@@ -1160,8 +1175,9 @@ The step numbers stay, because other documents name them; a step that moved has 
 | 7 | CM-M2, CM-M3 | CM-M3 alongside CM-M2 if a second stream exists; otherwise CM-M2 first |
 | 8 | PF-M6a | The pilot privacy minimum |
 | 9 | **CM-M4 pilot** | On InjazEdu. About 4 weeks; engineering continues from step 9a |
+| **9.1** | **CM-M8a** | *Added 2026-12-31 (§4.9).* Notifications and campaigns, on InjazEdu first, made for any organisation |
 | **9a** | **PF-M5** | *Moved from step 16 (2026-12-27).* RLS on every table of the platform and of messaging. The database refuses a second real organisation until it is live |
-| **9b** | **Activate Labbik** (operator) | When everything around WhatsApp is tested on InjazEdu: create the organisation, its channels and its members in the panel. Its test number first. **PF-M7 comes before this if Labbik wants Telegram moderation** |
+| **9b** | **Activate Labbik** (operator) | When everything around WhatsApp is tested on InjazEdu: create the organisation, its channels and its members in the panel. Its test number first. A share of the disk for each organisation is there before (§4.9). **PF-M7 comes before this if Labbik wants Telegram moderation** |
 | 10 | KB-M1 | Model-free knowledge, during Messenger's App Review |
 | 11 | PF-M1b, PF-M6-E10 | Event recovery, the moderation-job takeover, the 14-day soak; Telegram payload preservation (off the pilot's critical path) |
 | 12 | CM-M6, then CM-M5 | Telegram direct messages need no App Review |
@@ -1173,7 +1189,7 @@ The step numbers stay, because other documents name them; a step that moved has 
 | 18 | KB-M3, DE-M3, CM-M7 | |
 | 19 | DE-M5, DE-M6, DE-M7 | |
 | 20 | DE-M4 | Only when its gates are met, per group, and you decide |
-| 21 | CM-M8, PF-M7, PF-M8 | PF-M7 only when a second tenant needs moderation, and then before it is activated (9b) |
+| 21 | CM-M9, CM-M8, PF-M7, PF-M8 | PF-M7 only when a second tenant needs moderation, and then before it is activated (9b) |
 | 22 | KB-M4, DE-M8, PF-M9 | Optional or gated |
 
 **PF-M2** runs whenever you approve a window (the script is engineering, the window is yours). It must report before
@@ -1207,8 +1223,8 @@ To the pilot (the critical path)
   CM-M0 (test number) ──► CM-M2                PF-M0 (backups, monitoring) ────────────────────────────────────┘
 
 After the pilot
-  CM-M4 pilot ──► PF-M5 ──► Labbik (first PF-M7, if it wants Telegram moderation)              (2026-12-27, §4.7)
-  CM-M4 ──► CM-M6 ──► CM-M5 (App Review)      CM-M4 ──► CM-M7 · CM-M8 (+ PF-M6b) · PF-M8 ──► PF-M9
+  CM-M4 pilot ──► CM-M8a ──► PF-M5 ──► Labbik (first PF-M7, if it wants Telegram moderation)   (2026-12-31, §4.9)
+  CM-M4 ──► CM-M6 ──► CM-M5 (App Review)      CM-M4 ──► CM-M7 · PF-M8 ──► PF-M9      CM-M8a ──► CM-M9 · CM-M8
   PF-M1a ──► PF-M1b                           PF-M4b ──► PF-M9           PF-M5 ──► PF-M7
   PF-M3 + CM-M3 ──► KB-M1 ──► KB-M2 (+ KB-M0, PF-M2) ──► KB-M3 ──┐
   DE-M1a + first round ──► DE-M1b (PF-M2 for real numbers) ──────┼──► DE-M5 (+ CM-M4) ──► DE-M6 ──► DE-M7 ──► DE-M8
@@ -1226,7 +1242,7 @@ After the pilot
 | Omnichannel | Master | PF-M0 → CM-M4 | Backups and monitoring before customer data |
 | Omnichannel | Multi-tenant | PF-M3 → CM-M1 | `tenants`, memberships, the three pilot roles, the audit log, tenancy conventions (teams: CM-M7) |
 | Omnichannel | Multi-tenant | PF-M6a → CM-M4 | Erasure and export, the ledger, the suppression record, the 30-day raw-body purge, the residency decision |
-| Omnichannel | Multi-tenant | PF-M6b → CM-M1 onward, CM-M8 | The retention engine every new data class registers with (R-11) |
+| Omnichannel | Multi-tenant | PF-M6b → CM-M1 onward, CM-M8a | The retention engine every new data class registers with (R-11) |
 | Knowledge | Multi-tenant | PF-M3 → KB-M1 | `tenant_id`; editing and approval by owner and admin until supervisors exist (CM-M7) |
 | Knowledge | Multi-tenant | PF-M6b → KB-M1 | `purge_content()` and the engine, for the stored-query class (90 days, approved 2026-12-10; R-11) |
 | Knowledge | Master | PF-M2 → KB-M2 | Runtime configuration, indexing schedule, query-embedding budget |
@@ -1545,6 +1561,10 @@ and nobody can move it, by the panel or by the database's ordinary logins. An or
 undone by hand (022 `quickstart.md` §8), and CM-M2 opens receiving only after Meta itself has confirmed the account. PF-M6a brings the tool for a mistake after which
 messages were stored; until then nothing may delete rows of `inbound_event_parts`, because the recovery's check reads them.
 
+**2026-12-29:** PF-M4b is merged (`093f527`, revision `0021`). *2026-12-31:* it is live (deployed 2026-12-29), O5–O7 are done and the short drill passed; closed. CM-M2 changes some of its clauses: only
+Meta confirms an account, a confirmed number exists once in the whole system, the worker may store a token that Meta renewed, and the button for a dedicated address moves to PF-M9
+(`specs/023-cm-m2-whatsapp-channel/plan.md`, "What changes in earlier contracts").
+
 **Engineering tasks**
 - **PF-M4-E1 (a) `ai-ingress`.**
   - A composition root `app/ingress_main.py`: a minimal ASGI app with no Redis, gateway or model import, enforced
@@ -1688,7 +1708,7 @@ messages were stored; until then nothing may delete rows of `inbound_event_parts
 | **Messaging policy engine** (window, templates, consent, rate, quality) | omnichannel | CM-M1 onward |
 | Fixed greeting and away messages (no AI) | omnichannel | CM-M4 |
 | Inbox UI, assignment, notes, labels, quick replies, teams, inbox analytics | omnichannel | CM-M3, CM-M7 |
-| Broadcast governance and the ban-risk programme | omnichannel | CM-M0, CM-M8 |
+| Notifications, campaigns and the ban-risk programme | omnichannel | CM-M0, CM-M8a |
 | Knowledge content model, indexing, retrieval, evaluation, playground | knowledge | KB-M0…M4 |
 | Labelling page, sampler and labels | decision engine | DE-M1a |
 | **Decision and action policies**, must-open rules, calibration, rollout eras, opening policies | decision engine | DE-M1b onward |
@@ -1748,7 +1768,8 @@ wrote it. A send needs both.
 | CM-M5, CM-M6 | Submit App Review; set Conversation Routing; create the support bot | omnichannel §16 |
 | KB-M1, KB-M2 | Author and approve content (KB-M1); review the evaluation (KB-M2) | knowledge §13 |
 | PF-M4b, before CM-M2 | Approve the spec; run the key script, the nginx step and the short drill; enter the values from Meta in the panel | PF-M4-O3 (b), O5–O8 |
-| After the pilot | Approve and deploy PF-M5; then activate Labbik in the panel | PF-M5, step 9b |
+| After the pilot | Approve and deploy CM-M8a; verify the business at Meta; ask for the agreement on the forms | CM-M8a-O1…O3 |
+| After that | Approve and deploy PF-M5; then activate Labbik in the panel | PF-M5, step 9b |
 | DE-M1b…M8 | Approve the must-open list, instruction freezes, lifting AE2, targets, era changes, displays, opening policies per group, automations, approved answers and disclosure texts | decision plan §15 |
 | DE-M7 | Ask the InjazEdu team to build the authenticated read-only API | DE-M7 |
 | Later | Decide whether moderation becomes a SaaS product, and when to take the Tech Provider path | PF-M7, PF-M9 |
@@ -1838,7 +1859,7 @@ before.
 | G10 DM precision targets | DE-M5 | DE-M6 |
 | G11 blind period | DE-M2 | DE-M3 |
 | G12 Tech Provider path | PF-M9 | — |
-| G13 broadcast caps | CM-M8 | CM-M8 |
+| G13 broadcast caps | CM-M8a | CM-M8a |
 | G14 second host | When a capacity trigger fires (§8.4) | — |
 | G15 pilot FRT targets | CM-M4 | — (reported either way) |
 | G16 dangerous-miss definition | Decided 2026-12-25 (labelling guide §4) | — |

@@ -55,6 +55,9 @@ are in `inbound_event_parts` (022 `data-model.md` §4).*
 | `reopen_window_hours` | `integer NOT NULL DEFAULT 72` | 0–720 (EC-5) |
 | `created_at` | `timestamptz NOT NULL DEFAULT now()` | |
 
+*Amended by CM-M2 (2026-12-30) (`0022`; 023 `data-model.md` §3): `waba_id`, `quality_rating` and `messaging_tier` are gone. A WhatsApp number that Meta has confirmed is unique
+by `uq_channel_number_confirmed`.*
+
 *Amended by PF-M4b (2026-12-28): the global rule holds among confirmed numbers only, and a number belongs to a WhatsApp account (022 `data-model.md` §1).*
 
 ### `contacts`
@@ -78,6 +81,8 @@ are in `inbound_event_parts` (022 `data-model.md` §4).*
 
 `contact_id →`, `channel_account_id →`, `purpose` (`service`, `utility`, `marketing`), `action` (`opt_in`, `opt_out`), `source`
 (`keyword`, `agent`, `form`, `template_button`, `import`), `evidence_ref text NOT NULL` (an id, such as `message:812`; a CHECK refuses a text), `recorded_by_user_id → users` (required for `agent`), `occurred_at` (the customer's time), `recorded_at`.
+
+*Amended by CM-M2 (2026-12-31): `source` may also be `channel_setting` (023 `data-model.md`).*
 
 ## 3. Conversations
 
@@ -167,6 +172,9 @@ exactly for `allow`), `facts jsonb` (the fields of [contracts/messaging-policy.m
 
 `channel_account_id →`, `name`, `language`, `category` (`utility`, `marketing`, `authentication`), `status`, `components jsonb`,
 `quality`, `synced_at`. `uq_message_template (tenant_id, channel_account_id, name, language)`. Filled from CM-M2.
+
+*Amended by CM-M2 (2026-12-30) (`0022`; 023 `data-model.md` §2): made anew, for an account and not for a number, with one row for each version. The
+table was empty everywhere.*
 
 ## 5. Views and functions
 

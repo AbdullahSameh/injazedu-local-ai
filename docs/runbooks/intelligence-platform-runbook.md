@@ -25,7 +25,7 @@ and a rollback note. Those are the starting material for its spec.
 
 ## 2. Where things stand
 
-*Updated 2026-12-27.*
+*Updated 2026-12-30.*
 - **Live in production:** the Telegram moderation track, TG-M0…TG-M6. TG-M6 was closed on 2026-12-12 (T553).
 - **Step 1, PF-M1a:** live since 2026-12-15 (`d6667b4`). Only T646 (alerting, with PF-M0) is open.
 - **Step 2, PF-M6b:** live since 2026-12-15 (`ab9df3b`, revision `0014`), and closed 2026-12-16 after the first
@@ -40,9 +40,13 @@ and a rollback note. Those are the starting material for its spec.
   Closed: the check after the first nightly count was good (2026-12-27).
 - **Step 6, PF-M4a**, the public webhook address and the media store: live since 2026-12-27 (`c385296`, revision `0020`), with no channel
   open. The second drill met the target you approved. Closed on 2026-12-28: no token in nginx's logs, and the next-day check was good.
-- **Next, step 6b, PF-M4b**, channels, Meta apps and encrypted secrets in the panel: you approved its spec on 2026-12-28.
-  You approved its plan and tasks the same day. It is built and tested in development (`specs/022-pf-m4b-channels-and-secrets/`), not merged and
-  not deployed. Your steps: commit and merge, then `quickstart.md` §2 there.
+- **Step 6b, PF-M4b**, channels, Meta apps and encrypted secrets in the panel: live since 2026-12-29 (`093f527`, revision `0021`), with no app and no
+  account. Closed on 2026-12-31: the short drill passed, its token is in none of nginx's logs, and production was read again and was good
+  (`specs/022-pf-m4b-channels-and-secrets/research.md` §12).
+- **Now, step 7, CM-M2**, WhatsApp for real: you approved the spec, the plan and the tasks. It is built and was tried with Meta's test number in development
+  (`specs/023-cm-m2-whatsapp-channel/`), not committed and not deployed. Open: the test after 24 silent hours and the independent review. How an owner connects
+  WhatsApp stands in [whatsapp-connecting.md](whatsapp-connecting.md).
+- **A real app secret** may be entered in production once CM-M2 is deployed: the short drill, which had to pass first, passed on 2026-12-31.
 - **You changed the order on 2026-12-27** (master §4.7): PF-M4b moved up, and PF-M5 follows the pilot, before the second organisation, Labbik.
 - **Capacity:** on 2026-12-15 a 6,359-message day put model detection 4–5 hours behind. It is recorded as PF-M2
   evidence (master §14.3).
@@ -305,7 +309,7 @@ Step numbers are from master §13.2.
 | 5 | CM-M1 alone, with nothing switched on | Only the fake adapter exists, so nothing is sent. The new tables and their jobs run empty in production before a real channel arrives. |
 | 6 | PF-M4a alone | The first public endpoint. The nginx and secret-file steps are yours. Run the ingress drill: the ingress stopped for 3 minutes loses 0 events (ISS-50). |
 | 6b | PF-M4b alone | Create the two keys first (a script), then deploy, then the nginx step and the short drill. No secret is entered before the drill has passed. |
-| 7 | CM-M2, then CM-M3, each alone | Sending stays off. CM-M2 is tested with the test number. |
+| 7 | CM-M2, then CM-M3, each alone | Sending stays off. CM-M2 is tested with the test number. *2026-12-30:* CM-M2 brings a service, `ai-media`, and one nginx step for uploads to the panel (`06-panel-uploads.sh`). Every switch is off after the deploy. |
 | 8 | PF-M6a alone | The last deploy before the pilot. |
 | 9 | **CM-M4: no new code.** You switch the pilot on. | Not on the day of a deploy. In the pilot's first week, deploy fixes only. |
 | 9a | PF-M5 alone | After the pilot. It changes how every table of the platform is read, so not in the week of another deploy. Labbik is created only after its production check. |

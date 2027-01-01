@@ -17,13 +17,15 @@ from tests.support.fake_channel import delivery, new_id, status
 
 
 async def test_two_workers_make_one_call(world: World) -> None:
-    """A2, SC-1202: 50 rounds, exactly 50 calls."""
+    """A2, SC-1202: 50 rounds, exactly 50 calls. Amended by CM-M2 (2026-12-30), 023 Send R2: five
+    minutes between them, or the 46th would wait."""
     world.write()
     for number in range(50):
         reply = world.reply(str(number))
         await asyncio.gather(world.send_async(reply), world.send_async(reply))
         assert world.outbound(reply).send_state == "accepted"
         assert len(world.channel.calls) == number + 1
+        world.age("outbound_messages", reply, claimed_at=300)
     assert world.count("policy_decisions") == 50
     assert world.one("SELECT max(attempts) FROM outbound_messages") == 1
 

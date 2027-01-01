@@ -46,6 +46,15 @@ def test_an_unknown_outcome_is_never_tried_again() -> None:
         assert after(Unknown("timeout"), attempts) == NextStep("unknown", "timeout")
 
 
+@pytest.mark.parametrize("attempts", [1, 5, 60])
+def test_waiting_for_a_limit_is_no_try(attempts: int) -> None:
+    """CM-M2, 023 contracts/sending.md D1: so it never runs out of tries."""
+    pair = Rejected("131056", provably_not_sent=True, retry_after_s=64, waits="PAIR_RATE")
+    assert after(pair, attempts) == NextStep("queued", "131056", 64, "PAIR_RATE")
+    number = Rejected("130429", provably_not_sent=True, waits="THROUGHPUT")
+    assert after(number, attempts) == NextStep("queued", "130429", 10, "THROUGHPUT")
+
+
 def test_the_providers_pause_counts_when_it_is_longer() -> None:
     assert after(Rejected("busy", True, True, retry_after_s=90), 1).pause_s == 90
     assert after(Rejected("busy", True, True, retry_after_s=1), 1).pause_s == 10

@@ -1,10 +1,16 @@
-"""Rows for the tests of revision 0019, written with plain SQL (CM-M1)."""
+"""Rows for the tests of revision 0019, written with plain SQL (CM-M1).
+
+Amended by CM-M2 (2026-12-30), 023 data-model §2, §3: since `0022` a template belongs to a WhatsApp
+account, and only a number of Meta's list is taken, so that trigger is set aside here.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from sqlalchemy import Connection, text
+
+from tests.support.channel_rows import set_aside
 
 TABLES = (
     "inbound_events", "channel_accounts", "contacts", "contact_identities", "contact_consents",
@@ -16,7 +22,7 @@ TABLES = (
 
 @dataclass(frozen=True)
 class Rows:
-    """One row of every table, by table name."""
+    """One row of every table, by table name. Since `0022` also one of `whatsapp_accounts`."""
 
     tenant: int
     user: int
@@ -41,9 +47,11 @@ def one_of_each(conn: Connection, user: int, *, tenant: int = 1, tag: str = "one
         conn, "inbound_events", provider="whatsapp_cloud", signature_ok=True, body="{}",
         body_sha256=(tag.encode().hex() + "0" * 64)[:64],
     )  # fmt: skip
-    ids["channel_accounts"] = insert(
-        conn, "channel_accounts", **t, provider="whatsapp_cloud", external_id=tag, display_name="A"
-    )
+    with set_aside(conn, "channel_accounts", "channel_number_rules"):
+        ids["channel_accounts"] = insert(
+            conn, "channel_accounts", **t, provider="whatsapp_cloud", external_id=tag,
+            display_name="A",
+        )  # fmt: skip
     ids["contacts"] = insert(conn, "contacts", **t, display_name="C")
     account = {"channel_account_id": ids["channel_accounts"]}
     contact = {"contact_id": ids["contacts"]}
@@ -73,10 +81,17 @@ def one_of_each(conn: Connection, user: int, *, tenant: int = 1, tag: str = "one
     ids["message_attachments"] = insert(
         conn, "message_attachments", **t, message_id=ids["messages"]
     )
-    ids["message_templates"] = insert(
-        conn, "message_templates", **t, **account, name="n", language="ar", category="utility",
-        status="approved",
-    )  # fmt: skip
+    template = {"name": "n", "language": "ar", "category": "utility", "status": "approved"}
+    if conn.scalar(text("SELECT to_regclass('meta_numbers')")) is None:
+        ids["message_templates"] = insert(conn, "message_templates", **t, **account, **template)
+    else:
+        ids["whatsapp_accounts"] = insert(
+            conn, "whatsapp_accounts", **t, waba_id=f"{tenant:06}", name="A"
+        )
+        ids["message_templates"] = insert(
+            conn, "message_templates", **t, whatsapp_account_id=ids["whatsapp_accounts"],
+            meta_template_id="1", content_hash="0" * 64, **template,
+        )  # fmt: skip
     ids["outbound_messages"] = insert(
         conn, "outbound_messages", **t, **talk, **account, origin="agent", author_user_id=user,
         client_request_id="00000000-0000-0000-0000-000000000001", purpose="service", kind="text",
@@ -98,5 +113,5 @@ def one_of_each(conn: Connection, user: int, *, tenant: int = 1, tag: str = "one
     ids["conversation_notes"] = insert(
         conn, "conversation_notes", **t, **talk, body="N", author_user_id=user
     )
-    assert set(ids) == set(TABLES)
+    assert set(ids) - {"whatsapp_accounts"} == set(TABLES)
     return Rows(tenant, user, ids)

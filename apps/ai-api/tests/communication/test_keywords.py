@@ -5,15 +5,30 @@ from __future__ import annotations
 
 import pytest
 from app.application.moderation.text import normalize
-from app.domain.communication.keywords import START, STOP, VERSION, comparison_form, detect
+from app.domain.communication.keywords import (
+    STOP_QUESTION,
+    VERSION,
+    WORDS,
+    Word,
+    comparison_form,
+    detect,
+)
 
-# The spec's table, as the operator approved it on 2026-12-26.
-APPROVED_STOP = (
-    "stop", "stop all", "unsubscribe", "opt out", "إيقاف", "إيقاف الرسائل", "أوقف الرسائل",
-    "أوقفوا الرسائل", "وقف الرسائل", "إلغاء الرسائل",
+# Approved by the operator on 2026-12-26, and what each stops on 2026-12-31.
+APPROVED: dict[Word, tuple[str, ...]] = {
+    "stop_offers": ("stop offers", "stop promotions", "إيقاف العروض", "أوقف العروض"),
+    "stop_all": (
+        "stop all", "إيقاف الكل", "إيقاف الرسائل", "أوقف الرسائل", "أوقفوا الرسائل",
+        "وقف الرسائل", "إلغاء الرسائل",
+    ),
+    "stop": ("stop", "unsubscribe", "opt out", "إيقاف"),
+    "start_offers": ("start offers", "استئناف العروض"),
+    "start": ("start", "unstop", "استئناف", "استئناف الرسائل", "ابدأ الرسائل"),
+}  # fmt: skip
+LEFT_OUT = (
+    "cancel", "subscribe", "offers", "all", "إلغاء", "إلغاء الاشتراك", "إلغاء الكل", "اشتراك",
+    "توقف", "ابدأ", "العروض", "الكل",
 )  # fmt: skip
-APPROVED_START = ("start", "unstop", "استئناف", "استئناف الرسائل", "ابدأ الرسائل")
-LEFT_OUT = ("cancel", "subscribe", "إلغاء", "إلغاء الاشتراك", "اشتراك", "توقف", "ابدأ")
 
 
 def _spellings(word: str) -> list[str]:
@@ -35,16 +50,28 @@ def _spellings(word: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("word", APPROVED_STOP)
-def test_every_stop_word_in_every_spelling(word: str) -> None:
+@pytest.mark.parametrize(
+    ("meaning", "word"), [(m, word) for m, words in APPROVED.items() for word in words]
+)
+def test_every_word_in_every_spelling(meaning: Word, word: str) -> None:
     for text in _spellings(word):
-        assert detect(text, normalize) == "stop", text
+        assert detect(text, normalize) == meaning, text
 
 
-@pytest.mark.parametrize("word", APPROVED_START)
-def test_every_start_word_in_every_spelling(word: str) -> None:
-    for text in _spellings(word):
-        assert detect(text, normalize) == "start", text
+@pytest.mark.parametrize("word", ["الإعلانات", "العروض الترويجية", "الرسائل التسويقية"])
+def test_other_names_of_offers(word: str) -> None:
+    for verb in ("إيقاف", "أوقف", "أوقفوا", "وقف", "إلغاء"):
+        assert detect(f"{verb} {word}", normalize) == "stop_offers"
+    assert detect(f"استئناف {word}", normalize) == "start_offers"
+
+
+def test_the_question_names_words_that_stop_everything() -> None:
+    """K9: whoever copies a word out of the question gets what it promises."""
+    arabic, english = STOP_QUESTION.split("\n\n")
+    for said in (arabic, english):
+        assert detect(said.rsplit(": ", 1)[1], normalize) == "stop_all"
+    assert len(STOP_QUESTION) < 1000
+    assert detect(STOP_QUESTION, normalize) is None
 
 
 @pytest.mark.parametrize("text", ["opt-out", "OPT-OUT", "OptOut", "Unsubscribe."])
@@ -108,6 +135,14 @@ def test_never_is_not_start(text: str) -> None:
         "استئناف الدورة",
         "أريد استئناف الدراسة",
         "stop إيقاف",
+        "stop offers for the maths course",
+        "stop the ads in the video",
+        "إيقاف العروض القديمة",
+        "متى إيقاف العروض؟",
+        "أوقف عرض الدرس",
+        "أريد كل العروض",
+        "stop all the videos",
+        "إيقاف كل الفيديوهات",
         "1",
     ],
 )
@@ -120,13 +155,10 @@ def test_a_message_without_words_is_no_word(text: str | None) -> None:
     assert detect(text, normalize) is None
 
 
-def test_the_two_lists_share_nothing_and_have_a_version() -> None:
-    stop = {comparison_form(word, normalize) for word in STOP}
-    start = {comparison_form(word, normalize) for word in START}
-    assert not stop & start
-    assert {comparison_form(word, normalize) for word in APPROVED_STOP} <= stop
-    assert {comparison_form(word, normalize) for word in APPROVED_START} <= start
-    # Nothing is in the code that the operator did not approve, but for the spelling "الرسايل".
-    assert {w for w in STOP if "الرسايل" not in w} - set(APPROVED_STOP) == {"optout"}
-    assert {w for w in START if "الرسايل" not in w} == set(APPROVED_START)
-    assert VERSION == "keywords_v1"
+def test_no_word_has_two_meanings_and_the_list_has_a_version() -> None:
+    forms = [comparison_form(word, normalize) for words in WORDS.values() for word in words]
+    assert len(forms) == len(set(forms))
+    for meaning, words in APPROVED.items():
+        assert set(words) <= set(WORDS[meaning])
+    assert set(WORDS["stop"]) - set(APPROVED["stop"]) == {"optout"}
+    assert VERSION == "keywords_v2"

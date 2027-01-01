@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditEvent;
 use App\Models\MetaApp;
 use App\Models\MetaAppAccess;
 use App\Models\Tenant;
@@ -14,6 +13,7 @@ use App\Support\Vault;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\SeedsChannels;
+use Tests\Feature\Concerns\SeedsChannelStatus;
 use Tests\Feature\Concerns\UsesTenancyFixtures;
 use Tests\TestCase;
 
@@ -22,6 +22,7 @@ class MetaAppServiceTest extends TestCase
 {
     use DatabaseTransactions;
     use SeedsChannels;
+    use SeedsChannelStatus;
     use UsesTenancyFixtures;
 
     private MetaAppService $apps;
@@ -218,15 +219,36 @@ class MetaAppServiceTest extends TestCase
         }
     }
 
-    public function test_the_database_refuses_receiving_to_the_panel(): void
+    /** CM-M2 FR-1512, FR-1513: only an address whose service can open both secrets, of an app that is on. */
+    public function test_receiving_is_switched(): void
     {
-        $address = $this->app_($this->tenant, $this->actor)->mainAddress;
-        try {
-            DB::transaction(fn () => WebhookAddress::whereKey($address->id)->update(['receiving' => true]));
-            $this->fail('Receiving was switched on.');
-        } catch (\Illuminate\Database\QueryException $e) {
-            $this->assertSame('42501', (string) $e->getCode());
+        $app = $this->app_($this->tenant, $this->actor);
+        $address = $app->mainAddress;
+        $switch = fn (bool $on, ?User $who = null) => $this->apps->switchReceiving($who ?? $this->actor, $this->tenant, $address, $on);
+        $sentence = 'The app secret and the verify token must be in use first.';
+        $this->assertNull($switch(false));
+        $this->assertChannelRefused(fn () => $switch(true), $sentence);
+        $this->vaultCheck(VaultSecret::where('app_id', $app->id)->sole()->id, 'ingress');
+        $this->assertChannelRefused(fn () => $switch(true), $sentence);
+        $this->vaultCheck($verify = VaultSecret::where('address_id', $address->id)->sole()->id, 'ingress', opens: false);
+        $this->assertChannelRefused(fn () => $switch(true), $sentence);
+        $this->vaultCheck($verify, 'ingress');
+        $this->apps->switch($this->actor, $this->tenant, $app, false);
+        $this->assertChannelRefused(fn () => $switch(true), $sentence);
+        $this->apps->switch($this->actor, $this->tenant, $app, true);
+        foreach ([true, false] as $on) {
+            $before = $this->lastEvent();
+            $switch($on);
+            $this->assertSame($on, $address->refresh()->receiving);
+            $this->assertOneEvent($before, 'webhook_address.receiving_switched', $this->tenant->id, ['app_id' => $app->id, 'enabled' => $on]);
+            $this->assertNull($switch($on));
         }
-        $this->assertSame(0, AuditEvent::where('action', 'like', '%receiving%')->count());
+        $this->assertChannelRefused(fn () => $switch(true, $this->managerOf($this->tenant('leakage-two'))), 'You cannot manage channels here.');
+
+        // A platform app's address is a super admin's (023 A).
+        $shared = $this->app_(null, $this->superAdmin);
+        $this->apps->give($this->superAdmin, $shared, $this->tenant);
+        $this->assertChannelRefused(fn () => $this->apps->switchReceiving($this->actor, $this->tenant, $shared->mainAddress, true), 'You cannot manage channels here.');
+        $this->assertChannelRefused(fn () => $this->apps->switchReceiving($this->actor, null, $shared->mainAddress, true), 'Only a super admin can do this.');
     }
 }

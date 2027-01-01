@@ -188,28 +188,38 @@ def test_registry_enqueues_its_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
     # is tested in tests/communication/test_dispatch_inbound.py.
     # Amended by PF-M4b (2026-12-28, 022 Vault C1): `vault_upkeep` is the fourth, with a mark of its
     # own, tested in tests/communication/test_vault_upkeep.py.
+    # Amended by CM-M2 (2026-12-30, 023 Panel S2): `channel_upkeep`, with a mark too, and
+    # `channel_tidy`, on the queue of the files.
     jobs = scheduler_main.build_registry()
     assert [(job.name, job.interval_s) for job in jobs] == [
         ("retention_daily", 86_400),
         ("label_rounds", 60),
         ("channel_dispatch", 5),
         ("vault_upkeep", 30),
+        ("channel_upkeep", 30),
+        ("channel_tidy", 86_400),
     ]
     validate_registry(jobs, 5)
 
-    from app.workers.tasks.channels import request_dispatch, request_upkeep
+    from app.workers.tasks import channels
     from app.workers.tasks.labelling import draw_label_rounds
     from app.workers.tasks.retention import run_retention
 
-    assert (jobs[2].send, jobs[3].send) == (request_dispatch, request_upkeep)
-    actors = ((run_retention, ()), (draw_label_rounds, (1,)))
-    for job, (actor, args) in zip(jobs[:2], actors, strict=True):
+    assert [job.send for job in jobs[2:5]] == [
+        channels.request_dispatch, channels.request_upkeep, channels.request_channel_upkeep,
+    ]  # fmt: skip
+    actors = (
+        (run_retention, (), "default"),
+        (draw_label_rounds, (1,), "default"),
+        (channels.tidy_files, (), "channel_media"),
+    )
+    for job, (actor, args, queue) in zip((*jobs[:2], jobs[5]), actors, strict=True):
         broker = StubBroker()
         broker.declare_actor(actor)
         monkeypatch.setattr(actor, "broker", broker)
         job.send()
-        message = dramatiq.Message.decode(broker.queues["default"].get_nowait())
-        assert (message.actor_name, message.queue_name) == (actor.actor_name, "default")
+        message = dramatiq.Message.decode(broker.queues[queue].get_nowait())
+        assert (message.actor_name, message.queue_name) == (actor.actor_name, queue)
         assert message.args == args and message.kwargs == {}
         assert broker.get_actor(message.actor_name).options["max_retries"] == 0
-        assert broker.queues["default"].empty()
+        assert broker.queues[queue].empty()
