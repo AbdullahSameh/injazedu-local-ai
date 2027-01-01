@@ -25,9 +25,20 @@ _RETENTION_DROPS = (
 
 # CM-M1. The functions first: a drop by name alone works, because each name is used once.
 _MESSAGING_DROPS = (
+    # CM-M3 (0023): what one person was shown refers to users. The view would hold the view of
+    # everybody's permissions.
+    "DROP VIEW IF EXISTS conversation_holder, conversation_waiting, conversation_timeline",
+    "DROP TABLE IF EXISTS conversation_reads",
     *(
         f"DROP FUNCTION IF EXISTS {name}"
         for name in (
+            "inbox_pulse",
+            "conversations_new_for",
+            "mark_conversation_read",
+            "take_stop_back",
+            "mark_document",
+            "cancel_outbound",
+            "reply_to_conversation",
             "record_consent",
             "remove_label",
             "apply_label",
@@ -50,6 +61,7 @@ _MESSAGING_DROPS = (
     "DROP VIEW IF EXISTS open_webhook_addresses",
     # CM-M2 (0022): what Meta says refers to PF-M4b's tables, and the two views to it.
     "DROP FUNCTION IF EXISTS contact_consent_state",
+    "DROP FUNCTION IF EXISTS contact_consent_history",
     "DROP TABLE IF EXISTS meta_questions, meta_connection_state, meta_numbers, meta_app_load",
     "DROP TABLE IF EXISTS inbound_event_parts, vault_checks, vault_sealed, vault_secrets, "
     "vault_keys, webhook_address_status, webhook_addresses, whatsapp_connections, channel_tokens, "
@@ -69,6 +81,7 @@ _MESSAGING_DROPS = (
         for name in (
             "delivery_rank", "contact_identity_hash", "assert_member", "assert_tenant",
             "channel_number_rules", "whatsapp_account_confirmed", "webhook_address_receives",
+            "cancelled_is_the_end",
         )  # fmt: skip
     ),
 )
@@ -81,7 +94,7 @@ def drop_retention_objects(conn: Connection) -> None:
 
 def drop_tenancy_objects(conn: Connection) -> None:
     """Drop PF-M3's objects, PF-M3.1's (0016), PF-M3.2's (0017), DE-M1a's (0018), CM-M1's (0019),
-    PF-M4b's (0021) and CM-M2's (0022) before `users`, which they reference.
+    PF-M4b's (0021), CM-M2's (0022) and CM-M3's (0023) before `users`, which they reference.
 
     The triggers go with their tables, so the trigger functions are dropped after them.
     """

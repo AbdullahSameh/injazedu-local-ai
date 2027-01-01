@@ -149,6 +149,21 @@ CLASSES = {
         "created_at",
         365,
         "message_conversation_closed",
+        # Amended by CM-M3 (2027-01-01), 024 FR-1639: without marked files, which are a class of
+        # their own since `0023`.
+        2,
+    ),
+    "channel_marked_files": (
+        "7a",
+        "media",
+        "archive",
+        "message_attachments",
+        ["storage_key", "file_name"],
+        None,
+        None,
+        "created_at",
+        365,
+        "marked_message_conversation_closed",
         1,
     ),
     "channel_reply_files": (

@@ -20,7 +20,8 @@ class PermissionCatalogueTest extends TestCase
         // Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
         // Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two.
         // Amended by PF-M4b (2026-12-28), FR-1437: `channels.manage` is the 25th.
-        $this->assertCount(25, Permission::cases());
+        // Amended by CM-M3 (2027-01-01), FR-1650: the inbox adds six.
+        $this->assertCount(31, Permission::cases());
     }
 
     public function test_every_action_names_the_permission_that_shows_its_screen(): void
@@ -37,7 +38,9 @@ class PermissionCatalogueTest extends TestCase
         // (2026-12-25), contract X: each of the two labelling permissions has its own screen as well.
         $this->assertSame(Permission::LabelsCreate, Permission::LabelsCreate->screenPermission());
         $this->assertSame(Permission::LabelRoundsManage, Permission::LabelRoundsManage->screenPermission());
-        unset($screens['labels.create'], $screens['label_rounds.manage']);
+        // Amended by CM-M3 (2027-01-01), contract C1: so has `inbox.manage`, for Labels and Quick replies.
+        $this->assertSame(Permission::InboxManage, Permission::InboxManage->screenPermission());
+        unset($screens['labels.create'], $screens['label_rounds.manage'], $screens['inbox.manage']);
         foreach (array_keys($screens) as $key) {
             $this->assertTrue(
                 str_ends_with($key, '.view') || Permission::from($key)->isManagement(),
@@ -48,6 +51,9 @@ class PermissionCatalogueTest extends TestCase
         $this->assertSame(Permission::TelegramGroupsView, Permission::GroupTeamsManage->screenPermission());
         $this->assertSame(Permission::AttentionView, Permission::AttentionManage->screenPermission());
         $this->assertSame(Permission::MembersManage, Permission::MembersManage->screenPermission());
+        foreach ([Permission::InboxReply, Permission::InboxAssign, Permission::InboxAgreements, Permission::InboxMarkedDocuments] as $act) {
+            $this->assertSame(Permission::InboxView, $act->screenPermission());
+        }
     }
 
     // Amended by PF-M3.2 (2026-12-24), EC-3: `audit.view` makes them four. By PF-M4b (2026-12-28), A1: `channels.manage` makes them five.

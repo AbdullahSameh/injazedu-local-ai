@@ -214,6 +214,8 @@ CREATE INDEX ix_conversations_tenant_status ON conversations (tenant_id, status,
    **Amended by CM-M2 (2026-12-30)**. Two more, in `0022`: `ai_app`, the worker's login, may add an access token and its sealed value, only in the place of one that is in use
    (022 D-PF-169; triggers of the vault check it); and `ai_ingress` one more column of `inbound_events`, `body_bytes`. `ai_control` gets the two switches that `0021` had kept
    from it: receiving and sending.
+   **Amended by CM-M3 (2027-01-01)**. One more, in `0023`: `ai_control` may change four columns of a reply, and a trigger lets it do one thing with them, "waiting" → "cancelled"
+   (024 data-model §5); and three columns of a file, the mark, which `ai_app` can no longer write.
 4. Every view over tenant tables is created `WITH (security_invoker = true)` (finding S12).
 5. Shared transitions are SQL functions (R-8), `SECURITY INVOKER` so RLS applies. Each takes `p_tenant_id` and
    asserts it equals the context. *Amended 2026-12-08:* the only `SECURITY DEFINER` functions are routing (§6.3)

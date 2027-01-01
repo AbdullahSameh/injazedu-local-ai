@@ -103,7 +103,11 @@ RIGHTS: dict[str, dict[str, tuple[bool, object, object, bool]]] = {
 }  # fmt: skip
 LOGINS = {"ai_control": "control_conn", "ai_app": "app_conn", "ai_ingress": "ingress_conn"}
 # Amended by CM-M2 (2026-12-30): `0022` has one more.
-VIEWS = {"open_webhook_addresses", "channel_readiness", "doubted_app_secrets"}
+VIEWS = {
+    "open_webhook_addresses", "channel_readiness", "doubted_app_secrets",
+    # Amended by CM-M3 (2027-01-01): 0023's.
+    "conversation_holder", "conversation_waiting", "conversation_timeline",
+}  # fmt: skip
 NAMES = list(RIGHTS["ai_app"])
 NOTHING = (False, set(), set(), False)
 

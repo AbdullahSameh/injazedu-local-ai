@@ -346,6 +346,14 @@ class MembershipServiceTest extends TestCase
         return $user;
     }
 
+    private function memberWith(TenantRole $role): TenantMembership
+    {
+        $member = $this->addMember($this->tenant, User::factory()->create());
+        $member->forceFill(['role_id' => $role->id])->saveOrFail();
+
+        return $member;
+    }
+
     public function test_a_person_gives_only_a_role_whose_every_permission_they_hold(): void
     {
         $actor = $this->limited();
@@ -353,6 +361,10 @@ class MembershipServiceTest extends TestCase
         $more = $this->roleWith(['attention.view', 'alerts.view']);
         $none = $this->roleWith([]);
         $member = $this->addMember($this->tenant, User::factory()->create());
+        // Amended by CM-M3 (2027-01-01), FR-1650: the Agent role holds two permissions that this person lacks, so it is refused now.
+        $this->assertRefused(fn () => $this->service->addMember($this->tenant, $actor, fake()->safeEmail(), 'agent', 'New', bin2hex(random_bytes(16))));
+        $this->assertRefused(fn () => $this->service->changeRole($this->tenant, $actor, $member, $same->id));
+        $member = $this->memberWith($none);
 
         $this->assertRefused(fn () => $this->service->addMember($this->tenant, $actor, fake()->safeEmail(), $more->id, 'New', bin2hex(random_bytes(16))));
         $this->assertRefused(fn () => $this->service->addMember($this->tenant, $actor, fake()->safeEmail(), 'admin', 'New', bin2hex(random_bytes(16))));
@@ -363,7 +375,6 @@ class MembershipServiceTest extends TestCase
         $this->assertSame($same->id, $row->role_id);
         $this->assertSame('agent', $row->role, 'the legacy column follows the role (D-PF-66)');
         $this->service->addMember($this->tenant, $actor, fake()->safeEmail(), $none->id, 'Plain', bin2hex(random_bytes(16)));
-        $this->service->addMember($this->tenant, $actor, fake()->unique()->safeEmail(), 'agent', 'Agent', bin2hex(random_bytes(16)));
     }
 
     public function test_the_admin_and_a_super_admin_may_give_every_role_and_the_event_names_the_role_by_id(): void
@@ -387,19 +398,20 @@ class MembershipServiceTest extends TestCase
         $actor = $this->limited();
         $viewers = $this->roleWith(['attention.view']);
         $reviewers = $this->roleWith(['attention.view', 'alerts.view']);
-        $plain = $this->addMember($this->tenant, User::factory()->create());
-        $viewer = $this->addMember($this->tenant, User::factory()->create(), 'agent');
-        $viewer->forceFill(['role_id' => $viewers->id])->saveOrFail();
-        $reviewer = $this->addMember($this->tenant, User::factory()->create(), 'agent');
-        $reviewer->forceFill(['role_id' => $reviewers->id])->saveOrFail();
+        $none = $this->roleWith([]);
+        $plain = $this->memberWith($none);
+        $viewer = $this->memberWith($viewers);
+        $reviewer = $this->memberWith($reviewers);
         $adminRow = $this->addMember($this->tenant, User::factory()->create(), 'admin');
+        // Amended by CM-M3 (2027-01-01), FR-1650: an Agent holds more than this person. A role without permissions stands where the Agent stood.
+        $agent = $this->addMember($this->tenant, User::factory()->create(), 'agent');
 
-        foreach ([$reviewer, $adminRow] as $row) {
+        foreach ([$reviewer, $adminRow, $agent] as $row) {
             $this->assertRefused(fn () => $this->service->end($this->tenant, $actor, $row));
             $this->assertRefused(fn () => $this->service->changeRole($this->tenant, $actor, $row, $viewers->id));
         }
 
-        $this->service->changeRole($this->tenant, $actor, $viewer, $this->startingRole($this->tenant, 'agent')->id);
+        $this->service->changeRole($this->tenant, $actor, $viewer, $none->id);
         $this->service->end($this->tenant, $actor, $plain);
         $this->assertSame('ended', $plain->fresh()->status);
         // A person with more may manage them all.

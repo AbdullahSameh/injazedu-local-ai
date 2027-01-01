@@ -6,6 +6,10 @@ the worker writes how a delivery was split. `test_privileges_0021.py` asks for e
 
 Amended by CM-M2 (2026-12-30), 023 data-model §7: the worker adds no number and changes a template
 and a reply column by column. `test_privileges_0022.py` asks for the rest.
+
+Amended by CM-M3 (2027-01-01), 024 data-model §8: the panel may take back a waiting reply, whose
+rule is a trigger; the worker adds and changes a file column by column, all but the mark.
+`test_privileges_0023.py` asks for both.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ HELD = {
         "inbound_events": ADD, "outbound_messages": ADD,  # And some columns: below.
         "conversation_events": ADD, "contact_consents": ADD, "messages": ADD,
         "message_status_events": ADD, "policy_decisions": ADD,
-        "message_attachments": CHANGE,
+        "message_attachments": CHANGE,  # But for the mark: `test_privileges_0023.py`.
         "message_templates": ADD, "channel_accounts": READ,  # And some columns.
         "contacts": CHANGE, "conversations": CHANGE, "contact_identities": CHANGE,
         "channel_threads": CHANGE,
@@ -116,7 +120,8 @@ def test_the_worker_changes_only_what_happened(app_conn: Connection, table: str)
 
 
 def test_the_panel_changes_no_reply(control_conn: Connection) -> None:
-    for column in ("body", "send_state", "author_user_id", "purpose"):
+    """Amended by CM-M3 (2027-01-01), 024 FR-1630: not `send_state`, which it changes in one way."""
+    for column in ("body", "delivery_state", "author_user_id", "purpose"):
         _refused(control_conn, f"UPDATE outbound_messages SET {column} = NULL WHERE false")
 
 

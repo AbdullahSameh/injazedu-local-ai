@@ -5,6 +5,9 @@ worker never sees these tasks and only these keys are emptied.
 
 Amended by PF-M4b (2026-12-28): a delivery is processed in parts, and each part counts its own tries
 (022 contracts/deliveries.md C2, D8).
+
+Amended by CM-M3 (2027-01-01): the test with 300 rows brings Postgres's statistics up to date first
+(024 research.md F190).
 """
 
 from __future__ import annotations
@@ -109,6 +112,11 @@ def test_an_emptied_redis_loses_nothing_and_doubles_nothing(
     for number in range(100):
         body = delivery(world.external_id, message({"wa_bsuid": f"SA.new{number}"}, str(number)))
         world.record(body)
+    # F190: a table that was analysed while an earlier test had just emptied it counts as empty for
+    # up to a minute, and the query for the facts of a reply then takes minutes instead of 20 ms.
+    world.rows(
+        "ANALYZE outbound_messages, conversations, channel_threads, contact_identities, messages"
+    )
 
     lost = 0
     running.start()

@@ -300,13 +300,15 @@ class MembersResourceTest extends TestCase
         }
 
         // Someone with fewer permissions is offered fewer roles.
+        // Amended by CM-M3 (2027-01-01), FR-1650: the Agent role holds two permissions that this person lacks, so it is not offered. One without permissions is.
+        $none = $this->roleWith([], 'None');
         $this->signInWith(['members.manage', 'attention.view']);
-        foreach ([$this->roleId('agent'), $viewers->id] as $role) {
+        foreach ([$none->id, $viewers->id] as $role) {
             Livewire::test(ListMembers::class)
                 ->callAction('addMember', data: ['email' => User::factory()->create()->email, 'role' => $role])
                 ->assertHasNoActionErrors();
         }
-        foreach ([$this->roleId('admin'), $this->roleId('telegram_moderator'), $reviewers->id] as $role) {
+        foreach ([$this->roleId('admin'), $this->roleId('agent'), $this->roleId('telegram_moderator'), $reviewers->id] as $role) {
             Livewire::test(ListMembers::class)
                 ->callAction('addMember', data: ['email' => User::factory()->create()->email, 'role' => $role])
                 ->assertHasActionErrors(['role']);
@@ -339,13 +341,16 @@ class MembersResourceTest extends TestCase
         $viewer = $this->addMember($this->tenant(), User::factory()->create(), 'agent');
         $viewer->forceFill(['role_id' => $viewers->id])->saveOrFail();
         $agent = $this->addMember($this->tenant(), User::factory()->create(), 'agent');
+        // Amended by CM-M3 (2027-01-01), FR-1650: an Agent holds more than this person, too.
+        $plain = $this->addMember($this->tenant(), User::factory()->create(), 'agent');
+        $plain->forceFill(['role_id' => $this->roleWith([], 'None')->id])->saveOrFail();
 
         $this->signInWith(['members.manage', 'attention.view']);
         $list = Livewire::test(ListMembers::class);
-        foreach ([$adminRow, $reviewer] as $row) {
+        foreach ([$adminRow, $reviewer, $agent] as $row) {
             $list->assertTableActionHidden('changeRole', $row)->assertTableActionHidden('endMembership', $row);
         }
-        foreach ([$viewer, $agent] as $row) {
+        foreach ([$viewer, $plain] as $row) {
             $list->assertTableActionVisible('changeRole', $row)->assertTableActionVisible('endMembership', $row);
         }
 

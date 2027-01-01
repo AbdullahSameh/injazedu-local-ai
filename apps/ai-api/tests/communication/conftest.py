@@ -7,6 +7,8 @@ Amended by PF-M4b (2026-12-28): a number stands under a confirmed WhatsApp accou
 to a Meta app, which both organisations share, and a delivery is processed in parts.
 
 Amended by CM-M2 (2026-12-30): the number is one of Meta's list, and a template is the account's.
+
+Amended by CM-M3 (2027-01-01): what one person was shown refers to a message, so it goes first.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import logging
 import os
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Lock
@@ -55,6 +57,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"a picture"
 CREDENTIALS = Credentials("1", Secret("app secret"), Secret("token"))
 # From the children up.
 TABLES = (
+    "conversation_reads",
     "meta_questions", "meta_connection_state", "meta_numbers", "meta_app_load",
     "quick_replies", "conversation_labels", "labels", "conversation_notes", "policy_decisions",
     "message_status_events", "message_attachments", "contact_consents", "conversation_events",
@@ -445,6 +448,12 @@ def world(app_engine: Engine, migrator_engine: Engine, tmp_path: Path) -> Iterat
         media=media,
     )  # fmt: skip
     _empty(migrator_engine)
+
+
+@pytest.fixture
+def panel(world: World, control_engine: Engine) -> World:
+    """The same organisation, where `call` is the panel's login. `world` goes on as the worker."""
+    return replace(world, app=control_engine)
 
 
 @pytest.fixture

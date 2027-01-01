@@ -31,6 +31,9 @@ class RolesResourceTest extends TestCase
     use DatabaseTransactions;
     use SignsIn;
 
+    /** What the Agent role starts with. */
+    private const AGENTS = ['inbox.reply', 'inbox.view'];
+
     private function owner(): User
     {
         $user = User::factory()->create();
@@ -94,7 +97,8 @@ class RolesResourceTest extends TestCase
             ->assertTableColumnStateSet('kind', 'Starting role', $agent)
             ->assertTableColumnStateSet('kind', 'Owner role', $this->role('owner'))
             ->assertTableColumnStateSet('kind', 'Custom role', $custom)
-            ->assertTableColumnStateSet('permission_count', 0, $agent)
+            // Amended by CM-M3 (2027-01-01), FR-1650: the Agent role starts with two permissions of the inbox, and keeps them below.
+            ->assertTableColumnStateSet('permission_count', 2, $agent)
             ->assertTableColumnStateSet('permission_count', 2, $custom)
             ->assertTableColumnStateSet('permission_count', Capability::count(), $this->role('owner'))
             ->filterTable('state', 'archived')
@@ -124,8 +128,8 @@ class RolesResourceTest extends TestCase
         $this->owner();
         $page = Livewire::test(CreateRole::class);
 
-        // Amended by DE-M1a (2026-12-25), FR-1126: the group Labelling is the eighth.
-        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management', 'labelling'] as $group) {
+        // Amended by DE-M1a (2026-12-25), FR-1126: the group Labelling is the eighth. By CM-M3 (2027-01-01), FR-1650: Inbox is the ninth.
+        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management', 'labelling', 'inbox'] as $group) {
             $page->assertFormFieldExists("permissions.{$group}", function (CheckboxList $field): bool {
                 $this->assertTrue($field->isSearchable());
                 $this->assertTrue($field->isBulkToggleable());
@@ -139,7 +143,7 @@ class RolesResourceTest extends TestCase
         }
         // Every real permission is offered once.
         $offered = [];
-        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management', 'labelling'] as $group) {
+        foreach (['attention', 'incidents', 'classification', 'alerts', 'groups', 'moderators', 'management', 'labelling', 'inbox'] as $group) {
             $page->assertFormFieldExists("permissions.{$group}", function (CheckboxList $field) use (&$offered): bool {
                 $offered = [...$offered, ...array_keys($field->getOptions())];
 
@@ -251,7 +255,7 @@ class RolesResourceTest extends TestCase
             ->fillForm(['permissions' => ['alerts' => ['alerts.view']]])
             ->call('save')->assertHasNoFormErrors();
         $this->assertSame('Agent', $agent->fresh()->name);
-        $this->assertSame(['alerts.view'], $this->keys($agent));
+        $this->assertSame(['alerts.view', ...self::AGENTS], $this->keys($agent));
         $this->assertSame(['role.changed', 'role.changed'], AuditEvent::where('id', '>', $last)->orderBy('id')->pluck('action')->all());
         $this->assertSame($owner->id, AuditEvent::where('id', '>', $last)->orderBy('id')->first()->actor_user_id);
     }
@@ -283,12 +287,12 @@ class RolesResourceTest extends TestCase
         Livewire::test(EditRole::class, ['record' => $agent->id])->assertSee('Save changes')
             ->fillForm(['permissions' => ['alerts' => ['alerts.view']]])
             ->call('save')->assertHasNoFormErrors();
-        $this->assertSame(['alerts.view'], $this->keys($agent));
+        $this->assertSame(['alerts.view', ...self::AGENTS], $this->keys($agent));
 
         Livewire::test(EditRole::class, ['record' => $agent->id])
             ->set('data.permissions.management', ['members.manage'])
             ->call('save')->assertHasErrors(['data.permissions']);
-        $this->assertSame(['alerts.view'], $this->keys($agent));
+        $this->assertSame(['alerts.view', ...self::AGENTS], $this->keys($agent));
     }
 
     /** PF-M3.2 EC-3, G4: the form gives `audit.view` for the owner, and a forged tick by an admin is refused. */
@@ -299,20 +303,20 @@ class RolesResourceTest extends TestCase
         Livewire::test(EditRole::class, ['record' => $agent->id])
             ->set('data.permissions.management', ['audit.view'])
             ->call('save')->assertHasErrors(['data.permissions']);
-        $this->assertSame([], $this->keys($agent));
+        $this->assertSame(self::AGENTS, $this->keys($agent));
 
         $this->owner();
         Livewire::test(EditRole::class, ['record' => $agent->id])
             ->fillForm(['permissions' => ['management' => ['audit.view']]])
             ->call('save')->assertHasNoFormErrors();
-        $this->assertSame(['audit.view'], $this->keys($agent));
+        $this->assertSame(['audit.view', ...self::AGENTS], $this->keys($agent));
 
         // The role holds a management permission now, so an admin opens it read-only and cannot take it out.
         $this->admin();
         Livewire::test(EditRole::class, ['record' => $agent->id])
             ->set('data.permissions.management', [])
             ->call('save')->assertHasErrors();
-        $this->assertSame(['audit.view'], $this->keys($agent));
+        $this->assertSame(['audit.view', ...self::AGENTS], $this->keys($agent));
     }
 
     public function test_the_owner_role_opens_read_only_with_every_permission_ticked_for_everyone(): void
@@ -370,7 +374,7 @@ class RolesResourceTest extends TestCase
             ->callTableAction('archive_role', $custom)
             ->assertNotified(__('Archived.'));
 
-        $this->assertSame([], $this->keys($agent));
+        $this->assertSame(self::AGENTS, $this->keys($agent));
         $this->assertNotNull($custom->fresh()->archived_at);
         $this->assertSame(['role.reset', 'role.archived'], AuditEvent::where('id', '>', $last)->orderBy('id')->pluck('action')->all());
         $list->assertCanNotSeeTableRecords([$custom]);

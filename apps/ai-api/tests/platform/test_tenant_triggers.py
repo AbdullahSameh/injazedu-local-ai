@@ -77,7 +77,9 @@ def test_a_synthetic_organisation_is_complete_whoever_inserts_it(
     # Amended by PF-M3.2 (2026-12-24), FR-1023: the Admin role also starts with `audit.view`.
     # Amended by DE-M1a (2026-12-25), FR-1126: and with the two labelling permissions, 24 in all.
     # Amended by PF-M4b (2026-12-28), FR-1437: and with `channels.manage`.
-    assert defaults == [("admin", 25), ("telegram_moderator", 9)]
+    # Amended by CM-M3 (2027-01-01), FR-1650: and with the inbox's six. Two are the Agent's.
+    started = [("admin", 31), ("agent", 2), ("telegram_moderator", 9)]
+    assert defaults == started
     assert either.execute(
         text("""
         SELECT r.template, count(*) FROM tenant_role_capabilities g
@@ -85,7 +87,7 @@ def test_a_synthetic_organisation_is_complete_whoever_inserts_it(
         WHERE g.tenant_id = :tenant GROUP BY r.template ORDER BY 1
     """),
         params,
-    ).all() == [("admin", 25), ("telegram_moderator", 9)]
+    ).all() == started
     assert either.execute(
         text("""
         SELECT platform_min_level, own_min_level FROM tenant_security_settings

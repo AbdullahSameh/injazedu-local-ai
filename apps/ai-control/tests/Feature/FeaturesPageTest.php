@@ -151,9 +151,12 @@ class FeaturesPageTest extends TestCase
 
         // Amended by DE-M1a (2026-12-25), FR-1127: the screen lists two features, and neither is offered here.
         // Amended by PF-M4b (2026-12-28), FR-1438: "Channels" is the third. It is on for InjazEdu, and off here.
-        $this->assertSame([self::TELEGRAM, 'labelling', 'channels'], $service->features()->pluck('key')->all());
+        $this->assertSame([self::TELEGRAM, 'labelling', 'channels', 'inbox'], $service->features()->pluck('key')->all());
         $this->assertSame(FeatureService::OFF, $service->stateOf($two, 'channels'));
         $this->assertSame(FeatureService::ON, $service->stateOf($this->tenant(), 'channels'));
+        // Amended by CM-M3 (2027-01-01), FR-1650: "Inbox" is the fourth, on for InjazEdu and off here.
+        $this->assertSame(FeatureService::OFF, $service->stateOf($two, 'inbox'));
+        $this->assertSame(FeatureService::ON, $service->stateOf($this->tenant(), 'inbox'));
         $this->assertSame(FeatureService::UNAVAILABLE, $service->stateOf($two, self::TELEGRAM));
         $this->assertSame(FeatureService::UNAVAILABLE, $service->stateOf($two, 'labelling'));
         $this->assertSame(FeatureService::ON, $service->stateOf($this->tenant(), 'labelling'));

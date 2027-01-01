@@ -3,8 +3,8 @@
 namespace App\Support;
 
 /**
- * The 25 permissions: 21 of revision 0016 (data-model §4, D-PF-69), `audit.view` of 0017, the two labelling ones of 0018 and
- * `channels.manage` of 0021.
+ * The 31 permissions: 21 of revision 0016 (data-model §4, D-PF-69), `audit.view` of 0017, the two labelling ones of 0018,
+ * `channels.manage` of 0021 and the six of the inbox of 0023.
  * A misspelt key is an error here, and PermissionCatalogueTest compares this list with the `capabilities` table.
  *
  * `screenPermission()` names the permission that shows the screen an action lives on. A role that gets
@@ -38,6 +38,12 @@ enum Permission: string
     case ChannelsManage = 'channels.manage';
     case LabelsCreate = 'labels.create';
     case LabelRoundsManage = 'label_rounds.manage';
+    case InboxView = 'inbox.view';
+    case InboxReply = 'inbox.reply';
+    case InboxAssign = 'inbox.assign';
+    case InboxAgreements = 'inbox.agreements';
+    case InboxMarkedDocuments = 'inbox.marked_documents';
+    case InboxManage = 'inbox.manage';
 
     public function screenPermission(): self
     {
@@ -48,6 +54,8 @@ enum Permission: string
             self::AlertRulesManage => self::AlertRulesView,
             self::AlertDestinationManage, self::TelegramGroupsManage, self::GroupTeamsManage => self::TelegramGroupsView,
             self::ModeratorsManage => self::ModeratorsView,
+            // `inbox.manage` has screens of its own: Labels and Quick replies.
+            self::InboxReply, self::InboxAssign, self::InboxAgreements, self::InboxMarkedDocuments => self::InboxView,
             default => $this,
         };
     }

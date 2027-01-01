@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 # (key, label, group, feature, is_governance, telegram moderator starts with it). FR-920's order.
 TELEGRAM = "telegram_moderation"
 LABELLING = "labelling"
+INBOX = ("Inbox", "inbox", False, False)
 CHANNELS = "channels"
 EXPECTED = [
     ("attention.view", "See the Live attention queue", "Attention", TELEGRAM, False, True),
@@ -44,6 +45,12 @@ EXPECTED = [
     ("channels.manage", "Manage channels", "Management", CHANNELS, True, False),
     ("labels.create", "Label messages", "Labelling", LABELLING, False, False),
     ("label_rounds.manage", "Manage label rounds", "Labelling", LABELLING, False, False),
+    ("inbox.view", "See conversations, phone numbers and files", *INBOX),
+    ("inbox.reply", "Reply, and work in own and free conversations", *INBOX),
+    ("inbox.assign", "Assign to others, and act in their conversations", *INBOX),
+    ("inbox.agreements", "Take back a stop, and record an agreement to offers", *INBOX),
+    ("inbox.marked_documents", "Open every marked document, and remove marks", *INBOX),
+    ("inbox.manage", "Manage labels and quick replies", *INBOX),
 ]  # fmt: skip
 REGISTERED_BY = {
     "members.manage": "PF-M3",
@@ -52,14 +59,18 @@ REGISTERED_BY = {
     "channels.manage": "PF-M4b",
     "labels.create": "DE-M1a",
     "label_rounds.manage": "DE-M1a",
+    **{row[0]: "CM-M3" for row in EXPECTED if row[2] == "Inbox"},
 }
+AGENTS = ["inbox.view", "inbox.reply"]
 
 
 def test_the_catalogue(without_php_tenant: None, migrator: Connection) -> None:
     """Amended by PF-M3.1 (2026-12-20), FR-953 and FR-920: 21 permissions, with groups and features.
     Amended by PF-M3.2 (2026-12-24), FR-1023: `audit.view` is the 22nd.
     Amended by DE-M1a (2026-12-25), FR-1126: labelling adds two, 24 in all.
-    Amended by PF-M4b (2026-12-28), FR-1437: `channels.manage` is the 25th."""
+    Amended by PF-M4b (2026-12-28), FR-1437: `channels.manage` is the 25th.
+    Amended by CM-M3 (2027-01-01), FR-1650: the inbox adds six, 31 in all, and the Agent role starts
+    with two of them."""
     assert migrator.execute(
         text("""
         SELECT key, label, group_label, feature_key, is_governance FROM capabilities
@@ -79,6 +90,7 @@ def test_the_catalogue(without_php_tenant: None, migrator: Connection) -> None:
     assert defaults == sorted(
         [(row[0], "admin") for row in EXPECTED]
         + [(row[0], "telegram_moderator") for row in EXPECTED if row[5]]
+        + [(key, "agent") for key in AGENTS]
     )
     assert not migrator.scalar(
         text("""

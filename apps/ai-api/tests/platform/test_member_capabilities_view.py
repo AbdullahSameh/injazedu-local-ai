@@ -50,14 +50,15 @@ def _keys(conn: Connection, user: int, tenant: int = 1) -> set[str]:
 
 
 def test_active_members_and_grants(without_php_tenant: None, migrator: Connection) -> None:
-    """Amended by PF-M3.1 (2026-12-20), FR-953, data-model §11: roles are rows, no row means no."""
+    """Amended by PF-M3.1 (2026-12-20), FR-953, data-model §11: roles are rows, no row means no.
+    Amended by CM-M3 (2027-01-01), FR-1650: the Agent role starts with two permissions."""
     users = {role: add_user(migrator, role) for role in ("owner", "admin", "agent")}
     for role, user in users.items():
         _member(migrator, user, _role(migrator, role))
 
     catalogue = set(migrator.scalars(text("SELECT key FROM capabilities")))
     assert _keys(migrator, users["owner"]) == _keys(migrator, users["admin"]) == catalogue
-    assert _keys(migrator, users["agent"]) == set()
+    assert _keys(migrator, users["agent"]) == {"inbox.view", "inbox.reply"}
     migrator.execute(
         text("""
         DELETE FROM tenant_role_capabilities

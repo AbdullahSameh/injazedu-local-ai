@@ -153,14 +153,16 @@ def _record(
 def _last_question(
     conn: Connection, tenant_id: TenantId, contact_id: int
 ) -> Row[tuple[int, str]] | None:
-    """K10: what became of our question, if they were asked since they last came back."""
+    """K10: what became of our question, if they were asked since they last came back. After a stop
+    that was taken back nothing was said, so the next one is asked about again (D-CM-104)."""
     stops = conn.scalars(
         text("""
         SELECT evidence_ref FROM contact_consents
         WHERE tenant_id = :t AND contact_id = :c AND purpose = 'marketing' AND action = 'opt_out'
           AND source IN ('keyword', 'template_button')
           AND id > coalesce((SELECT max(id) FROM contact_consents
-                             WHERE tenant_id = :t AND contact_id = :c AND action = 'opt_in'), 0)
+                             WHERE tenant_id = :t AND contact_id = :c
+                               AND action IN ('opt_in', 'cleared')), 0)
         """),
         {"t": tenant_id, "c": contact_id},
     )

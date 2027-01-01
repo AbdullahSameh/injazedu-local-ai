@@ -1,8 +1,31 @@
 <!-- SPECKIT START -->
-Active feature: **CM-M2 — WhatsApp, for real** (`specs/023-cm-m2-whatsapp-channel/`), suggested branch `cm-m2/whatsapp-channel` (the operator creates
-it). Step 7 of the platform order (master plan §4.7): CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), CM-M8a (notifications and campaigns, for any company), PF-M5, then a second organisation (Labbik).
+Active feature: **CM-M3 — The unified inbox** (`specs/024-cm-m3-unified-inbox/`), branch `cm-m3/unified-inbox` (created on 2026-12-31 at the operator's request, from
+`cm-m2/whatsapp-channel`; only the operator commits). Step 7 of the platform order (master plan §4.7, §4.9): CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), CM-M8a (notifications and campaigns, for any
+company), PF-M5, then a second organisation (Labbik).
 
-> **Status (2026-12-31): built, and tried in development with Meta's test number; nothing committed or deployed.** Open: a phone that was silent for a day (T1557), the stops with a phone (T1611) and
+> **Status (2027-01-01): spec, plan and tasks are approved. Groups 1 to 3 are built (T1701–T1715; `research.md` §8). Next: group 4.**
+> - **`0023` is whole, and development is at it.** It is deployed nowhere, so it may still be changed: then empty the test database (`pytest tests/integration/test_migrations.py`), and take development down to `0022` with the old image first.
+> - **A stop that the customer made ends only by a later message of theirs** (D-CM-115). `contact_consent_history` says who stopped and how; `contact_consent_state` is its last line.
+> - **Built group by group** (`tasks.md`, "Groups", 1 to 15), so that a session's limit never ends it in the middle. Build only the group that the operator names, end it with `make check` green, tick its boxes, write the evidence into
+>   `research.md` §8, bring this line up to date, and stop.
+> - CM-M2 has an open PR and is not merged or deployed yet. A fix from its phone tests is taken over into this branch first; revision `0023` stands on `0022`.
+
+Read first for CM-M3:
+- `spec.md`: FR-1601…FR-1657, SC-1601…SC-1613, EC-1…EC-14. The plan of record is the communication plan's §8 and §15 CM-M3.
+- `plan.md` (seven steps, one deploy), `research.md` (F166–F194, D-CM-83…D-CM-117), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
+- `contracts/inbox-page.md` (P, F, C, E, K, M, Q, H, W, N, L), with every English and Arabic string, `contracts/working-together.md` (H, S, T, G, Z, C, Q, O, R, N, L), `contracts/files.md` (V, R, M, U, N, L) and
+  `contracts/news-and-load.md` (Q, J, X, D, G, N, L).
+
+In one line: **a team reads and answers WhatsApp messages on one page; one person has a conversation at a time; and no new call to Meta is made.**
+- **Who has a conversation** is the view `conversation_holder`, never `assignee_user_id`. Somebody who left, or may no longer reply, has none.
+- **`reply_to_conversation` takes and stores in one step;** `ReplyService` is its only caller in PHP.
+- **The panel's login may do one thing to a reply:** "waiting" → "cancelled", held by a trigger.
+- **The page asks `/inbox/news` every 4 seconds** and draws only what changed. What is typed stays in the browser.
+- **A file is what its first bytes say.** Opening a marked document is recorded before its first byte.
+
+Previous active feature: **CM-M2 — WhatsApp, for real** (`specs/023-cm-m2-whatsapp-channel/`), branch `cm-m2/whatsapp-channel`.
+
+> **Status (2026-12-31): built, and tried in development with Meta's test number; committed as `fb81701` on its branch, not merged or deployed.** Open: a phone that was silent for a day (T1557), the stops with a phone (T1611) and
 > the operator's steps (T1603–T1609). The independent review (T1601) is done, §10.13. Evidence is in `research.md` §10. The Meta app "Communication Lab Dev" and its WhatsApp account in development are real: never delete them.
 > - **An app must be published in Meta,** or no message of a phone arrives. A business that is only not verified blocks nothing (D-CM-77).
 > - **The drill of PF-M4b passed on 2026-12-31,** so our own rule no longer holds back a real app secret in production. It is entered after the deploy of CM-M2 (T1609).

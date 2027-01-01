@@ -1341,5 +1341,12 @@
     "No template yet. Templates are made in Meta.": "لا يوجد قالب بعد. تُنشأ القوالب في Meta.",
     "Read from Meta :ago": "قُرئ من Meta ‏:ago",
     "Show more": "عرض المزيد",
-    ":shown of :all": ":shown من :all"
+    ":shown of :all": ":shown من :all",
+    "Inbox": "صندوق الوارد",
+    "See conversations, phone numbers and files": "عرض المحادثات وأرقام الهواتف والملفات",
+    "Reply, and work in own and free conversations": "الرد والعمل في محادثاته والمحادثات المتاحة",
+    "Assign to others, and act in their conversations": "الإسناد إلى الآخرين والعمل في محادثاتهم",
+    "Take back a stop, and record an agreement to offers": "إلغاء الإيقاف وتسجيل الموافقة على العروض",
+    "Open every marked document, and remove marks": "فتح كل الوثائق المميّزة وإزالة التمييز",
+    "Manage labels and quick replies": "إدارة التصنيفات والردود الجاهزة"
 }

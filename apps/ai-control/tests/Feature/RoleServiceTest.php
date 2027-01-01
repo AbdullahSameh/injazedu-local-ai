@@ -39,7 +39,8 @@ class RoleServiceTest extends TestCase
     use DatabaseTransactions;
     use SignsIn;
 
-    private const AGENT_DEFAULTS = [];
+    // Amended by CM-M3 (2027-01-01), FR-1650: the Agent role starts with two permissions of the inbox. It had none.
+    private const AGENT_DEFAULTS = ['inbox.reply', 'inbox.view'];
 
     private const TELEGRAM_MODERATOR_DEFAULTS = [
         'alerts.view', 'attention.manage', 'attention.view', 'incidents.acknowledge', 'incidents.close_false_positive',
@@ -334,7 +335,7 @@ class RoleServiceTest extends TestCase
     {
         $admin = $this->role('admin');
         $defaults = $this->keys($admin);
-        $this->assertSame(Permission::keys(), array_values(array_intersect(Permission::keys(), $defaults)), 'FR-920, FR-1023, FR-1126: the Admin holds all 24.');
+        $this->assertSame(Permission::keys(), array_values(array_intersect(Permission::keys(), $defaults)), 'FR-920, FR-1023, FR-1126, FR-1650: the Admin holds all of them.');
 
         $this->service->change($this->tenant, $this->owner, $admin, 'Admin', array_values(array_diff($defaults, ['alerts.view', 'security.manage'])));
         $this->assertNotSame($defaults, $this->keys($admin));
@@ -425,7 +426,9 @@ class RoleServiceTest extends TestCase
     public function test_a_person_changes_only_what_they_hold(): void
     {
         $limited = $this->manager(['alerts.view', 'incidents.view']);
+        // Amended by CM-M3 (2027-01-01), FR-1650: the Agent role starts with permissions that this person lacks, so it is emptied first.
         $agent = $this->role('agent');
+        $this->service->change($this->tenant, $this->owner, $agent, 'Agent', []);
         $custom = $this->custom('Reports', ['attention.view']);
 
         // Adding what they lack, removing what they lack, and creating with what they lack (R4).
