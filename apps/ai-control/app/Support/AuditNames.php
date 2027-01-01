@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\Capability;
 use App\Models\ChannelNumber;
 use App\Models\Feature;
+use App\Models\InboxLabel;
 use App\Models\MetaApp;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
@@ -44,6 +45,9 @@ final class AuditNames
     /** @var array<int, string> */
     private array $numbers;
 
+    /** @var array<int, string> */
+    private array $labels;
+
     /** @var array<string, string>|null */
     private ?array $permissions = null;
 
@@ -53,7 +57,7 @@ final class AuditNames
     /** @param iterable<AuditEvent> $events */
     public function __construct(iterable $events, private readonly ?Tenant $organisation = null)
     {
-        $people = $roles = $organisations = $apps = $accounts = $numbers = [];
+        $people = $roles = $organisations = $apps = $accounts = $numbers = $labels = [];
         foreach ($events as $event) {
             $people[] = $event->actor_user_id;
             $people[] = $event->subject_type === 'user' ? $event->subject_id : null;
@@ -69,10 +73,12 @@ final class AuditNames
             $apps[] = self::appId($event);
             $accounts[] = self::accountId($event);
             $numbers[] = self::numberId($event);
+            $labels[] = self::labelId($event); // CM-M3 (024 contracts/inbox-page.md H3)
         }
         $this->apps = $this->namesOfApps(self::ids($apps));
         $this->accounts = $this->namesOfChannelRows(WhatsappAccount::class, 'name', self::ids($accounts));
         $this->numbers = $this->namesOfChannelRows(ChannelNumber::class, 'display_name', self::ids($numbers));
+        $this->labels = $this->namesOfChannelRows(InboxLabel::class, 'name', self::ids($labels));
         $this->people = $this->namesOfPeople(self::ids($people));
         $this->roles = $this->namesOfRoles(self::ids($roles));
         $this->organisations = $organisation
@@ -132,6 +138,11 @@ final class AuditNames
         return self::shown($this->numbers, self::numberId($event));
     }
 
+    public function label(AuditEvent $event): string
+    {
+        return self::shown($this->labels, self::labelId($event));
+    }
+
     private static function appId(AuditEvent $event): ?int
     {
         return $event->subject_type === 'meta_app' ? $event->subject_id : self::id($event, 'app_id');
@@ -145,6 +156,11 @@ final class AuditNames
     private static function numberId(AuditEvent $event): ?int
     {
         return $event->subject_type === 'channel_number' ? $event->subject_id : null;
+    }
+
+    private static function labelId(AuditEvent $event): ?int
+    {
+        return $event->subject_type === 'label' ? $event->subject_id : null;
     }
 
     public function permission(string $key): string

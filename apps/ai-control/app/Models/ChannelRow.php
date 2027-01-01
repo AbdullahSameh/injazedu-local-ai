@@ -17,7 +17,7 @@ abstract class ChannelRow extends Model
     protected static function booted(): void
     {
         static::deleting(function (): void {
-            throw new LogicException('Channels, apps and secrets are ended, never deleted.');
+            throw new LogicException('Channels, apps and secrets are ended, labels and quick replies archived. Nothing is deleted.');
         });
     }
 }

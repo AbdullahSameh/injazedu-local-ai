@@ -110,6 +110,13 @@ final class AccessMap
     ];
 
     /**
+     * The parts of pages and the permission of each (CM-M3 F183). A part has to ask for it at every call, because the panel does not.
+     *
+     * @var array<class-string, string>
+     */
+    public const PARTS = [];
+
+    /**
      * The addresses after `/admin/{organisation}` that the matrix opens, with the permission that opens each.
      * The record pages are reached from these through a row.
      */
@@ -254,11 +261,14 @@ final class AccessMap
         'unlock_sign_in' => self::PLATFORM,
         // The code form of the sign-in page (PF-M3.1 T954): it works before there is a person, so no permission holds it (X3).
         'resend' => null,
+        // The language in the user's menu: everybody's own choice, outside `app/Filament`, seen since CM-M3 (2027-01-01).
+        'locale' => null,
     ];
 
     /**
      * The public methods our own page classes declare, because a browser can call them (D-PF-71). Each is guarded by
      * its page's canAccess() on every update; the matrix replays one of them as a person without the permission.
+     * Since CM-M3 (2027-01-01) the methods of the parts are here too.
      */
     public const METHODS = [
         Home::class => ['getTitle', 'getWidgets'],

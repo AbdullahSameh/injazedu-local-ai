@@ -26,7 +26,8 @@ final class Audit
     /**
      * Kinds: bool, id (a positive integer), level (0–3), status, panel, feature, method, scope, keys (a list of
      * registered permission keys), number (a positive whole number that is not an id), fingerprint (8 hex digits of a
-     * secret's hash), secret_kind, reader, reason (why Meta blocks an account), message_kind. A key may be left out.
+     * secret's hash), secret_kind, reader, reason (why Meta blocks an account), message_kind, document_kind (what a marked file is), stop (how much a
+     * customer stopped). A key may be left out.
      */
     private const SCHEMAS = [
         'sign_in.succeeded' => self::PANEL,
@@ -109,6 +110,22 @@ final class Audit
         'message_templates.asked' => [],
         'access_token.renewed' => ['app_id' => 'id', 'fingerprint' => 'fingerprint', 'former' => 'fingerprint'],
         'test_message.sent' => ['message_kind' => 'message_kind'],
+        // CM-M3 (024 contracts/inbox-page.md H2): a file and a customer are our own numbers, the subject of the event. What a label is
+        // called is looked up when it is shown.
+        'document.marked' => ['document_kind' => 'document_kind'],
+        'document.mark_cleared' => [],
+        'document.opened' => [],
+        'stop.recorded' => ['stop' => 'stop'],
+        'stop.taken_back' => ['mistake' => 'bool'],
+        'agreement.recorded' => [],
+        'label.added' => [],
+        'label.changed' => [],
+        'label.archived' => [],
+        'label.restored' => [],
+        'quick_reply.added' => [],
+        'quick_reply.changed' => [],
+        'quick_reply.archived' => [],
+        'quick_reply.restored' => [],
         // Written by the key script (contracts/vault.md K3), never by the panel.
         'vault_key.created' => ['reader' => 'reader'],
         'vault_key.rotated' => ['reader' => 'reader'],
@@ -126,6 +143,10 @@ final class Audit
     private const READERS = ['ingress', 'worker'];
 
     private const MESSAGE_KINDS = ['text', 'file', 'template'];
+
+    private const DOCUMENT_KINDS = ['identity_document', 'payment_receipt'];
+
+    private const STOPS = ['offers', 'everything'];
 
     /** @return list<string> every action that may be written */
     public static function actions(): array
@@ -156,6 +177,8 @@ final class Audit
             'reader' => in_array($value, self::READERS, true),
             'reason' => in_array($value, MetaWords::BLOCKS, true),
             'message_kind' => in_array($value, self::MESSAGE_KINDS, true),
+            'document_kind' => in_array($value, self::DOCUMENT_KINDS, true),
+            'stop' => in_array($value, self::STOPS, true),
             default => false,
         };
     }

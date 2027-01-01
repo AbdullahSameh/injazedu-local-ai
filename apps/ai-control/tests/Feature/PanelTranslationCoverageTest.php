@@ -20,6 +20,7 @@ use App\Support\AuditSentence;
 use App\Support\ChannelStatus;
 use App\Support\ChannelWarnings;
 use App\Support\HealthSentence;
+use App\Support\InboxWords;
 use App\Support\MetaWords;
 use App\Support\ReplyResult;
 use RecursiveDirectoryIterator;
@@ -82,6 +83,8 @@ class PanelTranslationCoverageTest extends TestCase
         [MetaWords::class, 'REFUSED'],
         [ReplyResult::class, 'RULES'],
         [ReplyResult::class, 'STATES'],
+        // CM-M3 (FR-1653)
+        [InboxWords::class, 'REFUSALS'],
     ];
 
     /**

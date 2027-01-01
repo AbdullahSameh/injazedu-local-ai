@@ -261,3 +261,82 @@ def test_nobody_else_calls_meta_or_logs_a_call(
 def test_the_one_module_more_that_opens_secrets(tmp_path: Path) -> None:
     result = _check(tmp_path, {f"{APP}/application/communication/meta_questions.py": OPENS})
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# --- CM-M3 (2027-01-01): the inbox in the panel (specs/024 contracts/working-together.md N2, N4 and
+# inbox-page.md N1, N2; FR-1648, FR-1649, SC-1611) ---
+
+PANEL = "apps/ai-control"
+REPLIES = f"{PANEL}/app/Services/ReplyService.php"
+SERVICE = f"{PANEL}/app/Services/InboxService.php"
+VIEW = f"{PANEL}/resources/views/filament/inbox/row.blade.php"
+STYLE = f"{PANEL}/public/css/inbox.css"
+SCRIPT = f"{PANEL}/public/js/inbox.js"
+STORES = "<?php\n\nDB::scalar('SELECT {}(?, ?)', [1, 2]);\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {REPLIES: STORES.format("reply_to_conversation") + STORES.format("enqueue_outbound")[6:]},
+        {SERVICE: "<?php\n\n/** The function `enqueue_outbound` adds it. */\n"},
+        {VIEW: '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n<a href="{{ $place }}">Map</a>\n'},
+        {SCRIPT: "// A note. See news-and-load.md\nfetch(url) // and again\nconst half = 1 / 2\n"},
+        {STYLE: "/* 1 // 2 */\n.inbox { background: url('/images/paper.png'); }\n"},
+        {SERVICE: "<?php\nLog::error('Not saved.', ['rule' => $rule, 'id' => $id]);\n"},
+        {SERVICE: "<?php\nLog::warning('no', ['kind' => $e::class, 'at' => $e->getCode()]);\n"},
+        # Not log calls, and not in a log call.
+        {SERVICE: "<?php\n$a->info($name); $this->report($body);\nLog::info('a'); $b = $body;\n"},
+        # An address that somebody may open is no question to another server.
+        {SERVICE: "<?php\n$map = 'https://www.openstreetmap.org/?mlat=1';\n"},
+    ],
+    ids=[
+        "the one service", "a comment", "a namespace and a link", "a script", "a stylesheet",
+        "a rule and a number", "the class of an error", "no log call", "a link",
+    ],
+)  # fmt: skip
+def test_the_inbox_may(tmp_path: Path, files: dict[str, str]) -> None:
+    result = _check(tmp_path, files)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "found"),
+    [
+        (SERVICE, STORES.format("reply_to_conversation"), ":3: B11"),
+        (f"{PANEL}/app/Livewire/Part.php", STORES.format("enqueue_outbound"), ":3: B11"),
+        (f"{PANEL}/app/Console/Send.php", '<?php\n"SELECT enqueue_outbound (?)";\n', ":2: B11"),
+        (f"{PANEL}/routes/web.php", STORES.format("reply_to_conversation"), ":3: B11"),
+        (VIEW, '<p>\n<img src="https://example.test/a.png">\n', ":2: B12"),
+        (VIEW, "<script src='//cdn.example.test/a.js'></script>\n", ":1: B12"),
+        (VIEW, "<img src=//example.test/a.png>\n", ":1: B12"),
+        (VIEW.replace("row", "parts/field"), "http://a.test", ":1: B12"),
+        (STYLE, "@import url(//fonts.example.test/a.css);\n", ":1: B12"),
+        (STYLE, ".a {\n  background: url(HTTPS://example.test/a.png);\n}\n", ":2: B12"),
+        (SCRIPT, "new WebSocket('wss://example.test')\n", ":1: B12"),
+        (SCRIPT, "fetch(`//example.test/${id}`)\n", ":1: B12"),
+        (SERVICE, "<?php\nHttp::post($address);\n", ":2: B12"),
+        (SERVICE, "<?php\nnew \\GuzzleHttp\\Client;\n", ":2: B12"),
+        (SERVICE, "<?php\n$h = curl_init();\n", ":2: B12"),
+        (SERVICE, "<?php\n$x = file_get_contents('https://example.test');\n", ":2: B12"),
+        *(
+            (SERVICE, f"<?php\nLog::info('got', [\n    'x' => {private},\n]);\n", ":2: B13")
+            for private in (
+                "$body", "$message->text", "$this->searched", "$row['file_name']", "$note", "$e",
+                "$number->display_phone", "$contact->displayName", "$file->getClientOriginalName()",
+                "$e->getMessage()", '"for {$name}"',
+            )
+        ),
+        (SERVICE, "<?php\nLog::info('x', ['phone' => 1]);\n", ":2: B13"),
+        (SERVICE, "<?php\nLog::channel('a')->error(f(')'), ['x' => $body]);\n", ":2: B13"),
+        (SERVICE, "<?php\nlogger($body);\n", ":2: B13"),
+        (SERVICE, "<?php\n\\logger()->warning('x', ['x' => $body]);\n", ":2: B13"),
+        (SERVICE, "<?php\nreport($e);\n", ":2: B13"),
+        (SERVICE, "<?php\nerror_log($text);\n", ":2: B13"),
+        (f"{PANEL}/app/Http/Controllers/InboxNews.php", "<?php\nLog::debug($phone);\n", ":2: B13"),
+    ],
+)  # fmt: skip
+def test_the_inbox_may_not(tmp_path: Path, path: str, source: str, found: str) -> None:
+    result = _check(tmp_path, {path: source})
+    assert result.returncode == 1, result.stdout
+    assert f"{path}{found}" in result.stdout

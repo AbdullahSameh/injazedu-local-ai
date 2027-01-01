@@ -22,6 +22,7 @@ class AuditMetadataTest extends TestCase
      * Amended by DE-M1a (2026-12-25), FR-1128: `label_round.started` and `label_round.closed`, with the kind `number`.
      * Amended by PF-M4b (2026-12-28), FR-1439: 28 actions on channels, with the kinds `fingerprint`, `secret_kind` and `reader`.
      * Amended by CM-M2 (2026-12-30), 023 channels-panel.md H1, H3: 14 actions, with the kinds `reason` and `message_kind`.
+     * Amended by CM-M3 (2027-01-01), 024 inbox-page.md H2, H3: 14 actions, with the kinds `document_kind` and `stop`.
      */
     private const VOCABULARY = [
         'sign_in.succeeded', 'sign_in.failed', 'sign_in.locked', 'sign_in.unlocked', 'mfa.enrolled', 'mfa.disabled',
@@ -41,6 +42,9 @@ class AuditMetadataTest extends TestCase
         'whatsapp_account.released', 'channel_number.blocked', 'channel_number.released', 'channel_number.registration_asked',
         'channel_number.registered', 'channel_number.sending_switched', 'webhook_address.receiving_switched',
         'message_templates.asked', 'access_token.renewed', 'test_message.sent',
+        'document.marked', 'document.mark_cleared', 'document.opened', 'stop.recorded', 'stop.taken_back', 'agreement.recorded',
+        'label.added', 'label.changed', 'label.archived', 'label.restored',
+        'quick_reply.added', 'quick_reply.changed', 'quick_reply.archived', 'quick_reply.restored',
     ];
 
     private const GOOD = [
@@ -59,6 +63,8 @@ class AuditMetadataTest extends TestCase
         'reader' => 'ingress',
         'reason' => 'account_restricted',
         'message_kind' => 'template',
+        'document_kind' => 'payment_receipt',
+        'stop' => 'everything',
     ];
 
     private const BAD = [
@@ -67,6 +73,8 @@ class AuditMetadataTest extends TestCase
         '123456789012345', 'https://hooks.injazedu.co/webhooks/whatsapp', '0a1b2c3d4e5f60718293a4b5c6d7e8f9',
         // CM-M2: a phone number, and a code of Meta that blocks nothing.
         '+966500000001', 'no_answer', 'ok',
+        // CM-M3: a file's name, a label's, and what a customer wrote.
+        'passport-sara.jpg', 'إيصال.pdf', 'مهتم بالدورة', 'أرجو إيقاف الرسائل',
     ];
 
     public function test_the_vocabulary_is_exactly_data_model_15(): void
@@ -132,6 +140,13 @@ class AuditMetadataTest extends TestCase
         $this->assertRefused('whatsapp_account.blocked', ['reason' => 'because'], 'an unknown reason');
         $this->assertRefused('test_message.sent', ['message_kind' => 'image'], 'an unknown kind of message');
         $this->assertRefused('test_message.sent', ['contact_id' => 7], 'to whom it went');
+        $this->assertRefused('document.marked', ['document_kind' => 'passport'], 'an unknown kind of document');
+        $this->assertRefused('document.marked', ['document_kind' => 7], 'a number as the kind of document');
+        $this->assertRefused('document.opened', ['file_name' => 'passport.jpg'], "a file's name");
+        $this->assertRefused('stop.recorded', ['stop' => 'marketing'], 'an unknown stop');
+        $this->assertRefused('stop.recorded', ['phone' => '+966500000001'], "a customer's number");
+        $this->assertRefused('agreement.recorded', ['text' => 'Yes, please'], "a customer's words");
+        $this->assertRefused('label.added', ['name' => 'VIP'], "a label's name");
     }
 
     public function test_an_unknown_action_and_the_retired_role_permission_actions_are_refused(): void

@@ -26,6 +26,7 @@ final class AuditSentence
         'security' => 'Sign-in security',
         'labelling' => 'Labelling',
         'channels' => 'Channels',
+        'inbox' => 'Inbox',
     ];
 
     /** PF-M4b (022 contracts/channels-panel.md H): the kinds of secret and the services that read them, as a sentence names them. */
@@ -36,7 +37,7 @@ final class AuditSentence
     public const READERS = ['ingress' => 'the public webhook service', 'worker' => 'the worker'];
 
     /** The groups an organisation's own history can hold (F5). The others are never an organisation's events (G2). */
-    public const ORGANISATION_GROUPS = ['organisations', 'roles', 'members', 'features', 'security', 'labelling', 'channels'];
+    public const ORGANISATION_GROUPS = ['organisations', 'roles', 'members', 'features', 'security', 'labelling', 'channels', 'inbox'];
 
     public static function of(AuditEvent $event, AuditNames $names): string
     {
@@ -89,6 +90,10 @@ final class AuditSentence
             'k' => __(self::SECRET_KINDS[$e->metadata['kind'] ?? ''] ?? '—'), 'f' => self::fingerprint($e, 'fingerprint'), 'a' => $n->app($e),
         ];
         $reader = fn (AuditEvent $e): array => ['r' => __(self::READERS[$e->metadata['reader'] ?? ''] ?? '—')];
+        // CM-M3 (024 contracts/inbox-page.md H3): a file and a customer are known by our own numbers.
+        $file = fn (AuditEvent $e): array => ['f' => $e->subject_type === 'attachment' ? $e->subject_id ?? '—' : '—'];
+        $customer = fn (AuditEvent $e): array => ['c' => $e->subject_type === 'contact' ? $e->subject_id ?? '—' : '—'];
+        $label = fn (AuditEvent $e, AuditNames $n): array => ['l' => $n->label($e)];
         $member = fn (AuditEvent $e, AuditNames $n): array => [
             'u' => $n->person(AuditNames::id($e, 'user_id')), 'r' => $n->role(AuditNames::id($e, 'role_id')),
         ];
@@ -280,6 +285,31 @@ final class AuditSentence
             'vault_key.created' => ['channels', fn ($e): string => __('Created the key of :r', $reader($e))],
             'vault_key.rotated' => ['channels', fn ($e): string => __('Replaced the key of :r and encrypted every secret again', $reader($e))],
             'vault_key.renewed' => ['channels', fn ($e): string => __('Made a new key for :r. Its secrets must be entered again.', $reader($e))],
+
+            'document.marked' => ['inbox', fn ($e): string => match ($e->metadata['document_kind'] ?? null) {
+                'identity_document' => __('Marked file :f as an identity document', $file($e)),
+                'payment_receipt' => __('Marked file :f as a payment receipt', $file($e)),
+                default => __('Marked file :f', $file($e)),
+            }],
+            'document.mark_cleared' => ['inbox', fn ($e): string => __('Removed the mark of file :f', $file($e))],
+            'document.opened' => ['inbox', fn ($e): string => __('Opened the marked file :f', $file($e))],
+            'stop.recorded' => ['inbox', fn ($e): string => match ($e->metadata['stop'] ?? null) {
+                'offers' => __('Recorded for customer :c: no offers', $customer($e)),
+                'everything' => __('Recorded for customer :c: no messages at all', $customer($e)),
+                default => __('Recorded a stop for customer :c', $customer($e)),
+            }],
+            'stop.taken_back' => ['inbox', fn ($e): string => self::is($e, 'mistake')
+                ? __('Took back the stop of customer :c, which was a mistake', $customer($e))
+                : __('Took back the stop of customer :c', $customer($e))],
+            'agreement.recorded' => ['inbox', fn ($e): string => __('Recorded that customer :c agreed to offers', $customer($e))],
+            'label.added' => ['inbox', fn ($e, $n): string => __('Added the label :l', $label($e, $n))],
+            'label.changed' => ['inbox', fn ($e, $n): string => __('Changed the label :l', $label($e, $n))],
+            'label.archived' => ['inbox', fn ($e, $n): string => __('Archived the label :l', $label($e, $n))],
+            'label.restored' => ['inbox', fn ($e, $n): string => __('Brought back the label :l', $label($e, $n))],
+            'quick_reply.added' => ['inbox', fn (): string => __('Added a quick reply')],
+            'quick_reply.changed' => ['inbox', fn (): string => __('Changed a quick reply')],
+            'quick_reply.archived' => ['inbox', fn (): string => __('Archived a quick reply')],
+            'quick_reply.restored' => ['inbox', fn (): string => __('Brought back a quick reply')],
         ];
     }
 

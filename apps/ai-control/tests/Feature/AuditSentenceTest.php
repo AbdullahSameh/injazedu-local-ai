@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditEvent;
+use App\Models\InboxLabel;
 use App\Models\TenantRole;
 use App\Models\User;
 use App\Support\Audit;
@@ -34,6 +35,8 @@ class AuditSentenceTest extends TestCase
     /** @var array{0: int, 1: int, 2: int} a Meta app, a WhatsApp account and a number */
     private array $channel;
 
+    private InboxLabel $label;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -42,6 +45,7 @@ class AuditSentenceTest extends TestCase
         $this->role = TenantRole::forceCreate(['tenant_id' => $this->tenant()->getKey(), 'name' => 'مراجعون']);
         $app = $this->app_($this->tenant(), $admin = $this->superAdmin(), 'تطبيقنا');
         $account = $this->account($admin, $this->tenant(), $app, 'Main account');
+        $this->label = InboxLabel::forceCreate(['tenant_id' => $this->tenant()->id, 'name' => 'مهتم', 'color' => 'green']);
         $this->channel = [$app->id, $account->id, $this->number($admin, $this->tenant(), $account, 'القبول')->id];
     }
 
@@ -173,6 +177,26 @@ class AuditSentenceTest extends TestCase
             ['message_templates.asked', [...$o, 'subject' => ['whatsapp_account', $account]], 'Asked Meta for the templates of :w', 'طلب قوالب الحساب :w من Meta'],
             ['access_token.renewed', [...$o, 'app_id' => $app, 'fingerprint' => '0a1b2c3d', 'former' => 'ffffffff'], 'Renewed the access token :g, now :f', 'تجديد رمز الوصول :g، وأصبح :f'],
             ['test_message.sent', [...$o, 'subject' => ['channel_number', $number], 'message_kind' => 'text'], 'Sent a test message from :n', 'إرسال رسالة تجريبية من :n'],
+            // Amended by CM-M3 (2027-01-01), 024 inbox-page.md H2: 41 is a file, 52 a customer, ":l" a label.
+            ['document.marked', [...$o, 'subject' => ['attachment', 41], 'document_kind' => 'identity_document'], 'Marked file 41 as an identity document', 'تمييز الملف 41 كوثيقة هوية'],
+            ['document.marked', [...$o, 'subject' => ['attachment', 41], 'document_kind' => 'payment_receipt'], 'Marked file 41 as a payment receipt', 'تمييز الملف 41 كإيصال دفع'],
+            ['document.marked', [...$o, 'subject' => ['attachment', 41]], 'Marked file 41', 'تمييز الملف 41'],
+            ['document.mark_cleared', [...$o, 'subject' => ['attachment', 41]], 'Removed the mark of file 41', 'إزالة تمييز الملف 41'],
+            ['document.opened', [...$o, 'subject' => ['attachment', 41]], 'Opened the marked file 41', 'فتح الملف المميّز 41'],
+            ['stop.recorded', [...$o, 'subject' => ['contact', 52], 'stop' => 'offers'], 'Recorded for customer 52: no offers', "تسجيل طلب العميل 52: \u{200F}بلا عروض"],
+            ['stop.recorded', [...$o, 'subject' => ['contact', 52], 'stop' => 'everything'], 'Recorded for customer 52: no messages at all', "تسجيل طلب العميل 52: \u{200F}بلا أي رسائل"],
+            ['stop.recorded', [...$o, 'subject' => ['contact', 52]], 'Recorded a stop for customer 52', 'تسجيل إيقاف الرسائل للعميل 52'],
+            ['stop.taken_back', [...$o, 'subject' => ['contact', 52], 'mistake' => false], 'Took back the stop of customer 52', 'إلغاء إيقاف الرسائل للعميل 52'],
+            ['stop.taken_back', [...$o, 'subject' => ['contact', 52], 'mistake' => true], 'Took back the stop of customer 52, which was a mistake', 'إلغاء إيقاف الرسائل للعميل 52 لأنه سُجّل بالخطأ'],
+            ['agreement.recorded', [...$o, 'subject' => ['contact', 52]], 'Recorded that customer 52 agreed to offers', 'تسجيل موافقة العميل 52 على العروض'],
+            ['label.added', [...$o, 'subject' => ['label', $this->label->id]], 'Added the label :l', 'إضافة التصنيف :l'],
+            ['label.changed', [...$o, 'subject' => ['label', $this->label->id]], 'Changed the label :l', 'تعديل التصنيف :l'],
+            ['label.archived', [...$o, 'subject' => ['label', $this->label->id]], 'Archived the label :l', 'أرشفة التصنيف :l'],
+            ['label.restored', [...$o, 'subject' => ['label', $this->label->id]], 'Brought back the label :l', 'استعادة التصنيف :l'],
+            ['quick_reply.added', [...$o, 'subject' => ['quick_reply', 7]], 'Added a quick reply', 'إضافة رد جاهز'],
+            ['quick_reply.changed', [...$o, 'subject' => ['quick_reply', 7]], 'Changed a quick reply', 'تعديل رد جاهز'],
+            ['quick_reply.archived', [...$o, 'subject' => ['quick_reply', 7]], 'Archived a quick reply', 'أرشفة رد جاهز'],
+            ['quick_reply.restored', [...$o, 'subject' => ['quick_reply', 7]], 'Brought back a quick reply', 'استعادة رد جاهز'],
             ['vault_key.created', ['reader' => 'ingress'], 'Created the key of the public webhook service', 'إنشاء مفتاح خدمة الاستقبال العامة'],
             ['vault_key.rotated', ['reader' => 'worker'], 'Replaced the key of the worker and encrypted every secret again', 'استبدال مفتاح خدمة التنفيذ وإعادة تشفير كل القيم السرية'],
             ['vault_key.renewed', ['reader' => 'worker'], 'Made a new key for the worker. Its secrets must be entered again.', 'إنشاء مفتاح جديد لـخدمة التنفيذ. يجب إدخال قيمه السرية من جديد.'],
@@ -226,10 +250,11 @@ class AuditSentenceTest extends TestCase
 
         // Amended by DE-M1a (2026-12-25), FR-1128: Labelling is the eighth.
         // Amended by PF-M4b (2026-12-28), FR-1439: Channels is the ninth.
-        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling', 'Channels'], array_values(AuditSentence::GROUPS));
+        // Amended by CM-M3 (2027-01-01), FR-1647: Inbox is the tenth.
+        $this->assertSame(['Sign-in', 'Accounts', 'Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling', 'Channels', 'Inbox'], array_values(AuditSentence::GROUPS));
         $arabic = json_decode(file_get_contents(lang_path('ar.json')), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(
-            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول', 'وسم الرسائل', 'القنوات'],
+            ['تسجيل الدخول', 'الحسابات', 'المنظمات', 'الأدوار', 'الأعضاء', 'الميزات', 'أمان تسجيل الدخول', 'وسم الرسائل', 'القنوات', 'صندوق الوارد'],
             array_map(fn (string $label): string => $arabic[$label], array_values(AuditSentence::GROUPS)),
         );
     }
@@ -254,6 +279,7 @@ class AuditSentenceTest extends TestCase
                     ':n' => "\u{2068}القبول\u{2069}",
                     ':f' => "\u{2068}0a1b2c3d\u{2069}",
                     ':g' => "\u{2068}ffffffff\u{2069}",
+                    ':l' => "\u{2068}مهتم\u{2069}",
                 ]), $this->sentence($event), "{$action} in {$locale}");
             }
             app()->setLocale('en');
@@ -275,6 +301,15 @@ class AuditSentenceTest extends TestCase
         $gone = 2_000_000_000;
         $this->assertSame("Created the account of #{$gone}", $this->sentence($this->event('user.created', subjectType: 'user', subjectId: $gone)));
         $this->assertSame("Added #{$gone} as #{$gone}", $this->sentence($this->event('membership.created', $this->tenant(), metadata: ['user_id' => $gone, 'role_id' => $gone])->fresh()));
+    }
+
+    /** CM-M3 (024 inbox-page.md H3): a label's name is looked up when it is shown, and only in the organisation that reads. */
+    public function test_a_label_of_another_organisation_is_only_a_number(): void
+    {
+        $event = $this->event('label.added', $this->tenant(), subjectType: 'label', subjectId: $this->label->id)->fresh();
+        $this->label->forceFill(['name' => 'VIP'])->save();
+        $this->assertSame("Added the label \u{2068}VIP\u{2069}", AuditSentence::of($event, new AuditNames([$event], $this->tenant())));
+        $this->assertSame("Added the label #{$this->label->id}", AuditSentence::of($event, new AuditNames([$event], $this->tenant('leakage-two'))));
     }
 
     public function test_an_action_without_a_definition_is_its_key_and_shows_nothing_else(): void

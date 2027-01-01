@@ -18,6 +18,8 @@ What happens in the database and in the services. The words are in [the page](in
 - **S2** Whatever comes from the browser is a number that is looked up again in the open organisation. One that is not there gives "not found", whether it exists elsewhere or not.
 - **S3** A refusal of the database is a code. `InboxRefused` gives it a sentence (page W5). No error text of the database reaches a person or a log.
 
+  **Added (2027-01-01, F195):** that holds for the whole panel, also for an error that nobody caught (`DatabaseError`, D-CM-118). Whoever has a conversation and was never a member here is "Platform" (D-CM-119).
+
 ## T — Taking and replying
 
 - **T1 Take** calls `take_conversation`. If somebody else has it: `already_assigned`, and the page says who.
@@ -91,9 +93,9 @@ What happens in the database and in the services. The words are in [the page](in
 ## N — Never
 
 - **N1** No change of a conversation, reply, note, mark or stop but through a function of the database.
-- **N2** No reply that leaves by another way than `enqueue_outbound` and the one sender.
+- **N2** No reply that leaves by another way than `enqueue_outbound` and the one sender. In the panel only `ReplyService` stores one (check 6, B11).
 - **N3** No button and no function that sends a reply again that is "not confirmed".
-- **N4** No text, name, number or file name in an event, a history entry, an error or a log.
+- **N4** No text, name, number or file name in an event, a history entry, an error or a log. Check 6 reads the log calls of the panel (B13).
 - **N5** No permission that is only checked by hiding a button.
 
 ## L — Limitations

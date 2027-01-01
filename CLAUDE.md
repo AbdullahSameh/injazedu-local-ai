@@ -3,16 +3,19 @@ Active feature: **CM-M3 — The unified inbox** (`specs/024-cm-m3-unified-inbox/
 `cm-m2/whatsapp-channel`; only the operator commits). Step 7 of the platform order (master plan §4.7, §4.9): CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), CM-M8a (notifications and campaigns, for any
 company), PF-M5, then a second organisation (Labbik).
 
-> **Status (2027-01-01): spec, plan and tasks are approved. Groups 1 to 3 are built (T1701–T1715; `research.md` §8). Next: group 4.**
+> **Status (2027-01-01): spec, plan and tasks are approved. Groups 1 to 4 are built (T1701–T1720; `research.md` §8). Next: group 5.**
 > - **`0023` is whole, and development is at it.** It is deployed nowhere, so it may still be changed: then empty the test database (`pytest tests/integration/test_migrations.py`), and take development down to `0022` with the old image first.
 > - **A stop that the customer made ends only by a later message of theirs** (D-CM-115). `contact_consent_history` says who stopped and how; `contact_consent_state` is its last line.
+> - **Every act of the inbox runs through `InboxRules`** (lock, permissions now, whose it is). A Livewire part asks for its permission itself and stands in `AccessMap::PARTS`.
+> - **No error text of the database reaches a log, in the whole panel** (`DatabaseError`, D-CM-118): it holds what somebody typed.
+> - **After a run of pytest by hand, the PHP tests need their seeds back** (`scripts/check.sh`, "seeding the synthetic tenants"). Run them once without a change first.
 > - **Built group by group** (`tasks.md`, "Groups", 1 to 15), so that a session's limit never ends it in the middle. Build only the group that the operator names, end it with `make check` green, tick its boxes, write the evidence into
 >   `research.md` §8, bring this line up to date, and stop.
 > - CM-M2 has an open PR and is not merged or deployed yet. A fix from its phone tests is taken over into this branch first; revision `0023` stands on `0022`.
 
 Read first for CM-M3:
 - `spec.md`: FR-1601…FR-1657, SC-1601…SC-1613, EC-1…EC-14. The plan of record is the communication plan's §8 and §15 CM-M3.
-- `plan.md` (seven steps, one deploy), `research.md` (F166–F194, D-CM-83…D-CM-117), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
+- `plan.md` (seven steps, one deploy), `research.md` (F166–F195, D-CM-83…D-CM-119), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
 - `contracts/inbox-page.md` (P, F, C, E, K, M, Q, H, W, N, L), with every English and Arabic string, `contracts/working-together.md` (H, S, T, G, Z, C, Q, O, R, N, L), `contracts/files.md` (V, R, M, U, N, L) and
   `contracts/news-and-load.md` (Q, J, X, D, G, N, L).
 

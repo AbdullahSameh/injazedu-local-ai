@@ -89,6 +89,9 @@ class AuditHistoryTest extends TestCase
                     // Amended by CM-M2 (2026-12-30), FR-1558: 023 contracts/channels-panel.md H3.
                     $kind === 'reason' => 'token_invalid',
                     $kind === 'message_kind' => 'text',
+                    // Amended by CM-M3 (2027-01-01), FR-1647: 024 contracts/inbox-page.md H3.
+                    $kind === 'document_kind' => 'identity_document',
+                    $kind === 'stop' => 'offers',
                 };
             }
             $this->event($action, $tenant, $this->superAdmin, $metadata, 'user', $this->outsider->id);
@@ -233,7 +236,8 @@ class AuditHistoryTest extends TestCase
         $offered = $this->page()->instance()->getTable()->getFilter('kind')->getFormField()->getOptions();
         // Amended by DE-M1a (2026-12-25), FR-1128: a label round belongs to its organisation.
         // Amended by PF-M4b (2026-12-28), FR-1439: and so do its channels.
-        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling', 'Channels'], array_values($offered));
+        // Amended by CM-M3 (2027-01-01), FR-1647: and its inbox.
+        $this->assertSame(['Organisations', 'Roles', 'Members', 'Features', 'Sign-in security', 'Labelling', 'Channels', 'Inbox'], array_values($offered));
         $this->assertSame(AuditSentence::ORGANISATION_GROUPS, array_keys($offered));
     }
 

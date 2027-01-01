@@ -14,7 +14,7 @@
 
 - **P2** All three need the feature "Inbox". Whoever may not see a page does not see it in the menu, and gets 403 at its address.
 - **P3** `/inbox?conversation=812&tab=mine&state=open&label=4&number=2`. A number that does not exist here: "This conversation is not here." without saying why.
-- **P4** Each act has its permission in `AccessMap`, and so has every public method of the page and of its part (F183).
+- **P4** Each act has its permission in `AccessMap`, and so has every public method of the page and of its part (F183). A part asks for its permission itself at each call, because the panel does that only for pages.
 - **P5 Queries:** the inbox costs the same number with 10 and with 1,000 conversations. Other pages: one more, for the number in the menu, and none for who has no `inbox.view`.
 
 ## F — The list
@@ -225,7 +225,7 @@ You (O2) look at the Arabic before the release. A better word changes only this 
 
 ## N — Never
 
-- **N1** No text of a customer that is run, and no address, picture or preview that is fetched from another server.
+- **N1** No text of a customer that is run, and no address, picture or preview that is fetched from another server. Check 6 reads the views, the stylesheet and the script, and looks for questions to other servers in the whole panel (B12).
 - **N2** No text, name, phone number, file name or searched word in an address, a log, a session or the history.
 - **N3** Nothing that tells the customer that somebody read, typed or took the conversation.
 - **N4** No state, waiting time or "who has it" worked out in PHP or in the browser. The clocks count from a time of the database.

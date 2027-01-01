@@ -5,13 +5,15 @@
 # A secret is opened in one place (PF-M4b; specs/022 contracts/vault.md B9, B10).
 # One folder calls Meta, and only the worker loads it (CM-M2; specs/023 contracts/asking-meta.md
 # G1, G3, N1, N3).
+# In the panel one service stores a reply, the inbox's page asks no other server, and no log call
+# names what somebody wrote (CM-M3; specs/024 contracts/working-together.md N2, N4, inbox-page.md N1).
 # `scripts/check.sh` runs it.
 #
 # Usage: check_communication.sh [ROOT]. ROOT defaults to the repository; the probes in
 # apps/ai-api/tests/communication/test_check6.py point it at a planted tree.
 #
-# It reads the syntax tree, so a call over several lines is seen too. A backstop all the same: a
-# name built at run time evades it.
+# It reads the syntax tree, so a call over several lines is seen too. PHP is read as text, and its log
+# calls up to their last bracket. A backstop all the same: a name built at run time evades it.
 set -euo pipefail
 
 ROOT="${1:-$(git rev-parse --show-toplevel)}"
@@ -87,6 +89,31 @@ MAY_OPEN = (
     VAULT_USERS / "upkeep.py", VAULT_USERS / "credentials.py", VAULT_USERS / "meta_questions.py",
 )
 
+# B11. The panel's only way into the queue (CM-M3). A call, not a mention in a comment.
+CONTROL = PANEL.parent
+REPLIES = PANEL / "Services/ReplyService.php"
+STORES_A_REPLY = re.compile(r"\b(reply_to_conversation|enqueue_outbound)\s*\(")
+# B12. What the inbox's page is made of, and how PHP would ask another server. The name of a format
+# of the W3C is no address.
+PAGE = (CONTROL / "resources/views/filament/inbox", CONTROL / "resources/views/livewire")
+PAGE_FILES = (CONTROL / "public/css/inbox.css", CONTROL / "public/js/inbox.js")
+ADDRESS = re.compile(
+    r"\b(?:https?|wss?|ftp)://(?!www\.w3\.org/(?:2000/svg|1999/xlink))|[\"'`(=]//(?=[\w$\[{])", re.I
+)
+ASKS_A_SERVER = re.compile(
+    r"\bHttp::|\bGuzzleHttp\\|\b(?:curl_init|fsockopen|stream_socket_client)\s*\("
+    r"|\b(?:file_get_contents|fopen|copy|readfile)\s*\(\s*['\"](?:https?|ftp)://", re.I
+)
+# B13. As B4, for PHP. `$value` is the number of an organisation in one log call of PF-M3.
+PHP_LOG = re.compile(r"\bLog::\w+\(|(?<![\w>:$])(?<!function )(?:logger|report|error_log)\(")
+PHP_PRIVATE = PRIVATE - {"value"} | {
+    "caption", "note", "title", "search", "searched", "typed", "word", "words", "original_name",
+    "media_file_name", "get_client_original_name", "get_message", "get_trace_as_string",
+    "error_info", "get_sql", "get_raw_sql", "get_bindings",
+}
+PHP_NAMES = re.compile(r"(?:\$|->|\[\s*['\"])(\w+)|['\"](\w+)['\"]\s*=>")
+PHP_EXCEPTION = re.compile(r"\$(?:e|exception|error|throwable)\b(?!\s*(?:->|::))")
+
 problems = []
 
 
@@ -152,6 +179,39 @@ def private_names(call, private=PRIVATE):
             yield from (
                 k.value for k in node.keys if isinstance(k, ast.Constant) and k.value in private
             )
+
+
+def php_call(source, start):
+    """The text of a call from `start` to its last bracket, with what is chained to it."""
+    at, depth, quote = source.index("(", start), 0, None
+    while at < len(source):
+        char = source[at]
+        if quote:
+            if char == "\\":
+                at += 1
+            elif char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if not depth:
+                chained = re.compile(r"\s*->\s*\w+(?=\()").match(source, at + 1)
+                if not chained:
+                    return source[start:at + 1]
+                at = chained.end() - 1
+        at += 1
+    return source[start:]
+
+
+def php_private_names(call):
+    for found in PHP_NAMES.finditer(call):
+        name = found[1] or found[2]
+        if re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower() in PHP_PRIVATE:
+            yield name
+    yield from (found[0] for found in PHP_EXCEPTION.finditer(call))
 
 
 for path in sorted(API.rglob("*.py")) if API.is_dir() else []:
@@ -226,6 +286,24 @@ for path in sorted(PANEL.rglob("*.php")) if PANEL.is_dir() else []:
             problems.append(f"{path}:{number}: B3: the panel never calls a provider")
         if "sodium_" in text and path != PANEL / "Support/Vault.php":
             problems.append(f"{path}:{number}: B9: the panel seals in app/Support/Vault.php only")
+        if ASKS_A_SERVER.search(text):
+            problems.append(f"{path}:{number}: B12: the panel asks no other server")
+
+for folder in (PANEL, CONTROL / "routes", CONTROL / "resources/views"):
+    for path in sorted(folder.rglob("*.php")) if folder.is_dir() else []:
+        source = path.read_text()
+        for found in STORES_A_REPLY.finditer(source) if path != REPLIES else ():
+            line = source.count("\n", 0, found.start()) + 1
+            problems.append(f"{path}:{line}: B11: only ReplyService stores a reply ({found[1]})")
+        for found in PHP_LOG.finditer(source):
+            line = source.count("\n", 0, found.start()) + 1
+            for name in sorted(set(php_private_names(php_call(source, found.start())))):
+                problems.append(f"{path}:{line}: B13: a log call of the panel mentions {name}")
+
+for path in [*(found for folder in PAGE for found in sorted(folder.rglob("*"))), *PAGE_FILES]:
+    for number, text in enumerate(path.read_text().splitlines() if path.is_file() else [], 1):
+        if ADDRESS.search(text):
+            problems.append(f"{path}:{number}: B12: the inbox's page names another server")
 
 for problem in dict.fromkeys(problems):
     print(problem)
@@ -234,7 +312,8 @@ if problems:
         "Architecture violation (check 6): see specs/020-cm-m1-messaging-core/contracts/"
         "messaging-core.md B1–B6, specs/021-pf-m4a-public-ingress/contracts/ingress.md B7, B8, "
         "specs/022-pf-m4b-channels-and-secrets/contracts/vault.md B9, B10 and "
-        "specs/023-cm-m2-whatsapp-channel/contracts/asking-meta.md G1, N1.",
+        "specs/023-cm-m2-whatsapp-channel/contracts/asking-meta.md G1, N1 and "
+        "specs/024-cm-m3-unified-inbox/contracts/working-together.md N2, N4 (B11–B13).",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -242,4 +321,5 @@ print("  OK: the messaging code keeps its boundaries, and its log calls name no 
 print("  OK: the public webhook service loads only its short list")
 print("  OK: a secret is sealed and opened in one place each")
 print("  OK: one folder calls Meta, and only the worker loads it")
+print("  OK: in the panel one service stores a reply, and the inbox asks no other server")
 PYEOF

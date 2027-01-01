@@ -225,6 +225,8 @@ class PermissionMatrixTest extends TestCase
         $platformActions = ['nameOwner', 'suspend', 'reactivate', 'reset_authenticator', 'unlock_sign_in', 'set_platform_minimum'];
         // The sign-in pages' header actions are proved on those pages (SecurityPagesTest, T956), and `resend` is a sign-in step (X3).
         $signInActions = ['switch_app', 'switch_email_code', 'send_test_email', 'confirm_test_email', 'set_super_admin_minimum', 'set_own_minimum', 'resend'];
+        // CM-M3 (2027-01-01): the language in the user's menu is everybody's own choice, and needs no permission.
+        $signInActions[] = 'locale';
         // PF-M3.1 T961 (2026-12-20): the two feature switches are Platform actions too, proved in FeaturesPageTest.
         $platformActions[] = 'switch_system_feature';
         $platformActions[] = 'switch_organisation_feature';

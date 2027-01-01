@@ -9,9 +9,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\AuditNames;
-use App\Support\ReplyFile;
 use App\Support\ReplyResult;
-use App\Support\TemplateValues;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -21,20 +19,20 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * A test message from the panel (CM-M2 FR-1543; specs/023 contracts/channels-panel.md A5–A8). It is an ordinary reply of the person who
- * sends it: it goes the way of every other one, and the rules are asked before it leaves. The panel sends nothing itself.
+ * sends it: it goes the way of every other one (`ReplyService`), and the rules are asked before it leaves. The panel sends nothing itself.
  */
 final class TestMessageService
 {
-    public const TEXT = 'text';
+    public const TEXT = ReplyService::TEXT;
 
-    public const FILE = 'file';
+    public const FILE = ReplyService::FILE;
 
-    public const TEMPLATE = 'template';
+    public const TEMPLATE = ReplyService::TEMPLATE;
 
     /** A5. */
     private const MOST_PEOPLE = 50;
 
-    public function __construct(private readonly ReplyFiles $files) {}
+    public function __construct(private readonly ReplyService $replies) {}
 
     /**
      * A7: why nothing can leave from this number now, or null. `$ready` is its row of `channel_readiness`.
@@ -78,9 +76,7 @@ final class TestMessageService
     /** @return Collection<int, MessageTemplate> by id: those that the rules would let leave */
     public function templates(ChannelNumber $number): Collection
     {
-        return MessageTemplate::query()->where('tenant_id', $number->tenant_id)->where('whatsapp_account_id', $number->whatsapp_account_id)
-            ->whereNull('replaced_at')->orderBy('name')->orderBy('language')->get()
-            ->filter(fn (MessageTemplate $template): bool => $template->canBeSent())->keyBy('id');
+        return $this->replies->templates($number);
     }
 
     /**
@@ -100,7 +96,7 @@ final class TestMessageService
             ?? throw new ChannelRefused(__('You cannot manage channels here.'));
         $this->requireWay($tenant, $number, $message); // Before a file is kept for a message that cannot leave.
         // A file can be large, so it is read before anything is locked.
-        $content = $this->contentOf($tenant, $number, $message);
+        $content = $this->replies->contentOf($tenant, $number, $message);
 
         return ChannelRules::act(function () use ($actor, $tenant, $numberId, $request, $message, $content): OutboundMessage {
             $number = ChannelRules::number($actor, $tenant, $numberId);
@@ -109,15 +105,10 @@ final class TestMessageService
                 return $sent;
             }
             $conversation = $this->openConversation($actor, $number, $this->requireWay($tenant, $number, $message));
-            $id = DB::scalar(
-                "SELECT enqueue_outbound(?, ?, ?::uuid, 'agent', ?, ?, ?, ?, ?, ?::jsonb, ?, ?, NULL, ?, ?)",
-                [$tenant->getKey(), $conversation, $request, $actor->getKey(), $content['purpose'] ?? 'service', $content['kind'], $content['body'] ?? null,
-                    $content['template'] ?? null, $content['params'] ?? null, $content['file']['key'] ?? null, $content['file']['type'] ?? null,
-                    $content['file']['name'] ?? null, $content['file']['size'] ?? null],
-            );
+            $reply = $this->replies->testMessage($actor, $tenant, $conversation, $request, $content);
             Audit::record('test_message.sent', $tenant->getKey(), $actor, 'user', 'channel_number', $numberId, ['message_kind' => $message['kind']]);
 
-            return OutboundMessage::query()->where('tenant_id', $tenant->getKey())->findOrFail($id);
+            return $reply;
         });
     }
 
@@ -125,42 +116,6 @@ final class TestMessageService
     {
         return OutboundMessage::query()->where('tenant_id', $tenant->getKey())->where('channel_account_id', $numberId)
             ->where('author_user_id', $actor->getKey())->where('client_request_id', $request)->first();
-    }
-
-    /** @return array<string, mixed> what `enqueue_outbound` takes */
-    private function contentOf(Tenant $tenant, ChannelNumber $number, array $message): array
-    {
-        $text = trim((string) ($message['text'] ?? ''));
-        $file = $message['file'] ?? null;
-
-        return match ($message['kind']) {
-            self::TEXT => ['kind' => 'text', 'body' => $text],
-            self::FILE => ['kind' => 'media', 'body' => $text === '' ? null : $text, 'file' => $this->keep($tenant, $file)],
-            self::TEMPLATE => $this->templateOf($tenant, $number, (int) ($message['template'] ?? 0), $message['values'] ?? [], $file),
-        };
-    }
-
-    /** A8: the template may have changed since the form was opened. */
-    private function templateOf(Tenant $tenant, ChannelNumber $number, int $id, array $typed, ?TemporaryUploadedFile $file): array
-    {
-        $template = $this->templates($number)->get($id) ?? throw new ChannelRefused(ReplyResult::rule('TEMPLATE_VALID'), 'template');
-        $values = $template->values();
-        $kept = $values->file === null ? null : $this->keep($tenant, $file);
-        if ($kept !== null && ReplyFile::shownAs($kept['type']) !== $values->file) {
-            throw new ChannelRefused(__('WhatsApp does not take this kind of file.'), 'file');
-        }
-        $params = $values->params($typed);
-        if (! $values->fit($params, $values->file)) {
-            throw new ChannelRefused(__('This template needs a value for every field.'), 'template');
-        }
-
-        return ['kind' => 'template', 'template' => $id, 'params' => TemplateValues::json($params), 'purpose' => $template->purpose(), 'file' => $kept];
-    }
-
-    /** @return array{key: string, type: string, name: string, size: int} */
-    private function keep(Tenant $tenant, ?TemporaryUploadedFile $file): array
-    {
-        return $this->files->keep($tenant, $file ?? throw new ChannelRefused(__('The file is not here any more. Choose it again.'), 'file'));
     }
 
     /** The number can send, and to this person. @return object the person, with their thread */

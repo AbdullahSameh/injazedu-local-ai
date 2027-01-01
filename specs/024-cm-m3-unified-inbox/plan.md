@@ -11,7 +11,7 @@ A team gets one page on which it reads and answers WhatsApp messages. Most of wh
 - **Files:** pictures, voice and video are shown if their first bytes say what they are. Marked documents open only for some, and each opening is recorded.
 - **Proof:** ten simulated agents for 30 minutes, first in development, then once on the server beside the real panel.
 
-Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-117.
+Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-119.
 
 ## Technical Context
 
@@ -55,7 +55,7 @@ Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-117.
 specs/024-cm-m3-unified-inbox/
 ├── spec.md                          # approved 2026-12-31
 ├── plan.md                          # this file
-├── research.md                      # F166…F194, D-CM-83…D-CM-117, risks, evidence
+├── research.md                      # F166…F195, D-CM-83…D-CM-119, risks, evidence
 ├── data-model.md                    # revision 0023, rights, retention
 ├── quickstart.md                    # smoke, walkthrough, deploy, the test with ten agents, rollback
 ├── contracts/inbox-page.md          # P, F, C, E, K, M, Q, H, W, N, L
@@ -79,9 +79,9 @@ apps/ai-control/
 ├── app/Livewire/InboxConversation.php                      # NEW: the conversation with its customer
 ├── app/Http/Controllers/{InboxNews,DownloadSentFile}.php   # NEW
 ├── app/Http/Controllers/DownloadAttachment.php, app/Http/Middleware/GuardUploads.php, app/Policies/MessageAttachmentPolicy.php
-├── app/Services/{InboxRules,InboxRefused,InboxService,ReplyService,ConsentService,InboxLabelService,QuickReplyService}.php    # NEW
+├── app/Services/{InboxRules,InboxRefused,LockedConversation,InboxService,ReplyService,ConsentService,InboxLabelService,QuickReplyService}.php    # NEW
 ├── app/Services/TestMessageService.php                     # uses ReplyService
-├── app/Support/{InboxList,InboxTimeline,InboxCustomer,InboxWords,ShownFile,ShownText,CustomerSearch}.php                      # NEW: reading
+├── app/Support/{InboxList,InboxTimeline,InboxCustomer,InboxWords,DatabaseError,ShownFile,ShownText,CustomerSearch}.php                      # NEW: reading
 ├── app/Support/{Permission,Audit,AuditSentence,AuditNames,ReplyResult,TemplateValues}.php
 ├── app/Models/{InboxLabel,QuickReply}.php                  # NEW
 ├── resources/views/filament/inbox/                         # NEW

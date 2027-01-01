@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use Filament\Facades\Filament;
+use Livewire\Component;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -27,6 +28,38 @@ final class AccessWalk
         }
 
         return array_values(array_unique($classes));
+    }
+
+    /**
+     * The parts of pages (CM-M3 F183): every Livewire component of ours that the panel does not list as a page, in whatever folder it
+     * stands. The panel asks a page for its permission at each call, and a part only whether somebody is signed in. The pages of the
+     * sign-in are left out, because they work before there is a person (X3).
+     *
+     * @return list<class-string>
+     */
+    public static function partClasses(?string $root = null, string $namespace = 'App'): array
+    {
+        $root ??= app_path();
+        $classes = array_map(
+            fn (string $path): string => $namespace.str_replace(['/', '.php'], ['\\', ''], substr($path, strlen($root))),
+            array_keys(self::sources($root)),
+        );
+        $parts = array_filter($classes, fn (string $class): bool => is_subclass_of($class, Component::class)
+            && ! (new ReflectionClass($class))->isAbstract() && ! str_starts_with($class, 'App\\Filament\\Auth\\'));
+
+        return array_values(array_diff($parts, self::panelClasses()));
+    }
+
+    /**
+     * @param  list<class-string>  $classes
+     * @return list<string> the same two findings for the parts
+     */
+    public static function partFindings(array $classes): array
+    {
+        return [
+            ...array_map(fn (string $class): string => "part not in the access list: {$class}", array_values(array_diff($classes, array_keys(AccessMap::PARTS)))),
+            ...array_map(fn (string $class): string => "listed part no longer exists: {$class}", array_values(array_diff(array_keys(AccessMap::PARTS), $classes))),
+        ];
     }
 
     /**
@@ -72,11 +105,11 @@ final class AccessWalk
         return $found;
     }
 
-    /** @return array<string, string> path => source of every file in app/Filament */
-    public static function filamentSources(): array
+    /** @return array<string, string> path => source of every PHP file in app */
+    public static function sources(?string $root = null): array
     {
         $sources = [];
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path('Filament')));
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root ?? app_path()));
         foreach ($iterator as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $sources[$file->getPathname()] = file_get_contents($file->getPathname());
@@ -94,7 +127,7 @@ final class AccessWalk
      */
     public static function methodFindings(array $classes, ?string $root = null): array
     {
-        $root ??= app_path('Filament');
+        $root ??= app_path();
         $found = [];
         foreach ($classes as $class) {
             $declared = [];

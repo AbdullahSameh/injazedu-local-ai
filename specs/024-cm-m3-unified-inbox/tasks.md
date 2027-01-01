@@ -84,11 +84,11 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 - [x] T1713 Update the shared test tools: `tests/support/conformance.py` with the reason for its entry (data-model §9), `schema.py`, `php_seed.py`, `tests/communication/conftest.py`.
 - [x] T1714 [P] Take the figure snapshot `tests/platform/test_figure_snapshot_0023.py` (FR-1654, SC-1612), as for `0022`.
 - [x] T1715 [P] Extend `app/Support/Permission.php` with the six permissions (none is a management one, D-CM-110; `reply`, `assign`, `agreements`, `marked_documents` bring `inbox.view` with them), `lang/ar.json` with Page W7, and `PermissionCatalogueTest`, `PermissionMatrixTest`.
-- [ ] T1716 [P] Extend `app/Support/Audit.php` with the actions of Page H2 and the kinds `document_kind` and `stop`, and `AuditMetadataTest` (FR-1647, FR-1648): a name, a number, a file name and a text are refused.
-- [ ] T1717 Write `app/Services/InboxRules.php` (Together S1, S2, H3: lock, ask again, look up), `app/Services/InboxRefused.php` and `app/Support/InboxWords.php` (S3), the models `app/Models/InboxLabel.php` and `QuickReply.php`; with `tests/Feature/InboxRulesTest.php`.
-- [ ] T1718 Take `app/Services/ReplyService.php` out of `TestMessageService.php` (Together T6, D-CM-107): text, file and template become one reply. `TestMessageServiceTest` stays green unchanged.
-- [ ] T1719 Extend `tests/Support/AccessWalk.php` and `AccessMap.php` with the parts of pages in `app/Livewire` (F183, Page P4): their public methods and actions are walked too. See it fail with a planted part.
-- [ ] T1720 [P] Extend `scripts/check_communication.sh` and `tests/communication/test_check6.py` with planted files (FR-1649, SC-1611, Together N2): only `ReplyService` calls the two functions that store a reply; no address of another server in the inbox's views, stylesheet and script; the private names in log calls.
+- [x] T1716 [P] Extend `app/Support/Audit.php` with the actions of Page H2 and the kinds `document_kind` and `stop`, and `AuditMetadataTest` (FR-1647, FR-1648): a name, a number, a file name and a text are refused.
+- [x] T1717 Write `app/Services/InboxRules.php` (Together S1, S2, H3: lock, ask again, look up), `app/Services/InboxRefused.php` and `app/Support/InboxWords.php` (S3), the models `app/Models/InboxLabel.php` and `QuickReply.php`; with `tests/Feature/InboxRulesTest.php`.
+- [x] T1718 Take `app/Services/ReplyService.php` out of `TestMessageService.php` (Together T6, D-CM-107): text, file and template become one reply. `TestMessageServiceTest` stays green unchanged.
+- [x] T1719 Extend `tests/Support/AccessWalk.php` and `AccessMap.php` with the parts of pages in `app/Livewire` (F183, Page P4): their public methods and actions are walked too. See it fail with a planted part.
+- [x] T1720 [P] Extend `scripts/check_communication.sh` and `tests/communication/test_check6.py` with planted files (FR-1649, SC-1611, Together N2): only `ReplyService` calls the two functions that store a reply; no address of another server in the inbox's views, stylesheet and script; the private names in log calls.
 
 **Checkpoint**: `make check` is green; the database can do everything, and no page exists yet.
 
@@ -111,7 +111,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 - [ ] T1725 [US1] Write `app/Support/InboxList.php`: the order and the 30 rows in two questions, the three numbers in one.
 - [ ] T1726 [US1] Write `app/Support/InboxTimeline.php`, `InboxCustomer.php` and `ShownText.php` (Page C4, F5): the items of `conversation_timeline` with their contents in a fixed number of questions.
 - [ ] T1727 [US1] Write `app/Http/Controllers/InboxNews.php` and its address in `app/Providers/Filament/AdminPanelProvider.php`. Make T1724 green.
-- [ ] T1728 [US1] Write `app/Filament/Pages/Inbox.php`, `app/Livewire/InboxConversation.php`, `resources/views/filament/inbox/`, `public/css/inbox.css` and `public/js/inbox.js` (Page P, F, C, K, M, News J, D-CM-94, D-CM-95, D-CM-101). Settle the width beside Filament's menu (`research.md` §6). Make T1721 and T1722 green.
+- [ ] T1728 [US1] Write `app/Filament/Pages/Inbox.php`, `app/Livewire/InboxConversation.php`, `resources/views/filament/inbox/`, `public/css/inbox.css` and `public/js/inbox.js` (Page P, F, C, K, M, News J, D-CM-94, D-CM-95, D-CM-101). Settle the width beside Filament's menu (`research.md` §6). Make T1721 and T1722 green. *The part asks for `inbox.view` and the feature itself at every call (Page P4), and stands in `AccessMap::PARTS`; a test replays one of its calls without the permission.*
 - [ ] T1729 [US1] Write `app/Services/InboxService.php` with reply and state, and the field with its texts kept in the browser (Page E1, E2, E4). Make T1723 green.
 - [ ] T1730 [US1] **(try, agent)** Quickstart §1, steps 1–3, and each clause of News J and Page M in a real browser (FR-1610, FR-1656). Record it in `research.md` §8.
 

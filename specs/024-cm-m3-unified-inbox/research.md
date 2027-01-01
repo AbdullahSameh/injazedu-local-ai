@@ -1,6 +1,6 @@
 # Research: CM-M3 — The unified inbox
 
-**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F194, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-117, continuing 023's D-CM-23…D-CM-82
+**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F195, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-119, continuing 023's D-CM-23…D-CM-82
 
 §1 to §3 were written with the spec, §4 and §5 with [the plan](plan.md). The evidence comes into §8 while it is built.
 
@@ -144,6 +144,9 @@ everything before, and a colleague recorded the same again by mistake; or the cu
 
 **F194 — When somebody leaves the organisation, no event says that their conversations are free** (2027-01-01, News Q3). An open page would go on saying "Sara has this conversation", without a field to write in. → D-CM-116
 
+**F195 — A question to the database that fails would have put a customer's words into the log** (2027-01-01, Together S3). Laravel writes the values into the text of the error, and Postgres adds the row that it refused. An error that nobody
+catches is logged with both, for example a search for a phone number. → D-CM-118
+
 ## 5. Decisions of the plan
 
 | ID | Decision | Why, and what was left out |
@@ -172,6 +175,8 @@ everything before, and a colleague recorded the same again by mistake; or the cu
 | D-CM-115 | A mistake is taken back only for what no other stop holds, and `cleared` has the time **of the misread message**. A function `contact_consent_history` gives every word that counts, and `contact_consent_state` is its last line | F192. A stop that the customer made ends only by a later message of theirs. The page needs the history too, to say who stopped and how (FR-1643) |
 | D-CM-116 | Who has the conversation is part of the conversation's mark | F194. The page then changes within 5 seconds. The list follows within its minute (D-CM-112) |
 | D-CM-117 | The list's mark is made of the last twenty numbers of each kind, not of the highest one | F193. It costs nothing more: each is one look into an index |
+| D-CM-118 | Of an error of the database, only the name of our rule is ever read (`app/Support/DatabaseError.php`). The log gets that, its kind and the place in our code, for the whole panel | F195. *Left out:* only for the inbox: the same error can come from any page |
+| D-CM-119 | Somebody who has a conversation and was never a member of the organisation is called "Platform" | As in the organisation's history (018 W2): it does not learn who works for the platform |
 
 ## 6. Not settled yet, and who does
 
@@ -266,6 +271,19 @@ What this does not say: the inbox's own queries come on top (§4: 25 ms for the 
 - **Older tests changed, each with its reason:** `test_migration_0014.py` (the two classes), `test_inbox_views.py` and the shared tools (`stored_at`), `tests/communication/conftest.py` (the login of the panel beside the worker's).
 - **`make check`:** all passed. 5,085 Python tests (9 skipped, 2 left out), 1,169 PHP tests with 55,481 assertions. The secret scan was also run with the new files in it.
 - **Development is at `0023`** (2027-01-01). No row changed but the roles: eight permissions more in each of its two organisations. The 55 messages have no `stored_at`, as intended. `ai-worker` was built anew for `stops.py`. `/health` is `ok`; its queues say "degraded" because of old failed tasks that the Python tests leave in development's Redis (018 `research.md` §4.3).
+
+### 8.6 Group 4: the base of the panel (T1716–T1720; 2027-01-01)
+
+- **Built:** `InboxRules` with `LockedConversation`, `InboxRefused` and `InboxWords`; `ReplyService`, taken out of `TestMessageService`; the models `InboxLabel` and `QuickReply`; 14 actions of the history in a group "Inbox", with 19 sentences in both languages;
+  `DatabaseError`. No page yet, so nobody sees a difference but the new group in the history's filter. On the way: F195, D-CM-118, D-CM-119.
+- **Every act** (`InboxRulesTest`, 10 tests): the order of S1 is read from the questions to the database. Own, free, a colleague's, of somebody who left; the permission that was taken away in the same request; another organisation's conversation, label and quick reply.
+- **One way to reply** (`ReplyServiceTest`, 5 tests): a text, a file and a template through `reply_to_conversation`. `TestMessageServiceTest` is green and unchanged: a test message still goes through `enqueue_outbound` and takes no conversation.
+- **The log** (`DatabaseErrorTest`, 4 tests): a failing search for a phone number leaves the kind of error and the line of our code. Tried in development's panel too: the error held the searched word, the log did not.
+- **The access walk** reads the whole of `app/` now, and finds a Livewire part by itself. A planted part is named with its method and its action. It also found the language button in the user's menu, which is everybody's and now stands in the list.
+- **Check 6** has B11 (who stores a reply), B12 (no other server) and B13 (the log calls of the panel), with 43 planted files. Before the rules, the 34 forbidden ones passed unnoticed.
+- **Do the tests notice?** Twelve faults, one at a time, after a control run without any: all found. For example without the lock, with the permissions of the beginning of the request, or with "may assign" for everybody.
+- **Older tests changed, each with a dated note:** `AuditMetadataTest`, `AuditSentenceTest` and `AuditHistoryTest` (the new actions), `AccessWalkTest` and `PermissionMatrixTest` (the whole of `app/`), `PanelTranslationCoverageTest` (the refusals).
+- **`make check`:** all passed. 5,128 Python tests (9 skipped, 2 left out), 1,190 PHP tests with 56,445 assertions. The secret scan was also run with the new files in it. Development's panel was built anew; its sign-in page opens, and `/health` is `ok`.
 
 [w1]: https://lists.w3.org/Archives/Public/public-webapps-github/2019Mar/0987.html
 [w2]: https://apple.gadgethacks.com/how-to/safari-18-4-hidden-web-features
