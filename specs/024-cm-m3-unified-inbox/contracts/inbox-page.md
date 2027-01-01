@@ -52,7 +52,9 @@
 - **C6 A template** shows its text with the values that were sent, from the version that was used, and its name.
 - **C7** The menu of a customer's message: Answer this message · Record a stop of offers · Record a stop of everything · Take the stop back · Record an agreement to offers · for a file: Mark as identity document · Mark as payment receipt · Remove the mark. Each is there
   only if the person may do it and it makes sense now.
+  **Settled (2027-01-01, D-CM-135):** "Answer this message" is a button of its own, at the customer's messages of this conversation, until T1744 brings the second entry and with it the menu.
 - **C8** Above it all: name, who has it, and the buttons Take or Assign, the state, and on a phone "Back" and "Customer".
+  **Settled (2027-01-01, D-CM-134):** the three states stand beside each other as buttons, and the one that is true is pressed. Who may not reply sees the word only.
 
 ## E — The field
 
@@ -60,6 +62,7 @@
 - **E2** Enter: a new line. Ctrl or ⌘ with Enter: send (EC-11). A count from 3,900 characters on.
 - **E3** Beside it: a file, quick replies (with a field to look through them; `/` at the beginning opens them too), templates.
 - **E4** Each conversation keeps its own unsent text while the page is open, also when one goes to another conversation and back.
+  **Settled (2027-01-01):** with the message it answers, and what the last press of Send was told. "Copy text" copies the text of the open conversation.
 - **E5 In place of the field** stands the first of these that is true: the organisation is suspended; sending is off or the number is paused; blocked by WhatsApp; the customer stopped everything and has not written since; a colleague has it; the 24 hours are over (then with
   "Choose a template"). With a text already typed, the text stays beside it, with "Copy text". The note's side stays usable in the first five, except in a colleague's conversation.
 - **E6** "23 h 41 min left" runs in the browser. At the end E5 takes over, without a call.
@@ -200,6 +203,9 @@ Show on a map «عرض على الخريطة»
 | You cannot do this here. | لا يمكنك فعل ذلك هنا. |
 | This label is archived. | هذا التصنيف مؤرشف. |
 | The message has more than 4,096 characters. | تتجاوز الرسالة 4096 حرفاً. |
+| *Added on 2027-01-01 (group 7):* The customer has a newer open conversation. | للعميل محادثة مفتوحة أحدث. |
+| An earlier version of this text is already on its way. Press Send again to send this one too. | نسخة سابقة من هذا النص في طريقها إلى العميل. اضغط «إرسال» من جديد لإرسال هذه أيضاً. |
+| No answer came. Your text is still here. Press Send again: it will not be sent twice. | لم يصل رد من الخادم. نصك ما زال هنا. اضغط «إرسال» من جديد: لن يُرسل مرتين. |
 
 **W6 — Stops**
 

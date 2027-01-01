@@ -29,6 +29,9 @@ final class ReplyService
 
     public const TEMPLATE = 'template';
 
+    /** WhatsApp's own limit, and the database's. */
+    public const MOST_CHARACTERS = 4096;
+
     public function __construct(private readonly ReplyFiles $files) {}
 
     /** @return Collection<int, MessageTemplate> by id: those that the rules would let leave from this number (023 A8) */

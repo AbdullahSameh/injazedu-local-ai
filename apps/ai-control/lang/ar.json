@@ -1435,5 +1435,16 @@
     "WhatsApp gave no number": "لم يعطِ واتساب رقماً",
     "Wrote to: :number": "كتب إلى: :number",
     "Earlier conversations: :count": "محادثات سابقة: :count",
-    "Another customer had the same phone number. It may be a different person.": "كان لعميل آخر رقم الهاتف نفسه. قد يكون شخصاً مختلفاً."
+    "Another customer had the same phone number. It may be a different person.": "كان لعميل آخر رقم الهاتف نفسه. قد يكون شخصاً مختلفاً.",
+    "Reply": "رد",
+    "Write a reply…": "اكتب رداً…",
+    "Send": "إرسال",
+    "Ctrl or ⌘ with Enter sends.": "يُرسل بالضغط على Ctrl أو ⌘ مع Enter.",
+    "Copy text": "نسخ النص",
+    "Answer this message": "الرد على هذه الرسالة",
+    "Answering: :text": "رداً على: :text",
+    "The customer has a newer open conversation.": "للعميل محادثة مفتوحة أحدث.",
+    "The message has more than 4,096 characters.": "تتجاوز الرسالة 4096 حرفاً.",
+    "An earlier version of this text is already on its way. Press Send again to send this one too.": "نسخة سابقة من هذا النص في طريقها إلى العميل. اضغط «إرسال» من جديد لإرسال هذه أيضاً.",
+    "No answer came. Your text is still here. Press Send again: it will not be sent twice.": "لم يصل رد من الخادم. نصك ما زال هنا. اضغط «إرسال» من جديد: لن يُرسل مرتين."
 }

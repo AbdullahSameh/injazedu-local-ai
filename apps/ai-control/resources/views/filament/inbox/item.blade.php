@@ -30,6 +30,9 @@
         @if ($item->reaction !== null)
             <span class="inbox-reaction" data-reaction><span class="fi-sr-only">{{ __('Reaction') }}:</span> {{ $item->reaction }}</span>
         @endif
+        @if ($canBeAnswered)
+            <button type="button" class="inbox-press inbox-answers-it" data-answers-it>{{ __('Answer this message') }}</button>
+        @endif
         @if ($item->state !== null)
             <span class="inbox-state inbox-state-{{ $item->state }}" data-state>{{ __(\App\Support\ReplyResult::STATES[$item->state]) }}</span>
         @endif

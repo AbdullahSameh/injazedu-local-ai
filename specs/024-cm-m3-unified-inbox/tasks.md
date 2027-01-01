@@ -1,7 +1,8 @@
 # Tasks: CM-M3 — The unified inbox
 
 **Input**: `specs/024-cm-m3-unified-inbox/` (spec, plan, research, data-model, contracts, quickstart)
-**Tests**: required (constitution I; spec SC-1602…SC-1613). Tests come before implementation within each story.
+**Tests**: only for the six reasons of constitution I (1.1.0, 2027-01-01): **(1)** security and separation, **(2)** message integrity, **(3)** data integrity, **(4)** contracts of others, **(5)** a real bug, **(6)** core workflows. From group 7 on each test names its reason. What was left out of these tasks,
+and which test proves it already: "Review of the open test tasks" at the end of this file, approved by the operator on 2027-01-01. Tests come before implementation within each story.
 **IDs**: T1701… Each task cites FR and SC numbers, decisions (D-CM-#) and contract clauses. "Page P, F, C, E, K, M, Q, H, W" is `contracts/inbox-page.md`; "Together H, S, T, G, Z, C, Q, O, R" is `contracts/working-together.md`;
 "Files V, R, M, U" is `contracts/files.md`; "News Q, J, X, D, G" is `contracts/news-and-load.md`.
 **Git**: every Git action is the operator's (constitution IV). The Spec Kit Git hooks are skipped.
@@ -37,16 +38,16 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 | **10** Files | Pictures, voice, documents, marks, uploads | T1740–T1746 | A phone, for T1746 |
 | **11** Stops, notes, labels, quick replies | The two small pages too | T1747–T1751 | — |
 | **12** Finding, menu, history | All seven stories work, every text in both languages | T1752–T1755 | — |
-| **13** The release | The nginx step, the test with ten agents in development, the search in the logs | T1756–T1761 | — |
+| **13** The release | The nginx step with its log of times, the test with ten agents in development, the search in the logs | T1757, T1759–T1761 | — |
 | **14** The end | Notes, guide, faults on purpose, the whole smoke, the review | T1762–T1767 | — |
-| **15** Yours | Walkthrough, approval, merge, deploy, the test on the server | T1768–T1776 | All of it |
+| **15** Yours | Walkthrough, approval, merge, deploy, the short look at the server | T1768–T1776 | All of it |
 
 **(a) and (b)** are the two halves of a task. T1712: (a) data-model §1–§3, §5, §6, §8 without the functions; (b) §4, §7 and the rest of §10. T1728: (a) the page, its list, stylesheet and script; (b) the conversation and the customer. The box is ticked after (b).
 
 **Every group**
 1. begins with this file, `research.md` §8 and `git status`, and with nothing else to remember;
-2. adds what its own pages and acts need to `AccessMap`, `lang/ar.json`, `PanelQueryBudgetTest` and, from group 9 on, to the table of T1731, so that nothing is left red for T1754;
-3. ends with `make check` green, its boxes ticked, its evidence in `research.md` §8, and the line "Next: group N" in `CLAUDE.md`;
+2. adds what its own pages and acts need to `AccessMap` and `lang/ar.json`, and from group 8 on each of its acts to the table of T1731, so that nothing is left red for T1754. While working it runs the tests of its area only;
+3. ends with `make check` green, run once at the end, its boxes ticked, its evidence in `research.md` §8, and the line "Next: group N" in `CLAUDE.md`;
 4. is a good place for a commit. That is the operator's.
 
 **If a session gets short in the middle of a group:** finish the task that is open, tick it, write into `research.md` §8 what is still red and why, and stop. No new task is begun then. **To go on,** say "Build group N of CM-M3", in the same session or a new one.
@@ -103,7 +104,8 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 - [X] T1721 [P] [US1] Write `tests/Feature/InboxListTest.php` (FR-1601…FR-1605, SC-1613, Page P1–P3, F1–F5, F7): order, tabs with their numbers, filters, "Show more", each part of a row, names that are empty, long or have invisible characters; the feature off; the same number of queries with 10 and 1,000 conversations.
 - [x] T1722 [P] [US1] Write `tests/Feature/InboxConversationTest.php` (FR-1611…FR-1616, SC-1605, Page C, K1): each kind of 023 Receive P3, an answer to another message, a template with its values, former conversations; a text with HTML, a script, a `javascript:` address, letters that turn the direction; no address of another server in the page.
-- [ ] T1723 [P] [US1] Write `tests/Feature/InboxReplyTest.php` (FR-1621…FR-1624, Page E1, E2, Together T, Z): sent twice; a resolved conversation; a newer open one; resolving with a message that was not drawn; 4,096 and 4,097 characters; an answer to a message of another conversation.
+- [x] T1723 [P] [US1] Write `tests/Feature/InboxReplyTest.php` (FR-1622…FR-1624, Page E1, E2, Together T, Z). **(2)** pressed twice, one reply is stored; a refused reply leaves nothing behind and says so to the browser, which keeps the text. **(2, 6)** resolving with a message that was not drawn is refused. **(6)** the customer has a newer open conversation: it opens, and the text comes along.
+  *Smaller since 2027-01-01.*
 - [X] T1724 [P] [US1] Write `tests/Feature/InboxNewsTest.php` (FR-1607, FR-1610, FR-1651, News Q): who may ask; another organisation's conversation; a hidden tab records nothing; `no-store`; the number of queries.
 
 ### Implementation
@@ -112,8 +114,8 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 - [x] T1726 [US1] Write `app/Support/InboxTimeline.php`, `InboxCustomer.php` and `ShownText.php` (Page C4, F5): the items of `conversation_timeline` with their contents in a fixed number of questions. *`ShownText` has its names, phone numbers and lines since T1725 (2027-01-01).*
 - [X] T1727 [US1] Write `app/Http/Controllers/InboxNews.php` and its address in `app/Providers/Filament/AdminPanelProvider.php`. Make T1724 green.
 - [x] T1728 [US1] Write `app/Filament/Pages/Inbox.php`, `app/Livewire/InboxConversation.php`, `resources/views/filament/inbox/`, `public/css/inbox.css` and `public/js/inbox.js` (Page P, F, C, K, M, News J, D-CM-94, D-CM-95, D-CM-101). Settle the width beside Filament's menu (`research.md` §6). Make T1721 and T1722 green. *The part asks for `inbox.view` and the feature itself at every call (Page P4), and stands in `AccessMap::PARTS`; a test replays one of its calls without the permission.* **(a) and (b) built 2027-01-01.**
-- [ ] T1729 [US1] Write `app/Services/InboxService.php` with reply and state, and the field with its texts kept in the browser (Page E1, E2, E4). Make T1723 green.
-- [ ] T1730 [US1] **(try, agent)** Quickstart §1, steps 1–3, and each clause of News J and Page M in a real browser (FR-1610, FR-1656). Record it in `research.md` §8.
+- [x] T1729 [US1] Write `app/Services/InboxService.php` with reply and state, and the field with its texts kept in the browser (Page E1, E2, E4). Make T1723 green.
+- [x] T1730 [US1] **(try, agent)** Quickstart §1, steps 1–3, and each clause of News J and Page M in a real browser (FR-1610, FR-1656). Record it in `research.md` §8.
 
 **Checkpoint**: one person can work with it.
 
@@ -126,12 +128,15 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Tests
 
-- [ ] T1731 [P] [US2] Write `tests/Feature/InboxAccessTest.php` (FR-1618…FR-1620, FR-1646, FR-1651, SC-1603, Together H3, H4): a table of every act × own, free, a colleague's, of somebody who left × each permission, a super admin and none × this and another organisation. Every act is called directly, not through its button.
-- [ ] T1732 [P] [US2] Write `tests/Feature/WorkingTogetherTest.php` (US2, Together T1–T5, G): take, first reply, slower colleague with their text, assign, set free; who is in the list of colleagues, and that a chosen one who left meanwhile is refused.
+- [ ] T1731 [P] [US2] Write `tests/Feature/InboxAccessTest.php` (FR-1618…FR-1620, FR-1630, FR-1646, FR-1651, SC-1603, Together H3, H4, C1). **(1)** One table with each act once: with its permission alone, without it, in a colleague's conversation, in another organisation. Each act is called directly, not through its button. Every later group adds its acts.
+  **Who may cancel a reply is part of it: the database does not check that** (T1733).
+- [ ] T1732 [P] [US2] Add to `InboxReplyTest.php` (US2, Together T3, G): **(2, 6)** the slower colleague is refused, is told who has it, and keeps the text; **(1)** a chosen colleague who left meanwhile, or may no longer reply, is refused. *Was `WorkingTogetherTest.php`.*
 
 ### Implementation
 
 - [ ] T1733 [US2] Add take, assign and "who has it" to `InboxService.php`, the part and its views (Page C8, E5, W2). Make T1731 and T1732 green.
+  **The boundary of cancelling (operator, 2027-01-01).** Who may cancel is decided in the panel's service only: `cancel_outbound` checks that the person is a member and that the reply still waits, not that it is theirs. Look at every way to it: the service, the function with the panel's login, and a plain `UPDATE` of its four columns.
+  Close what a person without the permission could use, in the function if possible (`0023` is deployed nowhere, so it may still change), and write the result into `research.md` §8.
 - [ ] T1734 [US2] **(try, agent)** Quickstart §1, step 4, with two browsers.
 
 **Checkpoint**: a team can work with it. The smallest useful whole.
@@ -145,14 +150,15 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Tests
 
-- [ ] T1735 [P] [US3] Write `tests/Feature/ReplyStatesTest.php` (FR-1628, FR-1629, SC-1605, Page E8, E9): each state of 023 W3, each rule, each code of W4, in both languages; "Write again" for a refused one only; no way to send again for "not confirmed", in the page or by calling a method.
-- [ ] T1736 [P] [US3] Write `tests/Feature/InboxFieldTest.php` (FR-1625…FR-1627, Page E5–E7, Together T7): each reason in its order; the end of the 24 hours; which templates are offered, with and without an agreement; the finished text; a missing value; a template that changed meanwhile.
-- [ ] T1737 [P] [US3] Write `tests/Feature/CancelReplyTest.php` (FR-1630, Together C): the author, a colleague, who may assign; too late; twice.
+- [ ] T1735 [P] [US3] Add to `InboxReplyTest.php` (FR-1629, SC-1605, Page E8): **(2)** a reply that is "not confirmed" cannot be sent again, in the page or by calling a method. *Was `ReplyStatesTest.php`; the sentences are looked at in quickstart §1, step 5.*
+- [ ] T1736 [P] [US3] Add to `InboxReplyTest.php` (FR-1626, FR-1627, Page E5, Together T7): **(4)** after the 24 hours the inbox takes a template only; **(2)** a template for offers needs an agreement, asked again by the service. *Was `InboxFieldTest.php`.*
+- [x] T1737 [US3] *Left out on 2027-01-01:* who may cancel stands in T1731's table, and the rest is proved by `tests/communication/test_cancel_outbound.py`.
 
 ### Implementation
 
 - [ ] T1738 [US3] Extend `app/Support/TemplateValues.php` and `app/Models/MessageTemplate.php` with the finished text, and offer the templates that fit (Page E7, C6). Make T1736 green. *The finished text is there since T1726 (2027-01-01): `TemplateValues::finished()`.*
-- [ ] T1739 [US3] Show states, reasons, "Write again" and "Cancel" with `app/Support/ReplyResult.php`, for all replies of a page in one question. Make T1735 and T1737 green. Quickstart §1, step 5.
+- [ ] T1739 [US3] Show states, reasons, "Write again" and "Cancel" with `app/Support/ReplyResult.php`, for all replies of a page in one question. Make T1735 and the line of cancelling in T1731 green. Quickstart §1, step 5.
+  *Left by group 7:* when only `inbox.reply` is taken away while somebody types, the field is gone at the next drawing and the text with it. What stands in its place keeps the text with "Copy text" (Page E5, News J6).
 
 **Checkpoint**: every state has its sentence.
 
@@ -165,10 +171,10 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Tests
 
-- [ ] T1740 [P] [US4] Amend `tests/Feature/AttachmentDownloadTest.php` where 021 R changed, and write `ShownFileTest.php`, `DownloadSentFileTest.php` (FR-1633, FR-1634, SC-1606, Files V, R): each row of R2; each type by its first bytes; an SVG, an HTML page, a script and a PDF called and announced as a picture; names with paths,
-  invisible characters and without an ending; a part of a file; the headers.
-- [ ] T1741 [P] [US4] Write `tests/Feature/MarkedDocumentsTest.php` (FR-1636…FR-1638, SC-1607, Files M): who marks, opens, clears; a copied address after the mark, and after the conversation was given away; an entry before the first byte, and no byte without one; a request for a part.
-- [ ] T1742 [P] [US4] Extend `tests/Feature/UploadGuardTest.php` and `InboxReplyTest.php` (FR-1623, FR-1632, Files U): `inbox.reply` may, Telegram moderators may not; a picture and a PDF with a caption; a wrong kind and one that is too large, before and after the upload.
+- [ ] T1740 [P] [US4] Amend `tests/Feature/AttachmentDownloadTest.php` where 021 R changed, and write `ShownFileTest.php` (FR-1633, FR-1634, SC-1606, Files V, R). **(1)** an SVG, an HTML page, a script and a PDF called and announced as a picture; each allowed type once; the headers; one table of harmful names; who gets a received and a sent file, and that
+  another organisation's is not there.
+- [ ] T1741 [P] [US4] Write `tests/Feature/MarkedDocumentsTest.php` (FR-1636…FR-1638, SC-1607, Files M). **(1)** a copied address after the mark, and after the conversation was given away; an entry before the first byte, and no byte without one; a request for a part. Who marks and clears stands in T1731's table.
+- [ ] T1742 [P] [US4] Extend `tests/Feature/UploadGuardTest.php` (FR-1632, Files U): **(1)** `inbox.reply` may upload, a Telegram moderator may not.
 
 ### Implementation
 
@@ -186,7 +192,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 **Goal**: a stop is seen, and can be recorded and corrected.
 **Independent test**: one customer who wrote it, one for whom an agent records it.
 
-- [ ] T1747 [P] [US5] Write `tests/Feature/ConsentServiceTest.php` (FR-1643…FR-1645, Together O, Page C7, W6): what is shown for each source, on two numbers; each act with its permission; O2 to O5 with their refusals; the time of the message counts.
+- [ ] T1747 [P] [US5] Write `tests/Feature/ConsentServiceTest.php` (FR-1643…FR-1645, Together O2, O3, O5). **(2)** a recorded stop holds from the time of its message; nothing is stored if the customer agreed later; an agreement is refused while everything is stopped. Permissions stand in T1731's table.
 - [ ] T1748 [US5] Write `app/Services/ConsentService.php`, the lines of the customer and the menu of a message. Make T1747 green. *What is stopped, since when and by what, is shown since T1726 (2027-01-01): `InboxCustomer`. The acts are missing.*
 
 **Checkpoint**: what the page says is what the rules use.
@@ -198,7 +204,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 **Goal**: a team keeps order in its own words.
 **Independent test**: an Admin makes one of each, an Agent uses them.
 
-- [ ] T1749 [P] [US6] Write `tests/Feature/InboxNotesTest.php`, `InboxLabelsTest.php` and `QuickRepliesTest.php` (FR-1640…FR-1642, Together Q, Page Q): a note cannot leave; an archived label stays and cannot be put on; a name that exists in the archive; the filter; both pages with and without the permission.
+- [ ] T1749 [P] [US6] One test that a note can never reach a customer: nothing that sends reads `conversation_notes` (FR-1640, Together Q1). **(1)** The permissions of notes, labels and quick replies stand in T1731's table. *Were three files; the lists are looked at in the smoke.*
 - [ ] T1750 [US6] Write `app/Services/InboxLabelService.php`, `QuickReplyService.php`, and the pages `app/Filament/Pages/InboxLabels.php` and `QuickReplies.php`.
 - [ ] T1751 [US6] Add the note's side of the field, labels at the customer, and the quick replies with their field (Page E1, E3, K1). Make T1749 green.
 
@@ -211,8 +217,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 **Goal**: what is new is seen from everywhere, and a customer is found.
 **Independent test**: two agents, five customers, one of them silent since yesterday.
 
-- [ ] T1752 [P] [US7] Write `tests/Feature/CustomerSearchTest.php` (FR-1609, FR-1648, Page F6): `+966 5…`, `05…`, `00966…`, spaces, Arabic digits, four digits that begin with a zero, a part of a name; a former number does not find; another organisation; the word is in no address, session or log. And `InboxBadgeTest.php` (FR-1608, FR-1653):
-  the number for two people, and one query more on other pages, none without the permission.
+- [ ] T1752 [P] [US7] Write `tests/Feature/CustomerSearchTest.php` (FR-1609, Page F6): **(1, 6)** one table of the usual ways to write a number, which find the customer, and a former number, which does not. Another organisation stands in T1731's table, the searched word in T1761. *`InboxBadgeTest.php` is left out.*
 - [ ] T1753 [US7] Write `app/Support/CustomerSearch.php`, the number in the menu and in the tab's title (Page K2 with its hint too). Make T1752 green.
 
 **Checkpoint**: all seven stories work.
@@ -221,7 +226,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ## Phase 10: History, access and words
 
-- [ ] T1754 [P] Extend `AuditSentenceTest`, `AuditHistoryTest`, `AccessWalkTest`, `LeakageApplicationTest`, `RowButtonsTest`, `PanelArabicScreensTest`, `PanelTranslationCoverageTest`, `PanelQueryBudgetTest` with the three pages and every act (FR-1647, FR-1651, FR-1655, SC-1603, SC-1611, SC-1612).
+- [ ] T1754 [P] Bring `AccessMap` and `LeakageApplicationTest` up to date with the three pages and every act **(1)**. The sentences of the history and the Arabic are found missing by the tests that exist (FR-1647, FR-1651, FR-1655, SC-1603, SC-1611, SC-1612).
 - [ ] T1755 Add the sentences of Page H2 to `AuditSentence.php` and `AuditNames.php`, and what is missing in `lang/ar.json`. Make T1754 green.
 
 **Checkpoint**: every act has a name and a time, and every text is in both languages.
@@ -230,13 +235,12 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ## Phase 11: The release
 
-- [ ] T1756 [P] Write `tests/unit/test_inbox_nginx_script.py` (FR-1635, FR-1652, News X), in the way of `test_panel_uploads_script.py`: against copies of the installed files; twice changes nothing; a file that is different is refused; a failing `nginx -t` puts everything back. With nginx 1.24 in a container: 100 files wait and none is
-  refused, "anything new?" is counted apart, 8 and 10 uploads.
-- [ ] T1757 Change `infra/nginx/ai-control.injazedu.co.conf` and `injazedu-ai-limits.conf`; write `scripts/prod/sudo/07-inbox.sh`. Make T1756 green.
-- [ ] T1758 [P] Write `tests/unit/test_inbox_drill.py` (News D, G): what each line needs to say "pass"; each limit of the guard, crossed once; limits can only be made stricter; the ending after an error, Ctrl-C and a closed terminal.
-- [ ] T1759 Write `app/scripts/inbox_drill.py`, `inbox_drill_setup.py` and `scripts/prod/inbox-drill.sh`. Make T1758 green.
-- [ ] T1760 Run the drill in development for 30 minutes with the production image (SC-1608, SC-1609); record it. If four threads do not do it, change their number and the memory here, and run it again.
-- [ ] T1761 Extend `tests/communication/test_no_text_in_logs.py`, `scripts/check_ingress_logs.sh` and a PHP test of the same kind (FR-1648, SC-1610): planted names, numbers, texts, file names and searched words on every path of the inbox, its nginx and the history. See it fail once with a planted log call.
+- [x] T1756 *Left out on 2027-01-01:* the script runs once. It is tried by hand in T1757.
+- [ ] T1757 Change `infra/nginx/ai-control.injazedu.co.conf` and `injazedu-ai-limits.conf`; write `scripts/prod/sudo/07-inbox.sh`, with the log of times (News X1 to X3, X6). Try it once by hand against copies of the installed files: twice, with a file that is different, and with a failing `nginx -t`, which has to put everything back. Record it in `research.md` §8.
+- [x] T1758 *Left out on 2027-01-01:* there is no drill on the server, so no guard and no tests of one (D-CM-132).
+- [ ] T1759 Write `scripts/dev/inbox_load.py`, small and for development only (News D). It refuses a production `.env`.
+- [ ] T1760 Run it in development for 30 minutes with the production image (SC-1608, SC-1609); record it. If four threads do not do it, change their number and the memory here, and run it again.
+- [ ] T1761 Extend `tests/communication/test_no_text_in_logs.py` and `scripts/check_ingress_logs.sh` by what is new, and write one PHP test (FR-1648, SC-1610): **(1)** planted names, numbers, texts, file names and searched words on every path of the inbox are in no log, no address and no history. See it fail once with a planted log call.
 
 ---
 
@@ -245,8 +249,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 - [ ] T1762 [P] Add the dated notes of the plan's table "What changes in earlier contracts" to 017, 018, 020, 021, 023, the multi-tenant plan and the communication plan.
 - [ ] T1763 [P] Write `docs/runbooks/inbox-guide.md` for teams of any kind, in English and Arabic: first day, taking, notes, marks, stops, what each sentence means. Update `docs/runbooks/production-deployment.md` and `intelligence-platform-runbook.md`; tell PF-M6a, CM-M4 and CM-M7 in their plans what they find here.
 - [ ] T1764 Run `make check`; compare the queries per page and the figures with T1701 (SC-1612); record the counts.
-- [ ] T1765 Put ten deliberate faults into the code, one at a time, and see a test fail for each: the reply does not lock; the holder is only checked by the button; `queued` can come back; a late message counts as answered; a file's announced type is used; a marked document opens without an entry; a stop is taken back with an
-  older message; `cleared` counts as an agreement; the news of another organisation; the searched word in the address. Record it.
+- [ ] T1765 Put five deliberate faults into the code, one at a time, and see a test fail for each: the holder is only checked by the button; a file's announced type is used; a marked document opens without an entry; an offer leaves without an agreement; the search finds another organisation's customer. Record it.
 - [ ] T1766 The rest of the smoke, quickstart §1, steps 8–10; record it.
 - [ ] T1767 An independent review of security, of the separation of organisations and of "one press, one message, one person", by somebody who did not write the code. Every finding is fixed or answered in `research.md` §8; then `make check` again.
 
@@ -260,7 +263,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 - [ ] T1771 **(operator)** Commit, open the PR and merge.
 - [ ] T1772 **(operator)** The deploy alone (quickstart §3). The agent runs the read-only checks of step 3.
 - [ ] T1773 **(operator)** The nginx step (quickstart §3, step 4). The agent checks from outside that the other sites are as before.
-- [ ] T1774 **(operator, O3)** The test with ten agents on the server (quickstart §4, SC-1608). The agent reads its lines.
+- [ ] T1774 **(operator and agent, O3)** The short look at the server (quickstart §4, News S1). Hand the watching of the pilot (News S2 to S4) to CM-M4, whose plan has it since 2027-01-01.
 - [ ] T1775 The next day, the agent reads production again.
 - [ ] T1776 Update the status in `CLAUDE.md`, the runbook §2, the communication plan §15 and `spec.md`.
 
@@ -270,10 +273,10 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 - T1702 blocks the tests of Phase 2 and later. T1703 can stop the plan. T1712 needs T1704–T1711 and blocks everything after it. T1717 needs T1712 and T1715; T1718 needs T1712.
 - **US1** needs Phase 2. **US2** needs T1728 and T1729. **US3, US4, US5, US6** need US2, because every act asks who has the conversation (T1733); they do not need each other. **US7** needs T1725 and T1728.
-- T1754 needs all pages. T1759 needs T1728 and T1757. T1760 needs T1743. T1764–T1767 come after everything before them. T1768–T1776 in order.
+- T1754 needs all pages. T1759 needs T1728 and T1757; T1774 needs T1773. T1760 needs T1743. T1764–T1767 come after everything before them. T1768–T1776 in order.
 - **From the operator while it is built:** a phone for T1746. Everything else can be built without it.
 
-**In parallel:** all tests of Phase 2; the tests of each story; after T1733 the stories 3, 4, 5 and 6; T1756 and T1758; the documents of Phase 12.
+**In parallel:** all tests of Phase 2; the tests of each story; after T1733 the stories 3, 4, 5 and 6; the documents of Phase 12.
 
 ## What each step gives
 
@@ -287,12 +290,12 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 | Plan | Requirements | Tasks |
 |---|---|---|
 | E1 the pages | FR-1601…FR-1605, FR-1611…FR-1616, FR-1641, FR-1642 | T1721, T1722, T1725–T1728, T1749–T1751 |
-| E1 replying | FR-1623…FR-1632 | T1706, T1718, T1723, T1729, T1735–T1739, T1742, T1745 |
+| E1 replying | FR-1623…FR-1632 | T1706, T1718, T1723, T1729, T1731, T1735, T1736, T1738, T1739, T1742, T1745 |
 | E2 through functions | FR-1650 | T1705, T1712, T1717, T1720 |
 | E3 refreshing | FR-1610, FR-1652, FR-1653, SC-1613 | T1703, T1710, T1724, T1727, T1730, T1754 |
 | E4 what is new | FR-1606…FR-1608 | T1708, T1710, T1724, T1752, T1753 |
 | E5 both languages | FR-1614, FR-1655, FR-1656 | T1722, T1730, T1754, T1755, T1768 |
-| E6 nginx | FR-1635, FR-1652 | T1756, T1757 |
+| E6 nginx | FR-1635, FR-1652 | T1757 |
 | E7 tests | FR-1649, FR-1651 | T1720, T1731, T1754 |
 | E8 marked documents | FR-1633, FR-1634, FR-1636…FR-1639 | T1711, T1740, T1741, T1743, T1744 |
 | E9 stops | FR-1643…FR-1645 | T1709, T1747, T1748 |
@@ -305,3 +308,40 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 | SC-1608, SC-1609 | A4 | T1760, T1774 |
 | SC-1610, SC-1611, SC-1612, SC-1613 | —; A2, A3; —; — | T1761; T1720, T1754; T1714, T1754, T1764; T1721 |
 | O1, O2, O3 | | T1768, T1774 |
+
+## Review of the open test tasks, groups 7 to 15 (approved 2027-01-01)
+
+Read against constitution I 1.1.0 and against what the existing tests prove. The tasks above follow it. Why the suite grew, and the work on its speed: `docs/plan/side/test-issue.md`. **18 new test files become 7.**
+
+| Group | Task | Proposal | What stays, with its reason | What goes, and why |
+|---|---|---|---|---|
+| 7 | T1723 `InboxReplyTest` | **Smaller** | Pressing twice stores one reply, and a text that was refused is still there (2). Resolving is refused when a message came that the page has not drawn (2, 6). When the customer has a newer conversation, it opens and the text comes along (6) | Resolved conversation, answer to another conversation's message: `test_reply_to_conversation.py`. 4,096 and 4,097 characters: `TestMessageServiceTest` and the constraint test |
+| 8 | T1731 `InboxAccessTest` | **Keep, as one table** | Each act once: with its permission, without it, in a colleague's conversation, in another organisation (1). Who may cancel a reply stands here too: **the database does not check it, only the panel does** | Every combination of owner, permission and organisation. All acts run through `InboxRules`, whose test already has own, free, a colleague's and somebody's who left |
+| 8 | T1732 `WorkingTogetherTest` | **Join with T1723** | The slower colleague is refused, sees who has it and keeps the text (2, 6). Somebody who left meanwhile cannot be chosen (1) | Take, assign, set free: tested in the database (`test_functions.py`) |
+| 9 | T1735 `ReplyStatesTest` | **Join with T1723** | A reply that is "not confirmed" cannot be sent again, by the page or by calling a method (2) | Every state, rule and code in two languages: `MetaWordsTest` and `PanelTranslationCoverageTest`; seen in the smoke, step 5 |
+| 9 | T1736 `InboxFieldTest` | **Join with T1723** | An offer needs an agreement (2). After 24 hours the inbox takes a template only (4); the test message checks this in its own code, so its test does not cover the inbox | Order of the reasons: wording. Finished text, missing values, a template that was replaced: `TemplateValuesTest` and `TestMessageServiceTest`, which run the same `ReplyService` |
+| 9 | T1737 `CancelReplyTest` | **Remove** | Who may cancel: one line in T1731's table | Too late, twice, and cancelling against sending: `test_cancel_outbound.py` |
+| 10 | T1740 files | **Keep, smaller** | An SVG, an HTML page, a script and a PDF that are called pictures; each allowed type once; the headers; one table of harmful names; another organisation's file, received and sent (1) | A file of its own for sent files, and the longer lists: `test_file_kinds.py` has 36 cases |
+| 10 | T1741 `MarkedDocumentsTest` | **Keep** | A copied address after the mark and after the conversation was given away; the entry before the first byte, and no byte without it; a request for a part (1) | Who may mark and clear goes into T1731's table |
+| 10 | T1742 uploads | **Smaller** | `inbox.reply` may upload, a Telegram moderator may not (1) | Caption, wrong kind, too large: `ReplyServiceTest`, `TestMessageServiceTest` |
+| 11 | T1747 `ConsentServiceTest` | **Keep, smaller** | A recorded stop holds from the time of the message; nothing is stored if the customer agreed later; an agreement is refused while everything is stopped (2) | Taking a stop back: `test_take_stop_back.py`. What is shown: `InboxConversationTest`. Permissions: T1731's table |
+| 11 | T1749 notes, labels, quick replies | **Remove the three files** | One test: a note can never reach the customer (1). Permissions: T1731's table | Archive, names, filter: simple lists, looked at in the smoke |
+| 12 | T1752 search and badge | **Smaller** | One table: a customer is found by the usual ways to write a number, and not by a former number (1, 6). Another organisation: T1731's table | `InboxBadgeTest`: what is new for whom is in `test_inbox_pulse.py` |
+| 12 | T1754 existing suites | **Keep the guards only** | `AccessMap`, `LeakageApplicationTest` (1). The sentences of the history and the Arabic are checked by tests that find new ones by themselves | New cases in `RowButtonsTest`, `PanelArabicScreensTest` and `PanelQueryBudgetTest` |
+| 13 | T1756 nginx script | **Remove, try by hand** | Before production, tried once against copies of the installed files: twice, with a changed file, and with a failing `nginx -t`. Recorded in `research.md` | It runs once. The script keeps the former files and puts them back itself |
+| 13 | T1758 drill | **Remove** | | The drill on the server is not built (below) |
+| 13 | T1761 planted words in logs | **Keep** | One PHP test over all paths of the inbox, its history included, and one more case each in the two existing checks (1) | The searched word is tested here only, not in T1752 too |
+| 14 | T1765 ten faults | **Five** | The holder is checked only by the button; the announced type of a file is believed; a marked document opens without an entry; an offer leaves without an agreement; the search finds another organisation's customer | The other five are in parts with tests of their own in groups 2 to 5, or are low-risk |
+
+**Not automated tests, and unchanged:** the tries in a browser and with a phone (T1730, T1734, T1746, T1766), `make check` (T1764), the independent review (T1767)
+and the walkthrough (T1768).
+
+**The files afterwards:** `InboxReplyTest`, `InboxAccessTest`, `ShownFileTest`, `MarkedDocumentsTest`, `ConsentServiceTest`, `CustomerSearchTest` and one for the logs.
+
+**What changes in the approved spec:** SC-1603 ("every act and every permission has a test") is met by one table. SC-1605 (each state's sentence in both languages) is met
+by the translation checks and the smoke. Both get a dated note.
+
+**Decided by the operator on 2027-01-01: the test with ten agents does not run on the production server** (T1758, T1759, T1774, SC-1608). It needs a guard, a clean-up and their tests only because it runs beside
+real services. The first measurement (T1703) found room for 74 calls a second with one processor core; ten agents ask 2.5 times a second. It runs in development
+only (T1760), with a small script and no tests. T1774 becomes a short smoke after the deploy, and the pilot is watched (CM-M4-E6). The risk: the server's
+slower, shared processors are then seen first with real agents.

@@ -40,6 +40,8 @@ It makes no new call to Meta. Every reply takes the way that CM-M2 built, with t
 | **6** | **Six permissions.** The role Agent gets "see" and "reply" in every organisation; Owner and Admin get all; Telegram moderators get nothing | Who sees customers' phone numbers and messages from the first day | [Access](#who-may-do-what) |
 | **7** | **The test with ten agents runs on the real server too,** once, in a quiet hour after the deploy, with a temporary panel and a temporary database | It touches the production server. Only there the number means something; a Mac is much faster | EC-6 |
 
+**Point 7 was taken back by the operator on 2027-01-01:** the test runs in development only. After the deploy there is a short look at the server, and the pilot is watched (SC-1608, [quickstart](quickstart.md) §4).
+
 ### What Meta requires, and what is our choice
 
 | Limit an agent meets | Whose |
@@ -125,6 +127,7 @@ No approval step and no consent step is added for agents.
 - **EC-5: finding.** A part of the name, or at least four digits of the number, however it is written: with spaces, with `+966` or `05`, in Arabic digits.
 - **EC-6: ten agents.** The same script runs in development first, with the production image and its four threads. On the server it gets its own container and a database that it creates and drops, with invented customers, like
   the drill of PF-M4a, and stops by itself at fixed limits. Production's data and panel are not touched.
+  **Amended (operator, 2027-01-01): in development only.** The server gets no drill.
 - **EC-7: "waits".** A customer waits since their first message that no person has answered. A reply that is on its way or sent ends the waiting; one that was refused does not; a greeting or our question after a stop does not
   either. A reaction starts none. Only open conversations wait.
 - **EC-8: the first tab.** "All" for who may assign, "Mine" for everybody else. Roles have free names, so the page asks for the permission and not for the role.
@@ -367,12 +370,15 @@ An agent opens the inbox, sees who waits longest, opens that conversation, reads
 - **SC-1601** Two agents who have never seen it finish a written walkthrough of US1 to US6 without help, in Arabic, with a real phone and the test number (A5).
 - **SC-1602** In a race of two replies for a free conversation, repeated 100 times, exactly one is stored each time.
 - **SC-1603** Every act and every permission has a test for the role that has it and for one that does not, for the open organisation and for a foreign one (A1, A6).
+  *Note (operator, 2027-01-01, constitution I 1.1.0): one table in `InboxAccessTest` proves it, with each act once per case. Pages and their buttons are held by `AccessMap` and the walks that read it.*
 - **SC-1604** Opening a conversation changes what is new for that person only, and causes no outgoing row and no call (A7).
 - **SC-1605** Each state of a reply (023 Panel W3), each rule and each refusal of Meta shows its sentence in both languages. For "not confirmed" no page offers to send again.
+  *Note (operator, 2027-01-01, constitution I 1.1.0): a test proves that "not confirmed" can never be sent again. That each sentence exists in both languages is held by the translation checks and `MetaWordsTest`; how they look is seen in the smoke, step 5.*
 - **SC-1606** An SVG, an HTML page and a script, each called and announced as a picture, are never shown, and nothing in them runs.
 - **SC-1607** A marked document cannot be opened by an agent who does not have the conversation, by no address, also one that they had copied before. Every opening is in the history. Marking and clearing change no file (A8).
 - **SC-1608** Ten simulated agents for 30 minutes on the server, with 20,000 conversations and 300,000 messages stored: 95 % of the refreshes under 300 ms, no server error, none refused by nginx, less than 70 % of the panel's threads
   in use (A4).
+  *Amended (operator, 2027-01-01): the 30 minutes run in development, with the production image. On the server: a short smoke after the deploy, and the real times of the pilot, read from nginx's log beside the processor and Ollama (T1774, News X6).*
 - **SC-1609** While two people open a conversation with 30 pictures, SC-1608's 300 ms hold for the others.
 - **SC-1610** Planted names, numbers, texts, file names and searched words are found in no log of the panel, of nginx or of the services, and in no history entry.
 - **SC-1611** No request leaves the panel for another server, and the page asks none (A3). Every string has its Arabic (A2).
@@ -389,7 +395,7 @@ An agent opens the inbox, sees who waits longest, opens that conversation, reads
 ## Dependencies
 
 - **CM-M2** must be merged and deployed first: revision `0023` stands on `0022`. If its open phone tests change something there, this branch takes it over.
-- For the operator: **O1** two people for the walkthrough; **O2** a look at the Arabic screens; **O3** the quiet hour for approval 7.
+- For the operator: **O1** two people for the walkthrough; **O2** a look at the Arabic screens; **O3** ten minutes after the deploy for the short look (T1774); it was the hour for the drill until 2027-01-01.
 - After it: PF-M6a, then CM-M4 (the pilot).
 
 **Way back:** switch the feature off. Messages still arrive, are stored and wait. Nothing is lost.

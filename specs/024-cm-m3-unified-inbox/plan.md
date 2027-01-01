@@ -40,7 +40,8 @@ Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-130.
 | # | Question | Answer |
 |---|---|---|
 | 1 | High-risk behaviour tested · exempt | **Tested:** two replies for one free conversation, 100 times; cancel against send; every act for each role, own and foreign organisation; every right, column by column; what a stranger's text and file could do; each opening of a marked document; stops and taking them back; what is new for whom; planted names and texts in logs and history; the number of questions per page; ten agents. **Exempt:** colours and layout, and the small script in the browser, looked at in the smoke |
-| 2 | Database tests | `injaz_ai_test` only, through the existing guards; PHP uses `DatabaseTransactions`. The drill makes `injaz_ai_inbox_test` for itself and drops it |
+| 1, amended 2027-01-01 | Constitution I 1.1.0, from group 7 on | Each open test has one of the six reasons. What goes and what stays: `tasks.md`, "Review of the open test tasks", approved by the operator |
+| 2 | Database tests | `injaz_ai_test` only, through the existing guards; PHP uses `DatabaseTransactions`. The load test in development makes `injaz_ai_inbox_test` for itself and drops it |
 | 3 | `injazedu/` | Not touched |
 | 4 | Git | Operator only: commits, PR, merge, deploy. The Spec Kit Git hooks are skipped. The branch exists since 2026-12-31 at the operator's request |
 | 5 | Traceable | Each task maps to CM-M3-E1…E9 and A1…A8 through FR-1601…FR-1657 and SC-1601…SC-1613 |
@@ -72,7 +73,6 @@ specs/024-cm-m3-unified-inbox/
 apps/ai-api/
 ├── alembic/versions/0023_unified_inbox.py                  # NEW
 ├── app/application/communication/stops.py                  # knows `cleared`
-├── app/scripts/inbox_drill{,_setup}.py                     # NEW: ten agents; the invented data
 └── tests/{platform,communication,unit,support}/            # NEW and AMENDED (dated)
 apps/ai-control/
 ├── app/Filament/Pages/{Inbox,QuickReplies,InboxLabels}.php # NEW
@@ -91,7 +91,8 @@ apps/ai-control/
 infra/nginx/{ai-control.injazedu.co,injazedu-ai-limits}.conf    # two locations, two zones, two numbers
 scripts/
 ├── check_communication.sh                                  # the new modules, no address of another server in the page
-└── prod/inbox-drill.sh, prod/sudo/07-inbox.sh              # NEW
+├── dev/inbox_load.py                                       # NEW: ten agents, in development only (amended 2027-01-01)
+└── prod/sudo/07-inbox.sh                                   # NEW
 docs/**, specs/017…, 020…, 021…, 023…, CLAUDE.md            # dated notes, status
 ```
 
@@ -112,7 +113,7 @@ Approved by the operator on 2026-12-31. The steps are built in 15 groups, each o
 6. **Stops; notes, labels, quick replies; finding; the number in the menu; history and words.**
 7. **nginx, the test with ten agents in development, amendments, faults on purpose, the whole smoke, the review, documents.**
 
-Then the operator: the walkthrough with two people, approval, CM-M2 first, commit and merge, the deploy, the nginx step, and the test with ten agents on the server.
+Then the operator: the walkthrough with two people, approval, CM-M2 first, commit and merge, the deploy, the nginx step, and a short smoke on the server (amended 2027-01-01: no drill there).
 
 ### What changes in earlier contracts
 
@@ -139,4 +140,4 @@ With the implementation, each as a dated note that keeps the old text (T1762):
 | A page of our own beside Filament's tables | A list that stays while one answers | Two Filament pages: back and forth for every customer |
 | A right of the panel to change a reply, with a trigger | A person must be able to take back what waits for hours | The right alone: a mistake in the panel could send a message twice (F182). A request to the worker: up to 5 seconds in which it may leave |
 | A third word for consent | Taking back a mistake must not say that the customer agreed (F187) | `opt_in`: an invented agreement, against Meta's rule |
-| A drill with its own panel, nginx and database | Only there the number of SC-1608 means something, and real tables would keep invented customers for good | A Mac only: much faster than the server |
+| A drill with its own panel, nginx and database | Only there the number of SC-1608 means something, and real tables would keep invented customers for good | A Mac only: much faster than the server. **Amended 2027-01-01 (D-CM-132): the Mac only, and the pilot is watched** |

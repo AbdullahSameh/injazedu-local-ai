@@ -153,7 +153,7 @@ class InboxConversationTest extends TestCase
             $reply = $this->replied($talk, $this->agent, $state, $delivery);
             $this->assertSame($word, self::part($this->item($this->open($talk), "reply-{$reply}"), 'state'), "{$state}, {$delivery}");
         }
-        $this->open($talk)->assertDontSee('Send again');
+        $this->assertStringNotContainsString('Send again', self::document($this->open($talk))->querySelector('[data-talk]')->textContent);
     }
 
     /** FR-1613, C5: every kind that CM-M2 stores. */
@@ -344,7 +344,7 @@ class InboxConversationTest extends TestCase
             }
         }
         $page = self::document($this->open($talk));
-        $this->assertCount(0, $page->querySelectorAll('script, img, style, iframe, object, form'));
+        $this->assertCount(0, $page->querySelectorAll('script, img, style, iframe, object, form:not([data-field])'));
         $this->assertSame('<img src=x onerror=alert(1)>', self::words($page->querySelector('h2')->textContent));
     }
 
@@ -380,9 +380,15 @@ class InboxConversationTest extends TestCase
     /** C8: who it is, who has it and its state. */
     public function test_what_stands_above(): void
     {
-        $above = fn (array $talk): string => self::words(self::document($this->open($talk))->querySelector('[data-above]')->textContent);
-        $this->assertSame('Back Lina Nobody Customer', $above($this->talk($this->number, name: 'Lina')));
-        $this->assertSame('Back Lina Sara Pending customer Customer', $above($this->talk($this->number, name: 'Lina', status: 'pending', holder: $this->colleague)));
+        $above = function (array $talk): string {
+            $header = self::document($this->open($talk))->querySelector('[data-above]');
+            $state = self::words($header->querySelector('[aria-pressed=true]')->textContent);
+            $header->querySelector('[role=group]')->remove();
+
+            return self::words($header->textContent)." · {$state}";
+        };
+        $this->assertSame('Back Lina Nobody Customer · Open', $above($this->talk($this->number, name: 'Lina')));
+        $this->assertSame('Back Lina Sara Customer · Pending customer', $above($this->talk($this->number, name: 'Lina', status: 'pending', holder: $this->colleague)));
 
         $resolved = $this->talk($this->number, name: 'Lina', status: 'resolved', holder: $this->colleague);
         $this->changeRow('conversations', $resolved['conversation'], ['resolved_at' => $this->ago(3_600)]);
@@ -390,7 +396,7 @@ class InboxConversationTest extends TestCase
             $this->writeRow('conversation_events', ['tenant_id' => $resolved['tenant'], 'conversation_id' => $resolved['conversation'], 'kind' => 'status_changed', 'actor_kind' => 'user',
                 'actor_user_id' => $by->id, 'payload' => ['from' => 'open', 'to' => 'resolved'], 'occurred_at' => $this->ago($ago)]);
         }
-        $this->assertSame('Back Lina Resolved by Sara, 10 January 2027 14:00 Customer', $above($resolved), 'In the organisation\'s own time.');
+        $this->assertSame('Back Lina Resolved by Sara, 10 January 2027 14:00 Customer · Resolved', $above($resolved), 'In the organisation\'s own time.');
     }
 
     /** K1, FR-1615, FR-1616. */
@@ -416,7 +422,7 @@ class InboxConversationTest extends TestCase
         $this->assertStringContainsString('+966500000002', $about);
         $this->assertStringNotContainsString('966500000001', $about);
         $this->assertStringContainsString('Earlier conversations: 1', $about);
-        $this->assertSame('+966500000002', self::document($page)->querySelector('[data-copy]')->getAttribute('data-copy'));
+        $this->assertSame('+966500000002', self::document($page)->querySelector('[data-about] [data-copy]')->getAttribute('data-copy'));
         $this->assertStringContainsString('Urgent', $this->customer($this->open($talk)));
     }
 

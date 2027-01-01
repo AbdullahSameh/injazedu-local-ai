@@ -170,7 +170,8 @@
 .inbox-answers:focus-visible,
 .inbox-text a:focus-visible,
 .inbox-item:focus,
-.inbox-talk:focus-visible {
+.inbox-talk:focus-visible,
+.inbox-states button:focus-visible {
     outline: 2px solid var(--primary-600);
     outline-offset: -2px;
 }
@@ -308,8 +309,12 @@
     min-height: 0;
 }
 
-.inbox-main {
+.inbox-reading {
     position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
 }
 
 .inbox-main > .inbox-head {
@@ -458,6 +463,110 @@ button.inbox-answers:hover {
 
 .inbox-below[hidden] {
     display: none;
+}
+
+/* C8: each state is set from the other two. */
+.inbox-states {
+    display: flex;
+    flex-wrap: wrap;
+    border: 1px solid var(--inbox-line);
+    border-radius: 0.5rem;
+}
+
+.inbox-states button {
+    padding: 0.125rem 0.625rem;
+    border-radius: 0.4375rem;
+}
+
+.inbox-states button:hover {
+    background: var(--inbox-over);
+}
+
+.inbox-states button[aria-pressed="true"] {
+    background: var(--inbox-chosen);
+    color: var(--inbox-press);
+    font-weight: 600;
+}
+
+/* C7: seen at once on a phone, and elsewhere when one is at the message. */
+.inbox-answers-it {
+    margin-inline-end: auto;
+}
+
+@media (hover: hover) {
+    .inbox-item:not(:hover, :focus-within) .inbox-answers-it {
+        opacity: 0;
+    }
+}
+
+/* Where there is no pointer, there are seldom these keys. */
+@media (hover: none) {
+    #inbox-keys {
+        display: none;
+    }
+}
+
+/* E: the field grows with its text, up to a third of the page. */
+.inbox-field {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--inbox-line);
+}
+
+.inbox-field textarea {
+    width: 100%;
+    min-height: 3.75rem;
+    max-height: 33dvh;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--inbox-line);
+    border-radius: 0.5rem;
+    background: transparent;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    resize: none;
+    field-sizing: content;
+}
+
+.inbox-field textarea:focus {
+    border-color: transparent;
+    outline: 2px solid var(--primary-600);
+}
+
+.inbox-field textarea[readonly] {
+    color: var(--inbox-quiet);
+}
+
+.inbox-field-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+}
+
+.inbox-field-foot .fi-btn {
+    margin-inline-start: auto;
+}
+
+.inbox-answering {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.inbox-answering[hidden],
+.inbox-refused:empty {
+    display: none;
+}
+
+.inbox-refused,
+.inbox-too-long {
+    color: var(--inbox-alarm);
+    font-weight: 500;
 }
 
 /* M1: the customer covers the conversation on a phone, stands over its side on a wider page, and beside it on a wide one. */

@@ -22,6 +22,8 @@ final class InboxWords
         'already_assigned' => ':name has this conversation.',
         'another_conversation_open' => 'The customer has a newer open conversation. Your text is there now.',
         'newer_message' => 'A new message has arrived. Read it before you resolve.',
+        'too_long' => 'The message has more than 4,096 characters.',
+        'sent_before' => 'An earlier version of this text is already on its way. Press Send again to send this one too.',
         'label_not_found' => 'This label is archived.',
         'not_after_the_stop' => 'Choose a message that the customer wrote after the stop.',
     ];

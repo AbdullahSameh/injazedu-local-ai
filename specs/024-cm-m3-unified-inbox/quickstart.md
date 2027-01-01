@@ -37,7 +37,7 @@ Recorded in `research.md` §8. **No name, number or text of a real person goes i
 **At the end**
 
 8. `make check`, `make check-ingress-logs`, and the search for planted names, numbers, texts, file names and searched words in all logs and the history (SC-1610).
-9. `scripts/prod/inbox-drill.sh` in development with the production image, 30 minutes (SC-1608, SC-1609).
+9. `scripts/dev/inbox_load.py` with the production image, 30 minutes (SC-1608, SC-1609).
 10. The queue, incidents, alerts and figures look as before (SC-1612).
 
 ## 2. The walkthrough (operator, O1 and O2)
@@ -78,16 +78,16 @@ You (O2) also look at every Arabic text of the page's contract, W1 to W8.
 5. **Look at it:** the menu has "Inbox", and it says that no number is connected yet. Telegram moderators do not see it.
 6. **The next day,** the agent reads again.
 
-## 4. The test with ten agents, on the server (operator, O3)
+## 4. A short look at the server (operator and agent, O3)
 
-In a quiet hour, after §3, once. About 35 minutes. Production's data, panel and nginx are not touched, and it stops by itself at its limits.
+*Amended on 2027-01-01: it replaces the drill with ten agents.* After §3, about 10 minutes. No customer can be there yet: no number is connected before the pilot.
 
-```sh
-cd /var/www/injazedu-ai/repo && scripts/prod/inbox-drill.sh --short   # 5 minutes first
-cd /var/www/injazedu-ai/repo && scripts/prod/inbox-drill.sh
-```
+1. **(operator)** Open Inbox, Quick replies and Labels, in Arabic and on a phone. Leave the inbox open for five minutes: no "Not up to date", no sign-out.
+2. **(operator)** Make a label and a quick reply, and archive them.
+3. **(agent, read-only)** Of these minutes, from nginx's log of the panel (News X6): every call 200; how long "anything new?" and the pages took (half, 95 %, longest); no 429 and no 5xx. Beside it: `docker stats`, free memory, and whether the model worked.
+4. **(agent)** `/health`, the other sites and the moderation figures are as before.
 
-Every line should say "pass". If one says "FAIL", or it was stopped, nothing has to be done at once: the inbox is not used by customers before the pilot. The agent reads the lines and proposes what to change, more threads first.
+**The pilot is watched with the same numbers** (News S2 to S4). If agents find it slow, their times are compared with the model's minutes first.
 
 ## 5. Rollback
 

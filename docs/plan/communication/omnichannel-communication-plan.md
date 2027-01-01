@@ -916,6 +916,7 @@ export, the ledger, the 30-day raw-body purge).
 - **CM-M4-E2** The daily reconciliation job.
 - **CM-M4-E3** Runbooks: restriction, quality drop, token rotation, ingress outage.
 - **CM-M4-E4** Fixes during the pilot.
+- **CM-M4-E6** (added 2027-01-01, operator) Watch how fast the inbox really is on this server: once a day in the first week, then weekly, from nginx's times, beside the processor and the model's minutes. What is read and when to act: `specs/024-cm-m3-unified-inbox/contracts/news-and-load.md`, S2 to S4. It replaces CM-M3's drill on the server.
 - **CM-M4-E5** Fixed greeting and away messages (OCD-19): `auto_messages` and `away_schedule` (expand-only), the
   settings screen for owner and admin, the enqueue step in inbound processing, and their tests. Off by default.
 

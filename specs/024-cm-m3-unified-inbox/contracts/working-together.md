@@ -35,7 +35,10 @@ What happens in the database and in the services. The words are in [the page](in
   An error at any point leaves nothing behind, neither the reply nor the assignment.
 - **T3** `for_others` is "holds `inbox.assign`", read in the same transaction. Such a reply does not move the conversation.
 - **T4** The request ID is made in the browser when a text is begun, and kept until the server has said yes. So a second press, a repeated call and a late answer are all the same request (FR-1624).
+  **Settled (2027-01-01, D-CM-133):** if the first answer got lost and the text, or the message it answers, was changed before the second press, the stored reply is the first text. `InboxService` then refuses with `sent_before`,
+  the changed text stays in the field, and the next press is a request of its own.
 - **T5** After `another_conversation_open` the page opens that conversation, and the text comes along.
+  **Settled (2027-01-01):** below a text that is there already. Opening a former conversation by its state leads there too.
 - **T6 What a reply may be:** a text of 1 to 4,096 characters; a file of 023 FR-1537 with a caption of up to 1,024; an approved template with all its values. `ReplyService` builds it, for the inbox and for the test message alike. The rules
   are asked by the sender as before.
 - **T7 Templates that are offered:** those of 023 A8, and those for offers only if `contact_consent_state` says `opt_in` for offers. The service asks again.

@@ -11,6 +11,8 @@
     const DRAW_AT_MOST = 10_000
     const DRAW_AT_LEAST = 60_000
     const TICK = 15_000
+    /** E2: from so many characters on, they are counted. */
+    const COUNTED_FROM = 3_900
     /** So near to the end counts as being there. */
     const AT_THE_END = 40
     /** As in the stylesheet: two parts beside each other, and three. */
@@ -67,6 +69,7 @@
             clearTimeout(timer)
             stale.hidden = true
             ended.hidden = false
+            showDraft()
         }
         const endsWith = (response) => response.type === 'opaqueredirect' || OVER.includes(response.status)
 
@@ -99,6 +102,7 @@
         const open = () => page.querySelector('[data-part]')
         const within = (part) => talk.part.querySelector(part)
         const items = () => [...talk.part.querySelectorAll('[data-item]')]
+        const wordsOf = (item, parts) => [...item.querySelectorAll(parts)].map((part) => part.textContent.trim()).join(' ')
         const isAtTheEnd = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < AT_THE_END
 
         const goDown = () => {
@@ -124,15 +128,32 @@
                 return
             }
             const former = talk
-            talk = part && { part, drawnMark: part.dataset.mark, newestMark: part.dataset.mark, isDrawing: false, unread: 0, place: null }
+            talk = part && { part, id: Number(part.dataset.part), drawnMark: part.dataset.mark, newestMark: part.dataset.mark, isDrawing: false, unread: 0, place: null, isAtTheEnd: true }
             if (talk) {
+                const box = within('[data-talk]')
+                adoptTyped()
+                showDraft()
                 goDown()
-                within('[data-talk]')?.addEventListener('scroll', (event) => {
-                    if (talk?.unread > 0 && isAtTheEnd(event.target)) {
-                        unread(0)
+                let height = box?.clientHeight
+                box?.addEventListener('scroll', () => {
+                    // Until its new height was answered below, where it stands says nothing about the person.
+                    if (talk?.part === part && box.clientHeight === height) {
+                        talk.isAtTheEnd = isAtTheEnd(box)
+                        if (talk.unread > 0 && talk.isAtTheEnd) {
+                            unread(0)
+                        }
                     }
                 }, { passive: true })
-                if (!TWO.matches) {
+                // The field grows while somebody writes. Whoever stood at the end still does.
+                box && new ResizeObserver(() => {
+                    height = box.clientHeight
+                    if (talk?.part === part && talk.isAtTheEnd) {
+                        goDown()
+                    }
+                }).observe(box)
+                if (former?.leadsTo === talk.id) {
+                    within('[data-typed]')?.focus()
+                } else if (!TWO.matches) {
                     within('[data-goes-back]')?.focus()
                 }
                 ask()
@@ -182,11 +203,10 @@
             const fresh = all.filter((item) => item.matches('.inbox-item-customer') && !place.keys.has(item.dataset.item) && Number(item.dataset.item.split('-')[1]) > place.last)
             if (fresh.length > 0) {
                 // M3
-                within('[data-says]').textContent = fresh.map((item) => [...item.querySelectorAll('[data-writer], [data-word], [data-file], [data-text]')]
-                    .map((part) => part.textContent.trim()).join(' ')).join('\n')
+                within('[data-says]').textContent = fresh.map((item) => wordsOf(item, '[data-writer], [data-word], [data-file], [data-text]')).join('\n')
             }
             const hasEarlier = place.first !== all[0]?.dataset.item && byKey.has(place.first)
-            if (place.isAtTheEnd && !hasEarlier) {
+            if (talk.isSending || (place.isAtTheEnd && !hasEarlier)) {
                 goDown()
 
                 return
@@ -197,6 +217,128 @@
             }
             unread(talk.unread + fresh.length)
         }
+
+        // E4, Together T4: what is typed in each conversation, with the number of its request. It is only here until the server has said yes.
+        const drafts = new Map()
+        const draftOf = (conversation) => {
+            if (!drafts.has(conversation)) {
+                drafts.set(conversation, { text: '', request: null, answers: null, says: null, isSending: false })
+            }
+
+            return drafts.get(conversation)
+        }
+        const adoptTyped = () => {
+            const typed = within('[data-typed]')?.value
+            if (typed && !drafts.has(talk.id)) {
+                draftOf(talk.id).text = typed // Before this script was there.
+            }
+        }
+        const showDraft = () => {
+            if (!talk || !within('[data-field]')) {
+                return
+            }
+            const draft = draftOf(talk.id)
+            const [typed, count, answering, copies] = ['[data-typed]', '[data-count]', '[data-answering]', '[data-copies-typed]'].map(within)
+            const [length, most] = [[...draft.text.trim()].length, Number(typed.dataset.most)]
+            if (typed.value !== draft.text) {
+                typed.value = draft.text
+            }
+            typed.readOnly = draft.isSending
+            within('[data-sends]').disabled = length === 0 || draft.isSending || isOver
+            count.textContent = length < COUNTED_FROM ? '' : `${length} / ${most}`
+            count.classList.toggle('inbox-too-long', length > most)
+            answering.hidden = draft.answers === null
+            answering.firstElementChild.textContent = answering.firstElementChild.dataset.words.replace(':text', () => draft.answers?.text ?? '')
+            within('[data-refused]').textContent = (!isOver && draft.says) || ''
+            // J6
+            copies.dataset.copy = draft.text
+            copies.hidden = !isOver || length === 0
+        }
+
+        // J1: an act of the person, and then at once the question what is new. The list shows it without its usual rest.
+        const act = async (mine, name, ...values) => {
+            let answer = null
+            try {
+                answer = await Promise.race([window.Livewire.find(mine.part.getAttribute('wire:id')).$call(name, ...values), new Promise((_, refuse) => setTimeout(refuse, 20_000))])
+            } catch {
+                // Whether it was done is not known. The same request can be sent again.
+            }
+            drawnAt = 0
+            ask()
+
+            return answer
+        }
+        // Together T5: the customer has a newer conversation. The page goes there, and the text comes along.
+        const goOn = (mine, answer) => {
+            if (!answer?.goesTo) {
+                return
+            }
+            const [from, to] = [draftOf(mine.id), draftOf(answer.goesTo)]
+            to.text = [to.text, from.text].filter(Boolean).join('\n\n')
+            to.says = answer.says
+            Object.assign(from, { text: '', request: null, answers: null })
+            if (talk === mine) {
+                mine.leadsTo = answer.goesTo
+                wire.$set('conversation', String(answer.goesTo))
+            }
+        }
+        const send = async () => {
+            const mine = talk
+            const draft = draftOf(mine.id)
+            const text = draft.text.trim()
+            if (text === '' || draft.isSending || isOver) {
+                return
+            }
+            const noAnswer = within('[data-field]').dataset.noAnswer
+            const wasInside = within('[data-field]').contains(document.activeElement)
+            draft.request ??= crypto.randomUUID()
+            draft.isSending = mine.isSending = true
+            showDraft()
+            const answer = await act(mine, 'send', text, draft.request, draft.answers?.id ?? null)
+            draft.isSending = mine.isSending = false
+            if (answer?.why === null) {
+                Object.assign(draft, { text: '', request: null, answers: null, says: null })
+            } else {
+                draft.says = answer?.says ?? (isOver ? null : noAnswer)
+                draft.request = answer?.why === 'sent_before' ? null : draft.request
+            }
+            goOn(mine, answer)
+            showDraft()
+            if (talk === mine && wasInside) {
+                within('[data-typed]')?.focus()
+            }
+        }
+        // Together Z1: with the last message that stands on the page.
+        const setState = async (state) => {
+            const mine = talk
+            const answer = await act(mine, 'setState', state, Number(mine.part.dataset.last) || null)
+            draftOf(mine.id).says = answer?.says ?? null
+            goOn(mine, answer)
+            showDraft()
+        }
+        const answerIt = (item) => {
+            draftOf(talk.id).answers = item && { id: Number(item.dataset.item.split('-')[1]), text: wordsOf(item, '[data-word], [data-file], [data-text]') }
+            showDraft()
+            within('[data-typed]').focus()
+        }
+        page.addEventListener('input', (event) => {
+            if (event.target.matches('[data-typed]')) {
+                Object.assign(draftOf(talk.id), { text: event.target.value, says: null })
+                showDraft()
+            }
+        })
+        page.addEventListener('submit', (event) => {
+            if (event.target.matches('[data-field]')) {
+                event.preventDefault()
+                send()
+            }
+        })
+        page.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing && event.target.matches('[data-typed]')) {
+                event.preventDefault()
+                send()
+            }
+        })
 
         // M1, M2: the customer over the conversation. On a phone nothing behind it can be reached.
         const about = (isOpen, isByHand = true) => {
@@ -244,6 +386,12 @@
                 within('[data-talk]').focus()
             } else if ('goesTo' in pressed) {
                 goTo(pressed.goesTo)
+            } else if ('sets' in pressed) {
+                setState(pressed.sets)
+            } else if ('answersIt' in pressed) {
+                answerIt(event.target.closest('[data-item]'))
+            } else if ('answersNothing' in pressed) {
+                answerIt(null)
             } else if ('copy' in pressed) {
                 copy(event.target.closest('button'))
             }

@@ -1,6 +1,6 @@
 # Research: CM-M3 — The unified inbox
 
-**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-130, continuing 023's D-CM-23…D-CM-82
+**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-135, continuing 023's D-CM-23…D-CM-82
 
 §1 to §3 were written with the spec, §4 and §5 with [the plan](plan.md). The evidence comes into §8 while it is built.
 
@@ -195,6 +195,11 @@ whoever opens the page. That is so in production today. → D-CM-122
 | D-CM-128 | In a message, letters that override the direction and control characters are left out. The marks that only help the order of a mixed text stay. An address is its own text, letter for letter | Page C4, US4. `https://a.example/` with such a letter behind it can look like another address |
 | D-CM-129 | "Another customer had the same phone number" counts only on the same number of ours | Page K2. One person who writes to two of our numbers is a contact of each, and would be warned about themselves |
 | D-CM-130 | The inbox shows days and times in the organisation's own time zone. Replies are blue and notes are amber | The other pages have Riyadh's time written in; an organisation elsewhere needs its own. The panel's own colour is amber too, so replies in it looked like notes |
+| D-CM-131 | From group 7 on a test needs one of the six reasons of constitution I 1.1.0 (operator, 2027-01-01) | The suite had doubled in two weeks. What was left out, and which test proves it already, stands at the end of `tasks.md` |
+| D-CM-132 | The test with ten agents runs in development only. On the server: a short smoke, and the pilot is watched through nginx's times (operator, 2027-01-01) | The drill needed a guard, a clean-up and their tests only because it ran beside real services. T1703 left much room. *Left out:* a tool for watching; nginx's own log is enough. The processor's graph is not, because it does not show the host's pauses (021 F90) |
+| D-CM-133 | A request that is stored already, but with another text or another answered message, is refused with `sent_before` | The same request gives the stored reply (T2). If its answer got lost and the person changed the text, the page would have said yes to a text that nobody gets. *Left out:* a new request at every change, because then a lost answer and a second press send two messages |
+| D-CM-134 | The state is set with three buttons beside each other. After an own act the list is drawn at once | A list to choose from changes at every arrow key in some browsers, and two of its three entries would be acts. Ten seconds without one's own change look like a fault |
+| D-CM-135 | "Answer this message" is a button, seen at once on a phone and elsewhere at the message that one points at or reaches by keyboard | A menu with one entry is one press more. T1744 and T1748 bring the others |
 
 ## 6. Not settled yet, and who does
 
@@ -356,6 +361,35 @@ What this does not say: the inbox's own queries come on top (§4: 25 ms for the 
   Two change nothing, because each is guarded twice: other schemes as links, and the twin without its organisation.
 - **Older tests changed:** `PanelQueryBudgetTest`, with a dated note, because an open conversation costs 32 in place of 22; `LeakageApplicationTest`, `PanelTranslationCoverageTest` and the helper `AccessMap` got lines for what is new. `InboxList::one()` is gone, because nobody uses it any more.
 - **`make check`:** green at the first run: 5,128 Python tests (9 skipped, 2 left out), 1,241 PHP tests with 57,595 assertions. The secret scan was also run with the new files in it (1,547 files). Development's panel was built anew: without a sign-in the inbox leads to the sign-in page, and `/inbox/news` answers 401.
+
+### 8.9 Group 7: answering (T1723, T1729, T1730; 2027-01-01)
+
+- **Built:** `InboxService` with reply and state, the two acts `send` and `setState` of `InboxConversation`, the field (`field.blade.php`), the three states above the conversation, "Answer this message", and in `inbox.js` the unsent texts of each conversation with the number of
+  their request. Decisions: D-CM-133…D-CM-135. Who may not reply has none of it. Who has the conversation, and a colleague who was faster, come with group 8; what stands in place of the field with group 9.
+- **What the tests hold** (`InboxReplyTest`, 4 tests, 2 s): one request is one reply, and a text that was changed after a lost answer is not taken for sent; a refused reply leaves no row, no assignment and no opened conversation; nobody resolves a message that the page has not
+  drawn; the customer's newer conversation is named, and the same request is stored there.
+- **In a real browser** (Chrome, a throwaway copy of the test database with 49 invented conversations; server, browser and database are gone again):
+
+| Clause | Measured |
+|---|---|
+| E1, E2 | Enter is a new line; ⌘ and Ctrl with Enter send. The count begins at 3,900. A text of 4,097 characters is refused with its sentence, and stays |
+| T4, FR-1624 | Three presses at once: one reply, in the page after 0.22 s as "Waiting to be sent". An answer that got lost: the text stays, the next press stores nothing new. Changed in between: the page says so, and the next press sends the new text |
+| T5 | The page goes to the newer conversation, the text stands in its field with the focus, and its request is stored there once |
+| Z1, Z2 | "Resolved" is refused for a message that was not drawn, and the page shows that message. Each state was set from the other two |
+| E4 | Two conversations keep their own texts. What is not sent is in no request |
+| J1, J3 | After an own act it asks at once, and the list shows it after 0.93 s |
+| J4 | While somebody types, a new message leaves the text, the chosen part of it and the focus alone. The field grows, and the last message is still seen. The open customer stays open |
+| J5 | Cut off: the text stays, the page says so, and goes on by itself when the line is back. Sent while the page draws itself, with 0.9 s of delay: stored once |
+| J6 | Signed out: the text stays, "Copy text" puts it into the clipboard, Send is off, and no window of Livewire opens |
+| M1, M4 | 320, 390, 1,024, 1,200, 1,400 and 1,440 points, nothing is cut. Looked at in English (dark) and Arabic (light and dark). At 320 by 600 points the messages keep 294 points in height |
+| M2 | Tab: the states, Customer, the messages, the field, Send. Escape closes the customer |
+| P4, N5 | Without `inbox.reply` there is no field and no button, and a call made by hand is refused |
+
+  Found and repaired on the way: two new lines within one frame left the last message behind the field; signed out, the field still said "Press Send again". No real phone and no screen reader was used.
+- **Do the tests notice?** Only what could lose, double or hide a message (constitution I 1.1.0): five faults, one at a time, after a control run. All found.
+- **Older tests changed:** four places in `InboxConversationTest`, because the page has a field now: they look at the messages, or leave the field out. `AccessMap` got the two acts.
+- **`make check`:** green at the first run: 5,128 Python tests (9 skipped, 2 left out) in 13:23, 1,245 PHP tests with 57,681 assertions. The secret scan was also run with the new files in it (1,550 files). Development's panel was built anew: without a
+  sign-in the inbox leads to the sign-in page, and `/inbox/news` answers 401.
 
 [w1]: https://lists.w3.org/Archives/Public/public-webapps-github/2019Mar/0987.html
 [w2]: https://apple.gadgethacks.com/how-to/safari-18-4-hidden-web-features
