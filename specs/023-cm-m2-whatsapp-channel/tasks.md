@@ -159,7 +159,7 @@ Format: `- [ ] T#### [P?] [US#?] Description with file path`. `[P]` marks a task
 - [X] T1555 [US3] Write `app/Services/TestMessageService.php`, `app/Support/TemplateValues.php` and the models that it reads; the form and the result on the number's page. Make T1550 green.
 - [X] T1556 [US3] Allow files in the panel (F156, D-CM-53, D-CM-61): the volume `uploads-data` in both compose files, its folder owned by the panel's user in both images, `config/filesystems.php`, `config/livewire.php`, `php.ini`, and one location in `infra/nginx/ai-control.injazedu.co.conf`. Try 100 MB against the production
   image, with its memory limit.
-- [ ] T1557 [US3] **(try, operator and agent)** Quickstart §2, steps 9–11 (SC-1502, SC-1505). Settle F131 and F162 in `research.md` §10.
+- [X] T1557 [US3] **(try, operator and agent)** Quickstart §2, steps 9–11 (SC-1502, SC-1505). Settle F131 and F162 in `research.md` §10. *(§10.10, §10.15. Left for the first real number, CM-M4: a reply to a WhatsApp ID, F131, and a template with a document, F162.)*
 
 **Checkpoint**: the three first stories work with the test number. This is the smallest useful whole.
 
@@ -245,7 +245,7 @@ Format: `- [ ] T#### [P?] [US#?] Description with file path`. `[P]` marks a task
 
 - [X] T1610 What a stop stops (operator, 2026-12-31; FR-1563…FR-1566, SC-1517): tests first in `test_keywords.py`, `test_stop_and_start.py`, `test_whatsapp_parse.py`, `test_migration_0022.py`; then
   `keywords.py` (`keywords_v2`), `stops.py`, `parse.py`, `processing.py` and the source `channel_setting` in `0022`. Evidence: `research.md` §10.14.
-- [ ] T1611 **(operator)** Subscribe `user_preferences` in the Meta app of development, and try the four ways with a phone (quickstart §2).
+- [X] T1611 **(operator)** Subscribe `user_preferences` in the Meta app of development, and try the four ways with a phone (quickstart §2). *(§10.15. The words work. WhatsApp's own setting is not there for the test number: CM-M4-O8.)*
 - [X] T1602 **(operator)** The production state of PF-M4b: deployed at `0021`, checked the next day (022 T1475–T1478).
 - [ ] T1603 **(operator)** Approve the result.
 - [ ] T1604 **(operator)** Commit, open the PR and merge.

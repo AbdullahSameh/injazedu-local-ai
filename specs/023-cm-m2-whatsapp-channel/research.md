@@ -388,7 +388,7 @@ One at a time, in the code itself, each taken out again afterwards. A test faile
 - **25 photos at once:** all stored at the first try, 11.0 to 26.4 seconds after they came, the middle one after 17.8. So **30 of 30 files within 60 seconds (SC-1503)**. All 30 addresses are at `lookaside.fbsbx.com`.
 - **All 65 deliveries of the evening (SC-1515):** half within 2.8 seconds, 95 of 100 within 4.8, the slowest 5.2. Nearly all of it is waiting for the dispatcher's pass, which comes every 5 seconds.
 
-### 10.10 The first replies to a phone (T1557, 2026-12-30; still open)
+### 10.10 The first replies to a phone (T1557, 2026-12-30)
 
 - **A text, a picture and a document from the panel:** taken after 3.3 to 5.1 seconds (the dispatcher's pass), accepted by Meta 0.9 to 1.4 seconds later, each at the first try, each `delivered` within 7 seconds. `delivered` came before `sent`
   twice, and the state stayed right.
@@ -400,7 +400,7 @@ One at a time, in the code itself, each taken out again afterwards. A test faile
 - **F131 cannot be settled with a test number.** A text to the WhatsApp ID was refused with 131030: a test number writes to the phone numbers on its list only. Nothing was sent. The first real number has to show it (CM-M4). Until then the
   phone number is used whenever we have it (D-CM-30), as in all replies here.
 - **`hello_world` from the panel:** taken after 4.7 seconds and accepted by Meta after 5.5. Meta itself sent it 50 seconds later. Its price data say `regular`, billable, although the 24 hours were open.
-- Still to do: quickstart §2 step 10, a template and a refused text to a phone that has been silent for a day.
+- Quickstart §2 step 10, a phone that has been silent for a day: §10.15.
 
 ### 10.11 The token (T1567, 2026-12-31)
 
@@ -481,6 +481,26 @@ Three reviewers who had not written the code looked at security, at the separati
 - **The text says "orders" and not "courses",** because it goes to the customers of every organisation.
 - **`make check` (2026-12-31):** all passed. 4,914 Python tests (9 skipped), 1,168 PHP tests with 53,868 assertions. The secret scan, with the new files too: 1,488 files, nothing found. Three older tests had used a bare "STOP" for a
   stop of everything; they say "stop all" now. Development has the new source value, added by hand in one transaction, and runs `keywords_v2`; `/health` is `ok`. The try with a phone is T1611.
+
+### 10.15 After a silent day, and the stops with a phone (T1557, T1611, 2027-01-01)
+
+Development stood at revision `0023` of CM-M3 and ran `keywords_v2`; the code of sending and of the stops is that of CM-M2. Times are Cairo's.
+
+- **A phone that was silent for 24 hours (quickstart step 10, SC-1505).** Its last message came at 01:59:46 the day before. Before 02:11 the panel offered nobody for a text and one person for a template.
+  `hello_world` was written at 02:11:09, outside the 24 hours, accepted after 4.4 seconds at the first try, and delivered 52 seconds later. Its price data say `regular`, `utility`, billable.
+  *Not tried with the phone:* a text that reaches the worker after the 24 hours ended. The panel lets nobody write one; the automated tests cover it.
+- **The stops (quickstart step 8).** The phone wrote, in this order:
+
+  | Written | What was recorded | Our answer |
+  |---|---|---|
+  | `stop offers`, twice | marketing stopped | none |
+  | `إيقاف` | marketing stopped | the question, once: written 5 seconds later, delivered 6 seconds after that; not billable |
+  | `ايقاف`, without the hamza | service, utility and marketing stopped | none |
+  | `Start` | service and utility again; marketing stays stopped (EC-4) | none |
+  | `Start offers` | marketing again | none |
+
+- **WhatsApp's own setting could not be tried.** The operator found no "Offers and announcements" for the test number, and no delivery with `user_preferences` has ever arrived in development. Why it is missing is not known; this number
+  has never sent an offer. The code for it is proven by tests only, with Meta's documented example. The first real number has to show it (CM-M4-O8).
 
 [m1]: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages
 [o1]: https://whatsappbusiness.com/policy/

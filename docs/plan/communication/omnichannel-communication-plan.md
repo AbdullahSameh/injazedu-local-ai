@@ -928,6 +928,9 @@ export, the ledger, the 30-day raw-body purge).
 - **CM-M4-O6** Sign off.
 - **CM-M4-O7** Write and approve the greeting and away texts, in Arabic and English, and the weekly hours; decide
   whether to switch them on.
+- **CM-M4-O8** With the first real number, try what the test number could not show (023 `research.md` §10.10, §10.15): a reply to a
+  WhatsApp ID (F131), a template with a document (F162), and WhatsApp's own setting "Offers and announcements", off and on
+  again. If that setting is still not there, it is tried in CM-M8a, after the first offer.
 
 **Acceptance**
 - **CM-M4-A1** The ingress is ≥ 99.9% available by external checks.
