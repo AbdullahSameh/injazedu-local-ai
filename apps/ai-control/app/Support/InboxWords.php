@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 /** The words of the inbox that more than one place says (CM-M3; specs/024 contracts/inbox-page.md W, working-together.md S3). */
 final class InboxWords
@@ -31,6 +32,26 @@ final class InboxWords
         'location' => 'Place', 'contacts' => 'Contact card', 'button' => 'Pressed: :text', 'template' => 'Template :name',
         'unsupported' => 'This kind of message cannot be shown.',
         'edit' => 'The customer edited a message. WhatsApp does not send us the new text.',
+    ];
+
+    /** W2: what happened. Somebody gives a conversation, takes it, or sets it free: in the database that is one kind. */
+    public const EVENTS = [
+        'opened' => 'Opened', 'reopened' => 'Opened again', 'taken' => ':name took the conversation', 'given' => ':name gave the conversation to :other',
+        'freed' => ':name set the conversation free', 'status_changed' => ':name set it to: :state', 'label_applied' => ':name added the label :label',
+        'label_removed' => ':name removed the label :label', 'reply_cancelled' => ':name cancelled a reply', 'document_marked' => ':name marked a document',
+        'mark_cleared' => ':name removed a mark',
+    ];
+
+    /** W2: what a customer stopped or allowed, by the action and the purpose. `service` stands for everything, because nothing stops it alone. */
+    public const CONSENTS = [
+        'opt_out.service' => 'Everything stopped', 'opt_out.marketing' => 'Offers stopped', 'opt_in.service' => 'Messages allowed again',
+        'opt_in.marketing' => 'Agreed to offers', 'cleared.service' => 'Stop taken back: it was a mistake', 'cleared.marketing' => 'Stop taken back: it was a mistake',
+    ];
+
+    /** W2: by what. */
+    public const SOURCES = [
+        'keyword' => ':date, written by the customer', 'template_button' => ':date, with a button', 'channel_setting' => ":date, in WhatsApp's settings",
+        'agent' => ':date, recorded by :name',
     ];
 
     /** The signs of a reply in the list. Its whole sentence stands in the conversation. */
@@ -69,6 +90,18 @@ final class InboxWords
      */
     public static function message(string $kind, ?string $text, ?string $what): string
     {
+        $isText = ! in_array($kind, ['location', 'contacts', 'button', 'template'], true);
+
+        return match (true) {
+            $isText && ($text ?? '') !== '' => $text,
+            $kind === 'text' => self::gone(),
+            default => self::kind($kind, $text, $what) ?? '',
+        };
+    }
+
+    /** What a message is, in a word or a sentence. Null for a text, which says it itself. */
+    public static function kind(string $kind, ?string $text, ?string $what): ?string
+    {
         if ($kind === 'media') {
             $kind = match (strstr($what ?? '', '/', true)) {
                 'image' => 'image', 'audio' => 'audio', 'video' => 'video', default => 'document',
@@ -78,11 +111,36 @@ final class InboxWords
             $kind = 'edit';
         }
 
-        return match (true) {
-            $kind === 'button' => __(self::KINDS[$kind], ['text' => $text ?? '']),
-            $kind === 'template' => __(self::KINDS[$kind], ['name' => $what ?? '']),
-            ($text ?? '') !== '' && ! in_array($kind, ['location', 'contacts'], true) => $text,
-            default => isset(self::KINDS[$kind]) ? __(self::KINDS[$kind]) : '',
+        return match ($kind) {
+            'text' => null,
+            'button' => __(self::KINDS[$kind], ['text' => AuditNames::isolated($text ?? '')]),
+            'template' => __(self::KINDS[$kind], ['name' => AuditNames::isolated($what ?? '')]),
+            default => isset(self::KINDS[$kind]) ? __(self::KINDS[$kind]) : null,
         };
+    }
+
+    /** A text that was removed when its time was over. */
+    public static function gone(): string
+    {
+        return __('This text is no longer kept.');
+    }
+
+    /** W2: when and by what a customer stopped or allowed something. */
+    public static function how(Tenant $tenant, string $source, Carbon $at, ?string $name): string
+    {
+        $date = self::moment($tenant, $at);
+
+        return isset(self::SOURCES[$source]) ? __(self::SOURCES[$source], ['date' => $date, 'name' => $name ?? __('Platform')]) : $date;
+    }
+
+    /** Date and time in the organisation's own time. */
+    public static function moment(Tenant $tenant, Carbon $at): string
+    {
+        return self::day($tenant, $at).' '.$at->copy()->timezone($tenant->timezone)->format('H:i');
+    }
+
+    public static function day(Tenant $tenant, Carbon $at): string
+    {
+        return $at->copy()->timezone($tenant->timezone)->locale(app()->getLocale())->isoFormat('D MMMM YYYY');
     }
 }

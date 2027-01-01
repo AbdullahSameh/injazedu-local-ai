@@ -19,7 +19,8 @@ use UnitEnum;
 
 /**
  * The inbox of an organisation (CM-M3 FR-1601…FR-1607, FR-1610; specs/024 contracts/inbox-page.md P, F, M and news-and-load.md J): the list, and beside it
- * the conversation that is open. This part has the list. It is drawn again when `public/js/inbox.js` learns that something changed.
+ * the conversation that is open, which is a part of its own (`App\Livewire\InboxConversation`). The list is drawn again when `public/js/inbox.js` learns that
+ * something in it changed.
  *
  * What stands in the address is a wish: `InboxList` takes what it knows and leaves the rest.
  */
@@ -118,7 +119,8 @@ class Inbox extends Page
             'rows' => $rows,
             'counts' => $counts,
             'hasMore' => $counts[$list->tab] > count($rows),
-            'chosen' => $this->conversation === null ? null : $list->one($this->conversation),
+            // Whether there is such a conversation here, the part says. No number at all is 0, which nothing has.
+            'chosen' => $this->conversation === null ? null : InboxList::id($this->conversation) ?? 0,
             'empty' => $rows === [] ? $this->empty($list) : [],
             'address' => fn (?int $conversation): string => self::getUrl(array_filter([
                 'tab' => $this->tab, 'state' => $list->state === 'open' ? null : $list->state, 'label' => $list->label, 'number' => $list->number,

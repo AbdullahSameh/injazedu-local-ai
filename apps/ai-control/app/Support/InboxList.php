@@ -98,14 +98,6 @@ final class InboxList
         return $this->read(array_column(DB::select("SELECT c.id {$where} ORDER BY ".self::ORDER[$this->state].' LIMIT ?', [...$values, $most]), 'id'));
     }
 
-    /** One conversation of this organisation, in whatever tab and state it is. */
-    public function one(?string $conversation): ?InboxRow
-    {
-        $id = self::id($conversation);
-
-        return $id === null ? null : $this->read([$id])[0] ?? null;
-    }
-
     /** F7: nobody has ever written. */
     public function isNew(): bool
     {

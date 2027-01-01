@@ -11,7 +11,7 @@ A team gets one page on which it reads and answers WhatsApp messages. Most of wh
 - **Files:** pictures, voice and video are shown if their first bytes say what they are. Marked documents open only for some, and each opening is recorded.
 - **Proof:** ten simulated agents for 30 minutes, first in development, then once on the server beside the real panel.
 
-Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-124.
+Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-130.
 
 ## Technical Context
 
@@ -55,7 +55,7 @@ Approach and alternatives: `research.md` §2, §3 and §5, D-CM-83…D-CM-124.
 specs/024-cm-m3-unified-inbox/
 ├── spec.md                          # approved 2026-12-31
 ├── plan.md                          # this file
-├── research.md                      # F166…F197, D-CM-83…D-CM-124, risks, evidence
+├── research.md                      # F166…F197, D-CM-83…D-CM-130, risks, evidence
 ├── data-model.md                    # revision 0023, rights, retention
 ├── quickstart.md                    # smoke, walkthrough, deploy, the test with ten agents, rollback
 ├── contracts/inbox-page.md          # P, F, C, E, K, M, Q, H, W, N, L

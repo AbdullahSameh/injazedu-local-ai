@@ -13,10 +13,14 @@
     --inbox-quiet: var(--gray-600);
     --inbox-over: var(--gray-50);
     --inbox-chosen: var(--primary-50);
+    --inbox-ours: var(--info-50);
+    --inbox-note: var(--warning-50);
+    --inbox-press: var(--primary-700);
+    --inbox-alarm: var(--danger-700);
 
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     height: calc(100dvh - var(--topbar-height, 4rem) - 2rem);
     min-height: 24rem;
     overflow: hidden;
@@ -34,6 +38,10 @@
     --inbox-quiet: var(--gray-400);
     --inbox-over: color-mix(in oklab, white 5%, transparent);
     --inbox-chosen: color-mix(in oklab, var(--primary-400) 15%, transparent);
+    --inbox-ours: color-mix(in oklab, var(--info-400) 18%, transparent);
+    --inbox-note: color-mix(in oklab, var(--warning-400) 15%, transparent);
+    --inbox-press: var(--primary-400);
+    --inbox-alarm: var(--danger-400);
 
     color: white;
 }
@@ -86,21 +94,18 @@
 }
 
 .inbox-new {
-    color: var(--primary-700);
+    color: var(--inbox-press);
     font-weight: 500;
 }
 
-.dark .inbox-new {
-    color: var(--primary-400);
+.inbox-notices {
+    grid-column: 1 / -1;
+    color: var(--inbox-alarm);
 }
 
-.inbox-stale {
-    flex-basis: 100%;
-    color: var(--danger-700);
-}
-
-.dark .inbox-stale {
-    color: var(--danger-400);
+.inbox-notices > p {
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--inbox-line);
 }
 
 .inbox .fi-tabs {
@@ -161,7 +166,11 @@
 }
 
 .inbox-row:focus-visible,
-.inbox-back:focus-visible {
+.inbox-press:focus-visible,
+.inbox-answers:focus-visible,
+.inbox-text a:focus-visible,
+.inbox-item:focus,
+.inbox-talk:focus-visible {
     outline: 2px solid var(--primary-600);
     outline-offset: -2px;
 }
@@ -268,11 +277,252 @@
     margin: 0.75rem auto;
 }
 
-.inbox-back {
-    color: var(--primary-700);
+/* What is pressed in the text of a line. */
+.inbox-press {
+    color: var(--inbox-press);
     font-weight: 500;
 }
 
-.dark .inbox-back {
-    color: var(--primary-400);
+.inbox-press:hover {
+    text-decoration: underline;
+}
+
+.inbox-quiet {
+    color: var(--inbox-quiet);
+}
+
+/* The conversation, and the customer beside it or above it. */
+.inbox-part,
+.inbox-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.inbox-sides {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.inbox-main {
+    position: relative;
+}
+
+.inbox-main > .inbox-head {
+    border-bottom: 1px solid var(--inbox-line);
+}
+
+.inbox-opens-about {
+    margin-inline-start: auto;
+}
+
+/* The script keeps the place itself (J4), and two of them would do it twice. */
+.inbox-talk {
+    overflow-anchor: none;
+    padding: 0.75rem 1rem 1rem;
+}
+
+.inbox-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.inbox-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    max-width: min(85%, 36rem);
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.inbox-item-customer {
+    align-self: flex-start;
+    border: 1px solid var(--inbox-line);
+    border-end-start-radius: 0.125rem;
+}
+
+.inbox-item-reply {
+    align-self: flex-end;
+    border-end-end-radius: 0.125rem;
+    background: var(--inbox-ours);
+}
+
+.inbox-item-note {
+    align-self: stretch;
+    max-width: none;
+    background: var(--inbox-note);
+}
+
+.inbox-item-event,
+.inbox-between {
+    align-self: center;
+    max-width: 90%;
+    color: var(--inbox-quiet);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    text-align: center;
+}
+
+.inbox-item-event {
+    display: block;
+    padding: 0.125rem 0.5rem;
+}
+
+.inbox-item-event .inbox-foot {
+    display: inline;
+}
+
+.inbox-between {
+    padding-block: 0.5rem 0.25rem;
+    font-weight: 600;
+}
+
+.inbox-border {
+    align-self: stretch;
+    max-width: none;
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--inbox-line);
+}
+
+.inbox-says-it,
+.inbox-word {
+    font-weight: 600;
+}
+
+.inbox-text {
+    white-space: pre-wrap;
+}
+
+.inbox-text a {
+    color: var(--inbox-press);
+    text-decoration: underline;
+}
+
+.inbox-answers {
+    display: -webkit-box;
+    overflow: hidden;
+    padding-inline-start: 0.5rem;
+    border-inline-start: 3px solid var(--inbox-line);
+    color: var(--inbox-quiet);
+    text-align: start;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+button.inbox-answers:hover {
+    border-inline-start-color: var(--inbox-press);
+}
+
+.inbox-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0 0.5rem;
+    color: var(--inbox-quiet);
+    font-size: 0.75rem;
+    line-height: 1rem;
+}
+
+.inbox-reaction {
+    margin-inline-end: auto;
+    font-size: 1rem;
+    line-height: 1.25rem;
+}
+
+.inbox-state-refused,
+.inbox-state-unknown {
+    color: var(--inbox-alarm);
+    font-weight: 500;
+}
+
+.inbox-below {
+    position: absolute;
+    inset-block-end: 0.75rem;
+    inset-inline: 0;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--inbox-line);
+    border-radius: 1rem;
+    background: var(--inbox-back);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
+}
+
+.inbox-below[hidden] {
+    display: none;
+}
+
+/* M1: the customer covers the conversation on a phone, stands over its side on a wider page, and beside it on a wide one. */
+.inbox-about {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    overflow-y: auto;
+    background: var(--inbox-back);
+    overflow-wrap: anywhere;
+}
+
+.inbox-about-is-open > .inbox-about {
+    display: flex;
+}
+
+.inbox-about h3 {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.inbox-closes-about {
+    align-self: flex-start;
+}
+
+.inbox-phone,
+.inbox-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+}
+
+.inbox-stop {
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--inbox-note);
+}
+
+.inbox-stop > span {
+    display: block;
+}
+
+@media (min-width: 64rem) {
+    .inbox-about {
+        inset-inline-start: auto;
+        width: 18rem;
+        border-inline-start: 1px solid var(--inbox-line);
+        box-shadow: 0 0 1rem rgb(0 0 0 / 15%);
+    }
+}
+
+@media (min-width: 87.5rem) {
+    .inbox-about {
+        position: static;
+        display: flex;
+        flex-shrink: 0;
+        width: 16rem;
+        box-shadow: none;
+    }
+
+    .inbox-opens-about,
+    .inbox-closes-about {
+        display: none;
+    }
 }

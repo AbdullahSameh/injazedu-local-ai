@@ -88,6 +88,9 @@ class PanelTranslationCoverageTest extends TestCase
         [InboxWords::class, 'REFUSALS'],
         [InboxWords::class, 'KINDS'],
         [InboxWords::class, 'SIGNS'],
+        [InboxWords::class, 'EVENTS'],
+        [InboxWords::class, 'CONSENTS'],
+        [InboxWords::class, 'SOURCES'],
         [InboxList::class, 'TABS'],
         [InboxList::class, 'STATES'],
     ];

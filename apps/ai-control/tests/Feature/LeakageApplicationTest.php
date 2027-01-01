@@ -100,7 +100,7 @@ class LeakageApplicationTest extends TestCase
         'label rounds' => ['/label-rounds', LabelRounds::class],
         'one label round' => ['/label-rounds/1', LabelRoundDetails::class],
         'channels' => ['/channels', Channels::class],
-        'inbox' => ['/inbox', Inbox::class], // CM-M3 (2027-01-01), FR-1651; what stands in it is InboxListTest's
+        'inbox' => ['/inbox', Inbox::class], // CM-M3 (2027-01-01), FR-1651; what stands in it is InboxListTest's and InboxConversationTest's
     ];
 
     private function ownerOfTenantOne(): User

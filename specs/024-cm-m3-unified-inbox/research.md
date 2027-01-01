@@ -1,6 +1,6 @@
 # Research: CM-M3 — The unified inbox
 
-**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-124, continuing 023's D-CM-23…D-CM-82
+**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-130, continuing 023's D-CM-23…D-CM-82
 
 §1 to §3 were written with the spec, §4 and §5 with [the plan](plan.md). The evidence comes into §8 while it is built.
 
@@ -189,13 +189,19 @@ whoever opens the page. That is so in production today. → D-CM-122
 | D-CM-122 | The picture with the initials is drawn by us (`app/Support/InitialsAvatar.php`), for the whole panel | F196. It looks the same |
 | D-CM-123 | What an address names and this organisation does not have counts as not chosen: tab, state, label, number. An archived label stays in the filter while it is chosen | P3. An old address still opens, and a foreign number says nothing. Only for a conversation the page says that it is not here |
 | D-CM-124 | The marks are read before the rows, and only by the first drawing. The words of the clocks are written by the browser alone | J3, J7. What comes in between is then new to the browser, and not missed. Two writers of one text would take turns |
+| D-CM-125 | The page gives the part the number out of the address and reads nothing of the conversation itself. Whether it is here, the part says. Its name on the page has the number in it, so another conversation is a new part | D-CM-94. One place decides what is foreign, and the list is drawn without the conversation |
+| D-CM-126 | A place opens in Google Maps, only on a press, without telling where the press came from. The address is made in PHP, from coordinates that are numbers within the world's limits | Page C5. Nothing is fetched by our page (N1). Google learns the coordinates and nothing of the customer. Another map is one line in `InboxTimeline` |
+| D-CM-127 | One act of a customer is one line: the stop of everything is stored for three purposes, and only `service` is shown. In the customer's part a stop of everything stands for the stop of offers too | Three lines with the same time would look like three acts |
+| D-CM-128 | In a message, letters that override the direction and control characters are left out. The marks that only help the order of a mixed text stay. An address is its own text, letter for letter | Page C4, US4. `https://a.example/` with such a letter behind it can look like another address |
+| D-CM-129 | "Another customer had the same phone number" counts only on the same number of ours | Page K2. One person who writes to two of our numbers is a contact of each, and would be warned about themselves |
+| D-CM-130 | The inbox shows days and times in the organisation's own time zone. Replies are blue and notes are amber | The other pages have Riyadh's time written in; an organisation elsewhere needs its own. The panel's own colour is amber too, so replies in it looked like notes |
 
 ## 6. Not settled yet, and who does
 
 | Question | Then |
 |---|---|
 | Do four threads carry ten agents (F170)? | T1703 measures one refresh with the production image, before the pages are built. If one takes more than 150 ms there, the plan says so before it goes on. SC-1608 measures all. **Measured on 2026-12-31: 20 to 32 ms, worst 58 (§8.3).** |
-| Which width is left for the conversation beside Filament's menu? | T1728, in the browser; the menu can be folded. **Measured on 2027-01-01** with the menu open (320 points), list and conversation: 272 and 366 at 1,024, 286 and 608 at 1,280, 324 and 690 at 1,400. The customer's part comes with T1728 (b), and has to fit into the 690 |
+| Which width is left for the conversation beside Filament's menu? | T1728, in the browser; the menu can be folded. **Measured on 2027-01-01** with the menu open (320 points), list and conversation: 272 and 366 at 1,024, 286 and 608 at 1,280, 324 and 690 at 1,400. **Settled on 2027-01-01 (T1728 (b)):** from 1,400 on the customer has 256 beside the conversation, which keeps 434 (460 at 1,440). From 1,024 to 1,399 the customer stands over the conversation's side with 288, on a press |
 | Does a voice message play on the operator's iPhone (F177, F180)? | The walkthrough |
 | How long may identity documents and receipts be kept? | You, after the legal review (G21). Not needed for this milestone |
 
@@ -324,6 +330,32 @@ What this does not say: the inbox's own queries come on top (§4: 25 ms for the 
 - **`make check`:** the first run ended with one failure, 5,127 passed: `test_lanes.py::test_waiting_is_fifo`, a test of the model's queue that nothing here touches. It gives each waiter 0.1 s to stand in line. One that is 130 ms late gives exactly that wrong order,
   and alone the test passed 15 times out of 15. It was left as it is. **The second run, without a change, was green:** 5,128 Python tests (9 skipped, 2 left out), 1,221 PHP tests with 57,087 assertions. The secret scan was also run with the new files in it.
   Development's panel was built anew: without a sign-in the inbox leads to the sign-in page, and `/inbox/news` answers 401.
+
+### 8.8 Group 6: the conversation (T1722, T1726, T1728 (b); 2027-01-01)
+
+- **Built:** the part `App\Livewire\InboxConversation` with its items (`InboxTimeline`, `InboxItem`) and the customer beside it (`InboxCustomer`), the rest of `ShownText`, the finished text of a template, and the words of events and stops. All of it only reads.
+  Files show their kind, name and caption only (group 10). Taking, assigning, the state and the field come with groups 7 and 8, the reason of a refusal with group 9. Decisions: D-CM-125…D-CM-130.
+- **What stands in it** (`InboxConversationTest`, 20 tests): the order, each state of a reply, each kind of message, reactions, answers, templates, events, stops, earlier and former conversations, strange texts, the customer, another organisation's conversation, and each call
+  without the permission, with the feature off and after the membership ended.
+- **Questions to the database:** twelve for a conversation that has everything, the same with one and with eight of each item. The whole page: 20 without a conversation, 32 with one (`PanelQueryBudgetTest`).
+- **In a real browser** (Chrome, a throwaway copy of the test database with an invented conversation of about 70 messages; both are gone again):
+
+| Clause | Measured |
+|---|---|
+| J3 | A new message stood in the open conversation after 3.3 s (limit 5) |
+| J4 | At the end the page stays at the end. Further up the place stays to the point, and a line says "New messages: 2" and leads down. "Show earlier" keeps the place. The customer's part stays open, with the focus in it |
+| R1 (Together) | What is shown is said at once and stored. In a hidden tab nothing is drawn or counts as shown; both happen at once when somebody comes back |
+| J6 | Signed out on a phone: the sentence is seen there too. It stood in the list's head before, which a phone hides |
+| M1 | 390, 1,024, 1,399 and 1,440 points, English and Arabic, light and dark: nothing is cut. Widths in §6 |
+| M2 | Escape closes the customer and the focus returns. On a phone the focus goes into the conversation, and "Back" leads to its row. Nothing behind the customer can be reached there |
+| M3 | Only the new message is written into the part that is read out. No screen reader was used |
+| C3, K1 | An answer leads to its message. "Copy" puts the number into the clipboard |
+| N1 | No question to another server |
+
+- **Do the tests notice?** Twenty-three faults, one at a time, after a control run. Eighteen were found at once. Three more showed gaps, which were closed: an address in a link that is not escaped, the last message taken from a former conversation, a retired phone number.
+  Two change nothing, because each is guarded twice: other schemes as links, and the twin without its organisation.
+- **Older tests changed:** `PanelQueryBudgetTest`, with a dated note, because an open conversation costs 32 in place of 22; `LeakageApplicationTest`, `PanelTranslationCoverageTest` and the helper `AccessMap` got lines for what is new. `InboxList::one()` is gone, because nobody uses it any more.
+- **`make check`:** green at the first run: 5,128 Python tests (9 skipped, 2 left out), 1,241 PHP tests with 57,595 assertions. The secret scan was also run with the new files in it (1,547 files). Development's panel was built anew: without a sign-in the inbox leads to the sign-in page, and `/inbox/news` answers 401.
 
 [w1]: https://lists.w3.org/Archives/Public/public-webapps-github/2019Mar/0987.html
 [w2]: https://apple.gadgethacks.com/how-to/safari-18-4-hidden-web-features

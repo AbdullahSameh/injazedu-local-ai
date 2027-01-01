@@ -1,7 +1,7 @@
 /*
  * The inbox in the browser (CM-M3; specs/024-cm-m3-unified-inbox/contracts/news-and-load.md J, inbox-page.md M2).
  *
- * It asks "anything new?" and has the list drawn again when a mark changed. It holds no rule: what somebody may see or do, who has a
+ * It asks "anything new?" and has the list or the conversation drawn again when its mark changed. It holds no rule: what somebody may see or do, who has a
  * conversation and since when a customer waits all come from the server. Served as it is, without a build step (D-CM-101).
  */
 (() => {
@@ -11,6 +11,10 @@
     const DRAW_AT_MOST = 10_000
     const DRAW_AT_LEAST = 60_000
     const TICK = 15_000
+    /** So near to the end counts as being there. */
+    const AT_THE_END = 40
+    /** As in the stylesheet: two parts beside each other, and three. */
+    const [TWO, THREE] = ['(min-width: 64rem)', '(min-width: 87.5rem)'].map((width) => window.matchMedia(width))
     /** Signed out, the session has ended, or the permission or the organisation is gone. */
     const OVER = [401, 403, 404, 419]
 
@@ -20,7 +24,7 @@
             return
         }
         const head = page.querySelector('[data-news]')
-        const [count, stale, ended] = ['[data-new]', '[data-stale]', '[data-ended]'].map((part) => head.querySelector(part))
+        const [count, stale, ended] = ['[data-new]', '[data-stale]', '[data-ended]'].map((part) => page.querySelector(part))
         const wire = window.Livewire.find(page.closest('[wire\\:id]').getAttribute('wire:id'))
         const title = document.title.replace(/\s+/g, ' ').trim()
         const ahead = Number(head.dataset.now) - Date.now()
@@ -90,6 +94,167 @@
             }
         }
 
+        // The open conversation: a part of its own, and another one for each conversation (D-CM-94).
+        let talk = null
+        const open = () => page.querySelector('[data-part]')
+        const within = (part) => talk.part.querySelector(part)
+        const items = () => [...talk.part.querySelectorAll('[data-item]')]
+        const isAtTheEnd = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < AT_THE_END
+
+        const goDown = () => {
+            const box = within('[data-talk]')
+            if (box) {
+                box.scrollTop = box.scrollHeight
+            }
+            unread(0)
+        }
+        // J4: how many came while somebody reads further up.
+        const unread = (number) => {
+            const line = within('[data-below]')
+            talk.unread = number
+            if (line) {
+                line.hidden = number === 0
+                line.textContent = line.dataset.words.replace(':count', number)
+            }
+        }
+
+        const begin = () => {
+            const part = open()
+            if (part === (talk?.part ?? null)) {
+                return
+            }
+            const former = talk
+            talk = part && { part, drawnMark: part.dataset.mark, newestMark: part.dataset.mark, isDrawing: false, unread: 0, place: null }
+            if (talk) {
+                goDown()
+                within('[data-talk]')?.addEventListener('scroll', (event) => {
+                    if (talk?.unread > 0 && isAtTheEnd(event.target)) {
+                        unread(0)
+                    }
+                }, { passive: true })
+                if (!TWO.matches) {
+                    within('[data-goes-back]')?.focus()
+                }
+                ask()
+            } else if (former?.isLeft) {
+                page.querySelector(`[data-row="${former.isLeft}"]`)?.focus()
+            }
+        }
+
+        // J3: at once, because somebody is looking at it.
+        const drawTalk = async () => {
+            const mine = talk
+            if (!mine || mine.isDrawing || document.hidden || !mine.newestMark || mine.newestMark === mine.drawnMark) {
+                return
+            }
+            const mark = mine.newestMark
+            mine.isDrawing = true
+            try {
+                await Promise.race([window.Livewire.find(mine.part.getAttribute('wire:id')).$refresh(), new Promise((_, refuse) => setTimeout(refuse, 20_000))])
+                mine.drawnMark = mark
+            } catch {
+                // It is still due, and is tried again.
+            }
+            mine.isDrawing = false
+        }
+
+        // J4: where somebody is reading, before and after it was drawn again.
+        const keepPlace = () => {
+            const box = within('[data-talk]')
+            const top = box?.getBoundingClientRect().top
+            const all = box ? items() : []
+            talk.place = box && {
+                isAtTheEnd: isAtTheEnd(box),
+                first: all[0]?.dataset.item,
+                keys: new Set(all.map((item) => item.dataset.item)),
+                last: Number(talk.part.dataset.last) || 0,
+                seen: all.filter((item) => item.getBoundingClientRect().bottom > top).map((item) => [item.dataset.item, item.getBoundingClientRect().top]),
+            }
+        }
+        const findPlace = () => {
+            const [place, box] = [talk.place, within('[data-talk]')]
+            talk.place = null
+            if (!place || !box) {
+                return
+            }
+            const all = items()
+            const byKey = new Map(all.map((item) => [item.dataset.item, item]))
+            const fresh = all.filter((item) => item.matches('.inbox-item-customer') && !place.keys.has(item.dataset.item) && Number(item.dataset.item.split('-')[1]) > place.last)
+            if (fresh.length > 0) {
+                // M3
+                within('[data-says]').textContent = fresh.map((item) => [...item.querySelectorAll('[data-writer], [data-word], [data-file], [data-text]')]
+                    .map((part) => part.textContent.trim()).join(' ')).join('\n')
+            }
+            const hasEarlier = place.first !== all[0]?.dataset.item && byKey.has(place.first)
+            if (place.isAtTheEnd && !hasEarlier) {
+                goDown()
+
+                return
+            }
+            const [key, top] = place.seen.find(([key]) => byKey.has(key)) ?? []
+            if (key) {
+                box.scrollTop += byKey.get(key).getBoundingClientRect().top - top
+            }
+            unread(talk.unread + fresh.length)
+        }
+
+        // M1, M2: the customer over the conversation. On a phone nothing behind it can be reached.
+        const about = (isOpen, isByHand = true) => {
+            const sides = talk && within('[data-sides]')
+            if (!sides) {
+                return
+            }
+            sides.classList.toggle('inbox-about-is-open', isOpen)
+            within('[data-opens-about]').setAttribute('aria-expanded', String(isOpen))
+            within('[data-main]').inert = isOpen && !TWO.matches
+            if (isByHand) {
+                within(isOpen ? '[data-closes-about]' : '[data-opens-about]').focus()
+            }
+        }
+        const isAboutOpen = () => Boolean(talk && within('.inbox-about-is-open'))
+        TWO.addEventListener('change', () => about(isAboutOpen(), false))
+
+        const copy = async (button) => {
+            try {
+                await navigator.clipboard.writeText(button.dataset.copy)
+            } catch {
+                return
+            }
+            button.textContent = button.dataset.copied
+            within('[data-says]').textContent = button.dataset.copied
+            setTimeout(() => {
+                button.textContent = button.dataset.word
+            }, 2_000)
+        }
+        const goTo = (key) => {
+            const item = within(`[data-item="${key}"]`)
+            item?.scrollIntoView({ block: 'center' })
+            item?.focus({ preventScroll: true })
+        }
+        page.addEventListener('click', (event) => {
+            const pressed = event.target.closest('button')?.dataset ?? {}
+            if ('goesBack' in pressed) {
+                talk.isLeft = page.dataset.conversation
+            } else if ('opensAbout' in pressed) {
+                about(!isAboutOpen())
+            } else if ('closesAbout' in pressed) {
+                about(false)
+            } else if ('below' in pressed) {
+                goDown()
+                within('[data-talk]').focus()
+            } else if ('goesTo' in pressed) {
+                goTo(pressed.goesTo)
+            } else if ('copy' in pressed) {
+                copy(event.target.closest('button'))
+            }
+        })
+        page.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !THREE.matches && isAboutOpen()) {
+                event.preventDefault()
+                about(false)
+            }
+        })
+
         // J1, J2, J5
         const plan = () => {
             clearTimeout(timer)
@@ -99,7 +264,7 @@
             const wait = errors > 0 ? ASK_AFTER_ERRORS[Math.min(errors, ASK_AFTER_ERRORS.length) - 1] : ASK
             timer = setTimeout(ask, document.hidden ? ASK_HIDDEN : wait)
         }
-        const question = async () => {
+        const question = async (conversation) => {
             const response = await fetch(head.dataset.news, {
                 method: 'POST',
                 redirect: 'manual',
@@ -109,8 +274,8 @@
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 },
-                // The last message that was drawn comes with the conversation (T1728 (b)). Until then nothing counts as shown.
-                body: JSON.stringify({ conversation: Number(page.dataset.conversation) || null, message: null }),
+                // Together R1: what somebody sees counts as shown, and only then.
+                body: JSON.stringify({ conversation, message: (!document.hidden && Number(talk?.part.dataset.last)) || null }),
                 signal: AbortSignal.timeout(20_000),
             })
             if (endsWith(response)) {
@@ -132,7 +297,8 @@
             }
             clearTimeout(timer)
             isAsking = true
-            const answer = await question().catch(() => null)
+            const conversation = Number(page.dataset.conversation) || null
+            const answer = await question(conversation).catch(() => null)
             isAsking = false
             if (isOver) {
                 return
@@ -143,6 +309,11 @@
                 show(answer.new)
                 newestMark = answer.list
                 draw()
+                // Somebody may have gone to another conversation meanwhile.
+                if (talk && conversation === Number(page.dataset.conversation)) {
+                    talk.newestMark = answer.conversation
+                    drawTalk()
+                }
             }
             if (askAgain) {
                 askAgain = false
@@ -166,7 +337,15 @@
                 stale.hidden = isOver
             })
         })
-        window.Livewire.hook('morphed', tick)
+        const isTalk = (component) => talk !== null && component.el === talk.part
+        window.Livewire.hook('morph', ({ component }) => isTalk(component) && keepPlace())
+        window.Livewire.hook('morphed', ({ component }) => {
+            if (isTalk(component)) {
+                findPlace()
+            }
+            begin()
+            tick()
+        })
         document.addEventListener('visibilitychange', () => (document.hidden ? plan() : ask()))
 
         // M2: the arrows go from one conversation to the next. Enter opens it, because it is a link.
@@ -185,6 +364,7 @@
         tick()
         setInterval(tick, TICK)
         plan()
+        begin()
     }
 
     document.addEventListener('livewire:initialized', start, { once: true })

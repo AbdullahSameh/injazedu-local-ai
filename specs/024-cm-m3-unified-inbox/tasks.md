@@ -102,16 +102,16 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 ### Tests
 
 - [X] T1721 [P] [US1] Write `tests/Feature/InboxListTest.php` (FR-1601…FR-1605, SC-1613, Page P1–P3, F1–F5, F7): order, tabs with their numbers, filters, "Show more", each part of a row, names that are empty, long or have invisible characters; the feature off; the same number of queries with 10 and 1,000 conversations.
-- [ ] T1722 [P] [US1] Write `tests/Feature/InboxConversationTest.php` (FR-1611…FR-1616, SC-1605, Page C, K1): each kind of 023 Receive P3, an answer to another message, a template with its values, former conversations; a text with HTML, a script, a `javascript:` address, letters that turn the direction; no address of another server in the page.
+- [x] T1722 [P] [US1] Write `tests/Feature/InboxConversationTest.php` (FR-1611…FR-1616, SC-1605, Page C, K1): each kind of 023 Receive P3, an answer to another message, a template with its values, former conversations; a text with HTML, a script, a `javascript:` address, letters that turn the direction; no address of another server in the page.
 - [ ] T1723 [P] [US1] Write `tests/Feature/InboxReplyTest.php` (FR-1621…FR-1624, Page E1, E2, Together T, Z): sent twice; a resolved conversation; a newer open one; resolving with a message that was not drawn; 4,096 and 4,097 characters; an answer to a message of another conversation.
 - [X] T1724 [P] [US1] Write `tests/Feature/InboxNewsTest.php` (FR-1607, FR-1610, FR-1651, News Q): who may ask; another organisation's conversation; a hidden tab records nothing; `no-store`; the number of queries.
 
 ### Implementation
 
 - [X] T1725 [US1] Write `app/Support/InboxList.php`: the order and the 30 rows in two questions, the three numbers in one.
-- [ ] T1726 [US1] Write `app/Support/InboxTimeline.php`, `InboxCustomer.php` and `ShownText.php` (Page C4, F5): the items of `conversation_timeline` with their contents in a fixed number of questions. *`ShownText` has its names, phone numbers and lines since T1725 (2027-01-01).*
+- [x] T1726 [US1] Write `app/Support/InboxTimeline.php`, `InboxCustomer.php` and `ShownText.php` (Page C4, F5): the items of `conversation_timeline` with their contents in a fixed number of questions. *`ShownText` has its names, phone numbers and lines since T1725 (2027-01-01).*
 - [X] T1727 [US1] Write `app/Http/Controllers/InboxNews.php` and its address in `app/Providers/Filament/AdminPanelProvider.php`. Make T1724 green.
-- [ ] T1728 [US1] Write `app/Filament/Pages/Inbox.php`, `app/Livewire/InboxConversation.php`, `resources/views/filament/inbox/`, `public/css/inbox.css` and `public/js/inbox.js` (Page P, F, C, K, M, News J, D-CM-94, D-CM-95, D-CM-101). Settle the width beside Filament's menu (`research.md` §6). Make T1721 and T1722 green. *The part asks for `inbox.view` and the feature itself at every call (Page P4), and stands in `AccessMap::PARTS`; a test replays one of its calls without the permission.* **(a) built 2027-01-01.**
+- [x] T1728 [US1] Write `app/Filament/Pages/Inbox.php`, `app/Livewire/InboxConversation.php`, `resources/views/filament/inbox/`, `public/css/inbox.css` and `public/js/inbox.js` (Page P, F, C, K, M, News J, D-CM-94, D-CM-95, D-CM-101). Settle the width beside Filament's menu (`research.md` §6). Make T1721 and T1722 green. *The part asks for `inbox.view` and the feature itself at every call (Page P4), and stands in `AccessMap::PARTS`; a test replays one of its calls without the permission.* **(a) and (b) built 2027-01-01.**
 - [ ] T1729 [US1] Write `app/Services/InboxService.php` with reply and state, and the field with its texts kept in the browser (Page E1, E2, E4). Make T1723 green.
 - [ ] T1730 [US1] **(try, agent)** Quickstart §1, steps 1–3, and each clause of News J and Page M in a real browser (FR-1610, FR-1656). Record it in `research.md` §8.
 
@@ -151,7 +151,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Implementation
 
-- [ ] T1738 [US3] Extend `app/Support/TemplateValues.php` and `app/Models/MessageTemplate.php` with the finished text, and offer the templates that fit (Page E7, C6). Make T1736 green.
+- [ ] T1738 [US3] Extend `app/Support/TemplateValues.php` and `app/Models/MessageTemplate.php` with the finished text, and offer the templates that fit (Page E7, C6). Make T1736 green. *The finished text is there since T1726 (2027-01-01): `TemplateValues::finished()`.*
 - [ ] T1739 [US3] Show states, reasons, "Write again" and "Cancel" with `app/Support/ReplyResult.php`, for all replies of a page in one question. Make T1735 and T1737 green. Quickstart §1, step 5.
 
 **Checkpoint**: every state has its sentence.
@@ -187,7 +187,7 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 **Independent test**: one customer who wrote it, one for whom an agent records it.
 
 - [ ] T1747 [P] [US5] Write `tests/Feature/ConsentServiceTest.php` (FR-1643…FR-1645, Together O, Page C7, W6): what is shown for each source, on two numbers; each act with its permission; O2 to O5 with their refusals; the time of the message counts.
-- [ ] T1748 [US5] Write `app/Services/ConsentService.php`, the lines of the customer and the menu of a message. Make T1747 green.
+- [ ] T1748 [US5] Write `app/Services/ConsentService.php`, the lines of the customer and the menu of a message. Make T1747 green. *What is stopped, since when and by what, is shown since T1726 (2027-01-01): `InboxCustomer`. The acts are missing.*
 
 **Checkpoint**: what the page says is what the rules use.
 

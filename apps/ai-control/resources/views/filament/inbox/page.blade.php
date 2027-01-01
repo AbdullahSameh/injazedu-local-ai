@@ -5,15 +5,19 @@
         <script src="{{ asset('js/inbox.js') }}?v={{ substr(hash_file('xxh128', public_path('js/inbox.js')), 0, 12) }}" defer></script>
     @endassets
 
-    <div @class(['inbox', 'inbox-is-open' => $conversation !== null]) data-inbox data-conversation="{{ $chosen?->id }}">
+    <div @class(['inbox', 'inbox-is-open' => $chosen !== null]) data-inbox data-conversation="{{ $chosen }}">
+        {{-- Above both parts, because on a phone only one of them is seen. --}}
+        <div class="inbox-notices" wire:ignore>
+            <p role="status" data-stale hidden>{{ __('Not up to date. Trying again…') }}</p>
+            <p role="alert" data-ended hidden>{{ __('You are signed out, or may no longer see this. Copy your text before you leave.') }}</p>
+        </div>
+
         <section class="inbox-list" aria-label="{{ __('Inbox') }}">
             {{-- The script writes into this part, so drawing the page again leaves it alone. --}}
             <header class="inbox-head" wire:ignore data-news="{{ route('filament.admin.inbox.news', ['tenant' => filament()->getTenant()]) }}"
                 data-list="{{ $pulse?->list }}" data-now="{{ now()->getTimestampMs() }}" data-locale="{{ app()->getLocale() }}">
                 <h1>{{ __('Inbox') }}</h1>
                 <span class="inbox-new" role="status" data-new="{{ $pulse?->new }}" data-words="{{ __('New messages: :count') }}"></span>
-                <p class="inbox-stale" role="status" data-stale hidden>{{ __('Not up to date. Trying again…') }}</p>
-                <p class="inbox-stale" role="alert" data-ended hidden>{{ __('You are signed out, or may no longer see this. Copy your text before you leave.') }}</p>
             </header>
 
             <x-filament::tabs :label="__('Inbox')">
@@ -56,7 +60,7 @@
                 <ul class="inbox-rows" role="list">
                     @foreach ($rows as $row)
                         <li wire:key="row-{{ $row->id }}">
-                            @include('filament.inbox.row', ['row' => $row, 'isChosen' => $row->id === $chosen?->id, 'withHolder' => $list->tab === 'all'])
+                            @include('filament.inbox.row', ['row' => $row, 'isChosen' => $row->id === $chosen, 'withHolder' => $list->tab === 'all'])
                         </li>
                     @endforeach
                 </ul>
@@ -69,20 +73,11 @@
             </div>
         </section>
 
-        {{-- The conversation itself comes with its own part (T1728 (b)). --}}
         <section class="inbox-conversation">
-            @if ($conversation === null)
+            @if ($chosen === null)
                 <p class="inbox-empty">{{ __('Choose a conversation.') }}</p>
             @else
-                <header class="inbox-head">
-                    <a class="inbox-back" href="{{ $address(null) }}" wire:click.prevent="$set('conversation', null)">{{ __('Back') }}</a>
-                    @if ($chosen)
-                        <h2 dir="auto">{{ $chosen->name }}</h2>
-                    @endif
-                </header>
-                @unless ($chosen)
-                    <p class="inbox-empty">{{ __('This conversation is not here.') }}</p>
-                @endunless
+                @livewire(\App\Livewire\InboxConversation::class, ['conversation' => $chosen], key("conversation-{$chosen}"))
             @endif
         </section>
     </div>

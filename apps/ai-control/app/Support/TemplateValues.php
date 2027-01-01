@@ -12,6 +12,8 @@ final readonly class TemplateValues
     /** Meta's longest text of a template. Whether a value fits its place, Meta says. */
     public const MOST_CHARS = 1024;
 
+    private const PLACE = '/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/u';
+
     private const FILE_HEADERS = ['IMAGE' => 'image', 'DOCUMENT' => 'document'];
 
     /** Buttons that need nothing from us. Those for codes, catalogues, flows and calls need more than this system can give. */
@@ -119,6 +121,31 @@ final readonly class TemplateValues
         return json_encode((object) $params, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
+    /**
+     * The text of a template with the values that go with it (CM-M3 FR-1613; specs/024 contracts/inbox-page.md C6): title, text and last line. A value that is
+     * missing leaves its name standing.
+     */
+    public static function finished(mixed $components, mixed $params): string
+    {
+        $texts = [];
+        foreach (is_array($components) ? $components : [] as $part) {
+            $text = is_array($part) ? $part['text'] ?? null : null;
+            if (! is_string($text)) {
+                continue;
+            }
+            $given = is_array($params) ? $params[['HEADER' => 'header', 'BODY' => 'body'][$part['type']] ?? ''] ?? [] : [];
+            $given = is_array($given) ? $given : [];
+            if (array_is_list($given)) {
+                $names = array_slice(self::values($text), 0, count($given));
+                $given = array_combine($names, array_slice($given, 0, count($names)));
+            }
+            // In one pass, so a value that looks like the name of another one stays as it is.
+            $texts[] = preg_replace_callback(self::PLACE, fn (array $found): string => is_string($given[$found[1]] ?? null) ? $given[$found[1]] : $found[0], $text);
+        }
+
+        return implode("\n\n", $texts);
+    }
+
     private function isNumbered(): bool
     {
         return array_filter($this->body, fn (string $name): bool => ! ctype_digit($name)) === [];
@@ -132,7 +159,7 @@ final readonly class TemplateValues
     /** @return list<string> each once: those with numbers in their order, the others as they come */
     private static function values(mixed $text): array
     {
-        preg_match_all('/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/u', is_string($text) ? $text : '', $found);
+        preg_match_all(self::PLACE, is_string($text) ? $text : '', $found);
         $names = array_values(array_unique($found[1]));
         if (array_filter($names, fn (string $name): bool => ! ctype_digit($name)) === []) {
             sort($names, SORT_NUMERIC);

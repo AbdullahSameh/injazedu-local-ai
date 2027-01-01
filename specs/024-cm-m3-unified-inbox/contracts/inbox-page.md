@@ -48,6 +48,7 @@
 - **C3** A message that answers another shows two lines of it above. Pressed, the page goes there if it is loaded.
 - **C4 Text** is escaped, keeps its lines, and has its own direction (`dir="auto"`). Only `http://` and `https://` addresses become links, with their whole address as their text, `rel="noopener noreferrer"`, in a new tab.
 - **C5 A place** has a link to a map with its coordinates. Contact cards are shown as lines of text.
+  **Settled (2027-01-01, D-CM-126):** Google Maps, in a new tab, and nothing of it is fetched by our page.
 - **C6 A template** shows its text with the values that were sent, from the version that was used, and its name.
 - **C7** The menu of a customer's message: Answer this message · Record a stop of offers · Record a stop of everything · Take the stop back · Record an agreement to offers · for a file: Mark as identity document · Mark as payment receipt · Remove the mark. Each is there
   only if the person may do it and it makes sense now.
@@ -70,6 +71,7 @@
 
 - **K1** Name; phone number with "Copy", or "WhatsApp gave no number"; which number they wrote to; "Customer since"; labels, with adding and removing; stops (W2); earlier conversations and how many.
 - **K2** EC-12: "Another customer had the same phone number. It may be a different person.", with a link to that one's latest conversation.
+  **Settled (2027-01-01, D-CM-129):** only on the same number of ours. Labels are shown in group 6; adding and removing them comes with T1751.
 
 ## M — On a phone, by keyboard, for a screen reader
 
@@ -156,6 +158,10 @@ Words that exist already keep their Arabic. Marked with ¹: 023 or 020.
 | Wrote to: :number | كتب إلى: :number |
 | Earlier conversations: :count | محادثات سابقة: :count |
 | Another customer had the same phone number. It may be a different person. | كان لعميل آخر رقم الهاتف نفسه. قد يكون شخصاً مختلفاً. |
+| *Added on 2027-01-01 (group 6):* Customer · Next conversation | العميل · المحادثة التالية |
+| This text is no longer kept. | لم يعد هذا النص محفوظاً. |
+| Messages allowed again · Agreed to offers | الرسائل مسموحة من جديد · وافق على العروض |
+| Stop taken back: it was a mistake | أُلغي الإيقاف: سُجّل بالخطأ |
 
 **W3 — Kinds:** Picture «صورة» · Voice message or audio «رسالة صوتية أو صوت» · Video «فيديو» · Document «مستند» · Sticker «ملصق» · Place «موقع» · Contact card «بطاقة جهة اتصال» · Pressed: :text «ضغط على: :text» · Template :name «قالب :name» ·
 Show on a map «عرض على الخريطة»
@@ -239,3 +245,4 @@ You (O2) look at the Arabic before the release. A better word changes only this 
 - **L2** Unsent texts are gone when the page is loaded anew or closed.
 - **L3** Whoever loads hundreds of earlier messages gets a slower page, only for themselves.
 - **L4** Below 1,024 points Filament's own menu is folded, as on every page.
+- **L5** (2027-01-01) The last 50 items are shown. So while somebody reads the oldest of them and new ones arrive, as many leave the page above. "Show earlier" brings them back.

@@ -1,6 +1,6 @@
 # Data Model: CM-M3 — revision `0023`
 
-**Spec**: [spec.md](spec.md) · **Decisions**: [research.md](research.md) D-CM-83…D-CM-124 · **Contracts**: [the page](contracts/inbox-page.md), [working together](contracts/working-together.md),
+**Spec**: [spec.md](spec.md) · **Decisions**: [research.md](research.md) D-CM-83…D-CM-130 · **Contracts**: [the page](contracts/inbox-page.md), [working together](contracts/working-together.md),
 [files](contracts/files.md), [news and load](contracts/news-and-load.md)
 
 `0023_unified_inbox.py`, `down_revision = "0022"`. 1 new table, 7 tables changed, 3 new views, 7 new functions, 2 functions changed, 1 new trigger, 2 indexes, 1 feature, 6 permissions, 1 retention class and 1 changed.

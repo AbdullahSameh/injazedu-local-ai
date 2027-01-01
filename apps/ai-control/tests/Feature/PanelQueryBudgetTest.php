@@ -80,9 +80,12 @@ class PanelQueryBudgetTest extends TestCase
 
     /**
      * CM-M3 (FR-1653, SC-1613): the inbox, everything included, as measured on 2027-01-01. Nine are its own: the marks, the labels, the numbers,
-     * the order, the rows, the people in them, how many each tab has, and for an open conversation the row and its people.
+     * the order, the rows, the people in them and how many each tab has.
+     *
+     * Amended by group 6 (2027-01-01, D-CM-94): an open conversation is a part of its own with twelve: its mark, the customer, what they stopped, the
+     * people above; the order, one for each of the four kinds of item, the answered messages, the reactions and the people in them.
      */
-    private const INBOX = ['inbox?tab=all' => 20, 'inbox?tab=all&conversation=:conversation' => 22];
+    private const INBOX = ['inbox?tab=all' => 20, 'inbox?tab=all&conversation=:conversation' => 32];
 
     private mixed $warmed = null;
 
@@ -253,8 +256,10 @@ class PanelQueryBudgetTest extends TestCase
             for ($i = 0; $i < $rows; $i++) {
                 $this->addMember($this->tenant(), $holder = User::factory()->create());
                 $talk = $this->talk($number, holder: $holder);
-                $this->replied($talk, $holder);
+                $this->replied($talk, $holder, more: ['reply_to_message_id' => $talk['message']]);
                 $this->labelled($talk, $holder, "Label {$talk['conversation']}");
+                $this->noted($talk, $holder);
+                $this->writeRow('conversation_events', ['tenant_id' => $talk['tenant'], 'conversation_id' => $talk['conversation'], 'kind' => 'reopened', 'actor_kind' => 'customer', 'occurred_at' => $this->ago(30)]);
             }
 
             return array_combine(array_keys(self::INBOX), array_map(
