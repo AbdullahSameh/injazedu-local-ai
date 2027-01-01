@@ -7,7 +7,6 @@ Teardown deletes every key under the prefix, as `tests/gateway/conftest.py` does
 
 from __future__ import annotations
 
-import os
 import uuid
 from collections.abc import AsyncIterator
 
@@ -15,9 +14,7 @@ import pytest
 import pytest_asyncio
 from redis.asyncio import Redis
 
-
-def redis_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+from tests.support.redis_db import REDIS_URL
 
 
 @pytest.fixture
@@ -27,7 +24,7 @@ def sched_prefix() -> str:
 
 @pytest_asyncio.fixture
 async def sched_redis(sched_prefix: str) -> AsyncIterator[Redis]:
-    client: Redis = Redis.from_url(redis_url(), decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     try:
         yield client
     finally:

@@ -17,6 +17,8 @@ from app.infrastructure.config import Settings
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
 
+from tests.support.redis_db import REDIS_URL
+
 _URL = "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai_test"
 _WORKERS_DIR = Path(__file__).resolve().parents[2] / "app" / "workers"
 
@@ -72,7 +74,7 @@ def test_worker_engine_uses_null_pool(settings: Settings) -> None:
 
 def test_fastapi_app_engine_is_pooled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", _URL)
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
     from app.main import create_app
 
     assert not isinstance(create_app().state.engine.pool, NullPool)

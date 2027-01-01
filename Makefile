@@ -1,4 +1,4 @@
-.PHONY: doctor up down down-hard logs health migrate migrate-down seed-profiles profiles seed-admin psql check test-db-reset mem-report logs-ui smoke-llm smoke-moderation smoke-attention qualify qualify-moderation test-llm check-lane tg-doctor
+.PHONY: doctor up down down-hard logs health migrate migrate-down seed-profiles profiles seed-admin psql check test test-php test-db-reset mem-report logs-ui smoke-llm smoke-moderation smoke-attention qualify qualify-moderation test-llm check-lane tg-doctor
 
 # Production's .env says DEPLOYMENT_ENV=production (docs/runbooks/production-deployment.md): there
 # every target uses the production override too — so `make up` can never publish Postgres or Redis
@@ -171,6 +171,14 @@ psql: ## Open psql inside the postgres container (research D-20)
 check: ## Quality gate: ruff, mypy, pytest, PHP feature test, secret scan (FR-025)
 	$(refuse_in_production)
 	@scripts/check.sh
+
+test: ## The Python tests of one area (PATHS=tests/platform [N=4]), the way `make check` runs them
+	$(refuse_in_production)
+	@scripts/test.sh python $(or $(PATHS),$(error PATHS=... names the area; `make check` runs everything))
+
+test-php: ## The panel's tests whose name has FILTER=..., or all of them
+	$(refuse_in_production)
+	@scripts/test.sh panel $(FILTER)
 
 test-db-reset: ## Recreate injaz_ai_test from migrations; refuses non-_test names (FR-029)
 	$(refuse_in_production)

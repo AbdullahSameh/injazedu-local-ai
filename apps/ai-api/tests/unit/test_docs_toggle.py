@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from tests.support.redis_db import REDIS_URL
+
 _DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
@@ -24,7 +26,7 @@ _DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 def app_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai")
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
     monkeypatch.delenv("API_DOCS_ENABLED", raising=False)
 
 

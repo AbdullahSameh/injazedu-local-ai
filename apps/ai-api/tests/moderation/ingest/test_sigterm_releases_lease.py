@@ -19,6 +19,8 @@ from pathlib import Path
 from app.application.moderation.ingest import hold_poll_lease
 from redis.asyncio import Redis
 
+from tests.support.redis_db import REDIS_URL
+
 _APP_DIR = Path(__file__).resolve().parents[3]
 _LEASE = "ai:tg:poll:lease"
 
@@ -45,11 +47,10 @@ asyncio.run(main())
 
 
 async def test_sigterm_releases_the_poll_lease_and_exits_zero(poll_lease_redis: Redis) -> None:
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
     child = subprocess.Popen(
         [sys.executable, "-c", _CHILD],
         cwd=_APP_DIR,
-        env={**os.environ, "REDIS_URL": redis_url},
+        env={**os.environ, "REDIS_URL": REDIS_URL},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )

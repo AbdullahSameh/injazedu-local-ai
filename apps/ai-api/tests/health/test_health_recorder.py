@@ -37,6 +37,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from tests.health.conftest import _ensure_schema_at_head
+from tests.support.redis_db import REDIS_URL
 
 OK, DEGRADED, DOWN = ComponentState.OK, ComponentState.DEGRADED, ComponentState.DOWN
 INTERVAL_S = 30
@@ -365,7 +366,7 @@ async def test_the_app_runs_one_recorder_from_start_to_stop_unless_it_is_off(
 ) -> None:
     # The first round comes after 30 s, so this app reaches neither address.
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai")
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
     monkeypatch.delenv("HEALTH_RECORD_INTERVAL_S", raising=False)
     if value is not None:
         monkeypatch.setenv("HEALTH_RECORD_INTERVAL_S", value)

@@ -22,9 +22,9 @@ from dramatiq.brokers.redis import RedisBroker
 from sqlalchemy import Row
 
 from tests.communication.conftest import World, role_url
-from tests.scheduling.conftest import redis_url
 from tests.support import channel_rows
 from tests.support.fake_channel import business_of
+from tests.support.redis_db import REDIS_URL
 from tests.support.scripted_meta import example
 
 
@@ -118,7 +118,7 @@ def test_the_apps_of_one_organisation_take_one_turn(world: World, second: World)
 
 @pytest.fixture
 def broker(monkeypatch: pytest.MonkeyPatch) -> Iterator[RedisBroker]:
-    before, own = dramatiq.get_broker(), RedisBroker(url=redis_url(), namespace="cm-m2-upkeep")
+    before, own = dramatiq.get_broker(), RedisBroker(url=REDIS_URL, namespace="cm-m2-upkeep")
     dramatiq.set_broker(own)
     own.declare_actor(channels.channel_upkeep)
     monkeypatch.setattr(channels.channel_upkeep, "broker", own)

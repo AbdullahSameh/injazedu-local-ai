@@ -16,9 +16,11 @@ from app.application.probes.worker import processes_by_queue
 from app.infrastructure.queue import DECLARED_QUEUES, HeartbeatMiddleware
 from redis.asyncio import Redis
 
+from tests.support.redis_db import REDIS_URL
+
 
 def _middleware() -> HeartbeatMiddleware:
-    return HeartbeatMiddleware("redis://localhost:6379/0", interval_s=5, ttl_s=15)
+    return HeartbeatMiddleware(REDIS_URL, interval_s=5, ttl_s=15)
 
 
 def _boot(middleware: HeartbeatMiddleware, whitelist: set[str] | None) -> None:

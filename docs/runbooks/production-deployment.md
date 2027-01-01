@@ -7,9 +7,9 @@ nginx and certbot. Only LLM inference may later move to a GPU host (§10).
 - **Development is unchanged:** `.env.example`, `make up` on the Mac, Ollama native. This runbook is
   production only.
 
-> **Never on production:** `make check`, `make test-db-reset`, `make migrate-down`,
+> **Never on production:** `make check`, `make test`, `make test-php`, `make test-db-reset`, `make migrate-down`,
 > `make down-hard`, `php artisan db:seed`, `docker compose down -v`, `docker system prune --volumes`
-> (§12). The Makefile and `scripts/check.sh` refuse the first four where `.env` has
+> (§12). The Makefile and `scripts/check.sh` refuse the first six where `.env` has
 > `DEPLOYMENT_ENV=production`.
 
 ## 1. Architecture
@@ -592,7 +592,7 @@ scripts/prod/dc --profile tools run --rm migrate python -m app.scripts.attention
 
 | Command | Why |
 |---|---|
-| `make check`, `make test-db-reset` | The suite starts its own worker on localhost Redis and resets a test schema. Production has no test database; run the suite on the Mac. *(refused)* |
+| `make check`, `make test`, `make test-php`, `make test-db-reset` | The suite starts its own worker on localhost Redis and resets a test schema. Production has no test database; run the suite on the Mac. *(refused)* |
 | `make migrate-down` | Downgrades drop tables. Use a dump instead (§9). *(refused)* |
 | `make down-hard`, `docker compose down -v`, `docker volume rm`, `docker system prune --volumes` | Delete the volumes: the database, the queue, the models, the panel's storage. *(`make down-hard` refused)* |
 | `php artisan db:seed` | Creates `test@example.com` / `password` as a panel operator |

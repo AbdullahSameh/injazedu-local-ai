@@ -10,7 +10,6 @@ scopes every key to this test run's namespace so concurrent test runs never coll
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 
 import pytest
@@ -18,11 +17,11 @@ from app.application.gateway.errors import ModelTimeoutError
 from app.application.gateway.lanes import Lane
 from redis.asyncio import Redis
 
-_REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+from tests.support.redis_db import REDIS_URL
 
 
 def _new_client() -> Redis:
-    return Redis.from_url(_REDIS_URL, decode_responses=True)
+    return Redis.from_url(REDIS_URL, decode_responses=True)
 
 
 def _lane(redis: Redis, namespace: str, name: str = "llm", **overrides: object) -> Lane:

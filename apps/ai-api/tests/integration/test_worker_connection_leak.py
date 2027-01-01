@@ -22,6 +22,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
 
+from tests.support.redis_db import REDIS_URL
+
 _RUNS = 25
 
 _COUNT_BACKENDS = sa.text(
@@ -45,7 +47,7 @@ def monitor() -> Iterator[Engine]:
 def worker_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Point `load_settings()` (which every actor calls) at the test database."""
     monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
 
 
 def _backends(monitor: Engine) -> int:

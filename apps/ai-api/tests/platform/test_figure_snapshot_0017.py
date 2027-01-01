@@ -26,6 +26,7 @@ from tests.retention.conftest import role_engine as role_engine
 from tests.retention.conftest import seed_update as seed_update
 from tests.retention.test_figure_snapshot import figure_chat as figure_chat
 from tests.support.figure_snapshot import snapshot
+from tests.support.redis_db import REDIS_URL
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ async def test_the_figures_are_identical_across_0017(
     assert _state(migrator_engine) == ("0016", False)
     settings = Settings(
         DATABASE_URL=role_engine("ai_app").url.render_as_string(hide_password=False),
-        REDIS_URL="redis://localhost:6379/0",
+        REDIS_URL=REDIS_URL,
     )
     async with worker_session_factory(settings) as factory:
         before = await snapshot(factory, **scope)

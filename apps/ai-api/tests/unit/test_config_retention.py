@@ -9,7 +9,7 @@ BUDGETS = ("RETENTION_BATCH_SIZE", "RETENTION_MAX_BATCHES_PER_RUN")
 @pytest.fixture(autouse=True)
 def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://localhost/injaz_ai_test")
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/1")
     for variable in BUDGETS:
         monkeypatch.delenv(variable, raising=False)
 

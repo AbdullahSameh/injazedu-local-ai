@@ -26,8 +26,8 @@ from app.workers.tasks import channels
 from dramatiq.brokers.redis import RedisBroker
 
 from tests.communication.conftest import CREDENTIALS, World, role_url
-from tests.scheduling.conftest import redis_url
 from tests.support.fake_channel import delivery, message, status
+from tests.support.redis_db import REDIS_URL
 
 NAMESPACE = "cm-m1-recovery"
 # Amended by CM-M2 (2026-12-30): every task of the module, so that none reaches development's Redis.
@@ -57,14 +57,14 @@ class Running:
 @pytest.fixture
 def running(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Running]:
     before = dramatiq.get_broker()
-    broker = RedisBroker(url=redis_url(), namespace=NAMESPACE)
+    broker = RedisBroker(url=REDIS_URL, namespace=NAMESPACE)
     dramatiq.set_broker(broker)
     for actor in ACTORS:
         monkeypatch.setattr(actor, "broker", broker)
         broker.declare_actor(actor)
     settings = Settings(
         DATABASE_URL=role_url("ai_app").render_as_string(hide_password=False),
-        REDIS_URL=redis_url(),
+        REDIS_URL=REDIS_URL,
     )
     monkeypatch.setattr(channels, "load_settings", lambda: settings)
     monkeypatch.setattr(channels, "CHANNELS", world.channels)

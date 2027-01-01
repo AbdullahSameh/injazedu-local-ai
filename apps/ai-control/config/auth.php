@@ -114,4 +114,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | The Shortest Time of a Sign-in Attempt
+    |--------------------------------------------------------------------------
+    |
+    | In microseconds. Every attempt takes at least this long, so that nobody
+    | learns from the time whether an account exists. Laravel's own default.
+    | Only the tests set it to 0 (phpunit.xml); never do it on a server.
+    |
+    */
+
+    'timebox_duration' => (int) env('AUTH_TIMEBOX_DURATION', 200000),
+
 ];

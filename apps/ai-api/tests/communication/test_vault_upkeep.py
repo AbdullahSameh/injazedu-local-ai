@@ -18,9 +18,9 @@ from sqlalchemy import Connection, text
 
 from tests.communication.conftest import ONE, World, role_url
 from tests.communication.test_no_text_in_logs import lines as lines
-from tests.scheduling.conftest import redis_url
 from tests.support import channel_rows
 from tests.support.channel_rows import TestKey
+from tests.support.redis_db import REDIS_URL
 
 VALUE = "planted-value"
 WORKER = TestKey("worker")
@@ -124,7 +124,7 @@ def test_a_new_key_counts_without_a_restart(world: World, tmp_path: Path) -> Non
 
 @pytest.fixture
 def broker(monkeypatch: pytest.MonkeyPatch) -> Iterator[RedisBroker]:
-    before, own = dramatiq.get_broker(), RedisBroker(url=redis_url(), namespace="pf-m4b-upkeep")
+    before, own = dramatiq.get_broker(), RedisBroker(url=REDIS_URL, namespace="pf-m4b-upkeep")
     dramatiq.set_broker(own)
     own.declare_actor(channels.vault_upkeep)
     monkeypatch.setattr(channels.vault_upkeep, "broker", own)

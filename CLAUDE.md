@@ -3,20 +3,22 @@ Active feature: **CM-M3 — The unified inbox** (`specs/024-cm-m3-unified-inbox/
 `cm-m2/whatsapp-channel`; only the operator commits). Step 7 of the platform order (master plan §4.7, §4.9): CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), CM-M8a (notifications and campaigns, for any
 company), PF-M5, then a second organisation (Labbik).
 
-> **Status (2027-01-01): spec, plan and tasks are approved. Groups 1 to 6 are built (T1701–T1722, T1724–T1728; `research.md` §8). Next: group 7.**
+> **Status (2027-01-01): spec, plan and tasks are approved. Groups 1 to 7 are built (T1701–T1730; `research.md` §8). Next: group 8.**
 > - **`0023` is whole, and development is at it.** It is deployed nowhere, so it may still be changed: then empty the test database (`pytest tests/integration/test_migrations.py`), and take development down to `0022` with the old image first.
 > - **A stop that the customer made ends only by a later message of theirs** (D-CM-115). `contact_consent_history` says who stopped and how; `contact_consent_state` is its last line.
 > - **Every act of the inbox runs through `InboxRules`** (lock, permissions now, whose it is). A Livewire part asks for its permission itself and stands in `AccessMap::PARTS`.
 > - **No error text of the database reaches a log, in the whole panel** (`DatabaseError`, D-CM-118): it holds what somebody typed.
-> - **After a run of pytest by hand, the PHP tests need their seeds back** (`scripts/check.sh`, "seeding the synthetic tenants"). Run them once without a change first.
+> - **One area: `make test PATHS=tests/platform` and `make test-php FILTER=Inbox`.** Each run makes its databases fresh, so none depends on the run before. `make check` runs Python and PHP in four processes each.
+> - **A test takes its Redis address from `tests/support/redis_db.py`** and its database from `TEST_DATABASE_URL`, never a fixed one. Redis database 0 is development's and is refused.
 > - **A PHP test that plants many rows counts them** (`test_count`, as `manyTalks()` does): Postgres may believe that the tables are empty, and then a query does not end (F197).
 > - **Built group by group** (`tasks.md`, "Groups", 1 to 15), so that a session's limit never ends it in the middle. Build only the group that the operator names, end it with `make check` green, tick its boxes, write the evidence into
 >   `research.md` §8, bring this line up to date, and stop.
-> - CM-M2 has an open PR and is not merged or deployed yet. A fix from its phone tests is taken over into this branch first; revision `0023` stands on `0022`.
+> - **The open tests of groups 7 to 15 were cut** (operator, 2027-01-01): `tasks.md` names the reason of each. No drill on the server; a short smoke and the pilot's real times instead (D-CM-131, D-CM-132).
+> - CM-M2 is merged into `main` (`b4bcdd0`, PR #39) and not deployed yet. A fix from its phone tests is taken over into this branch first; revision `0023` stands on `0022`.
 
 Read first for CM-M3:
 - `spec.md`: FR-1601…FR-1657, SC-1601…SC-1613, EC-1…EC-14. The plan of record is the communication plan's §8 and §15 CM-M3.
-- `plan.md` (seven steps, one deploy), `research.md` (F166–F197, D-CM-83…D-CM-130), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
+- `plan.md` (seven steps, one deploy), `research.md` (F166–F197, D-CM-83…D-CM-135), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
 - `contracts/inbox-page.md` (P, F, C, E, K, M, Q, H, W, N, L), with every English and Arabic string, `contracts/working-together.md` (H, S, T, G, Z, C, Q, O, R, N, L), `contracts/files.md` (V, R, M, U, N, L) and
   `contracts/news-and-load.md` (Q, J, X, D, G, N, L).
 
@@ -25,11 +27,12 @@ In one line: **a team reads and answers WhatsApp messages on one page; one perso
 - **`reply_to_conversation` takes and stores in one step;** `ReplyService` is its only caller in PHP.
 - **The panel's login may do one thing to a reply:** "waiting" → "cancelled", held by a trigger.
 - **The page asks `/inbox/news` every 4 seconds** and draws only what changed. What is typed stays in the browser.
+- **An act of the page** is a method of `InboxConversation` that calls `InboxService` and answers `{why, says, goesTo}`. The script keeps the text and the number of its request until `why` is null.
 - **A file is what its first bytes say.** Opening a marked document is recorded before its first byte.
 
 Previous active feature: **CM-M2 — WhatsApp, for real** (`specs/023-cm-m2-whatsapp-channel/`), branch `cm-m2/whatsapp-channel`.
 
-> **Status (2026-12-31): built, and tried in development with Meta's test number; committed as `fb81701` on its branch, not merged or deployed.** Open: a phone that was silent for a day (T1557), the stops with a phone (T1611) and
+> **Status (2026-12-31): built, and tried in development with Meta's test number; merged as `b4bcdd0` (PR #39, 2027-01-01), not deployed.** Open: a phone that was silent for a day (T1557), the stops with a phone (T1611) and
 > the operator's steps (T1603–T1609). The independent review (T1601) is done, §10.13. Evidence is in `research.md` §10. The Meta app "Communication Lab Dev" and its WhatsApp account in development are real: never delete them.
 > - **An app must be published in Meta,** or no message of a phone arrives. A business that is only not verified blocks nothing (D-CM-77).
 > - **The drill of PF-M4b passed on 2026-12-31,** so our own rule no longer holds back a real app secret in production. It is entered after the deploy of CM-M2 (T1609).
@@ -677,6 +680,13 @@ and incident pages.
 Project-wide, always: `.specify/memory/constitution.md`. Its non-negotiables in one line —
 `injazedu/` is read-only, Git actions belong to the operator, and no test may touch a database
 whose name lacks `_test`.
+
+**Which tests we write** (constitution I, decided by the operator on 2027-01-01, for every spec, plan and task):
+- Only for: security, privacy, permissions and the separation of organisations; message integrity; data integrity; external API contracts; a real bug; critical business logic and core workflows. A test task names its reason.
+- Not for every requirement or contract clause, wording, trivial UI or framework behaviour, and not for what another test already proves. Faults are planted for serious risks only.
+- More than about 30 seconds more in `make check` for one milestone: review its tests. It is no hard limit.
+- While working, run only the area that changes; run `make check` once at the end of a group.
+- No existing test is deleted without the operator's yes. The speed of the suite is side work: `docs/plan/side/test-issue.md` (P1, P4, P6 and D2 are done; D3 waits for the operator).
 
 Broader context: `docs/plan/core/final-injazedu-local-ai-code-agent-implementation-plan.md`.
 <!-- SPECKIT END -->

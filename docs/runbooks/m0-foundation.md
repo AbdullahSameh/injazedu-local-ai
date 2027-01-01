@@ -51,7 +51,9 @@ green check without a relaunch is misleading.
 | `make migrate` / `make migrate-down` | Alembic to head / back one revision, via the one-shot `migrate` container |
 | `make seed-admin` | Creates or updates the panel account from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (idempotent by email) |
 | `make psql` | Opens `psql` **inside** the postgres container — the host client is version 14 against a server 16 |
-| `make check` | Quality gate: ruff, mypy, pytest, the PHP feature test, a secret scan — offline, under 3 minutes |
+| `make check` | Quality gate: ruff, mypy, pytest, the PHP feature test, a secret scan — offline, about 4 minutes, in four processes |
+| `make test PATHS=tests/platform` | The Python tests of one area, the way `make check` runs them |
+| `make test-php FILTER=Inbox` | The panel's tests whose name has the word; without `FILTER` all of them |
 | `make test-db-reset` | Recreates `injaz_ai_test` from migrations; refuses any name lacking `_test` |
 | `make mem-report` | `docker stats` per service and total, against the 5 GB budget |
 | `make logs` | Tails all service logs |
@@ -75,9 +77,12 @@ Most of these back a `make` target directly rather than being run standalone.
 | `check_ollama_env.sh` | `make doctor` | Reports the 4 Ollama `launchctl` variables and prints the exact `setenv` fix for any unset one |
 | `mem_report.sh` | `make mem-report` | `docker stats` per running service plus total, against the 5 GB budget; errors if nothing is running |
 | `scan_secrets.sh` | `make check` | Scans git-tracked files for credential-shaped values (`.env` itself is gitignored, so this catches an accidental force-add or a pasted secret) |
+| `test.sh` | `make check`, `make test`, `make test-php` | Runs the tests, all of them in four processes or one area in one |
+| `test_databases.sh` | `test.sh` | Makes the test databases fresh before each run: `injaz_ai_test_gw0`…`_gw3` for pytest, `injaz_ai_test` and `_php1`…`_php4` for the panel |
+| `test_env.sh` | the scripts of the tests | Their settings, and the refusals: production, a database without `_test`, development's Redis database |
 | `test_db_reset.sh` | `make test-db-reset` | Recreates `injaz_ai_test` from migrations; refuses to run against any database name lacking `_test` |
 
-`check.sh` and `test_db_reset.sh` read connection variables from `.env`/`.env.testing` but let an
+The scripts of the tests read connection variables from `.env`/`.env.testing` but let an
 already-exported value win — that's what lets `TEST_DATABASE_URL=... make check` prove the
 `_test` guard aborts (SC-010).
 

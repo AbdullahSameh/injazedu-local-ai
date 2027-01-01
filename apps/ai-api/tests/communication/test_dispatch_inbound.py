@@ -22,8 +22,8 @@ from app.workers.tasks import channels
 from dramatiq.brokers.redis import RedisBroker
 
 from tests.communication.conftest import World
-from tests.scheduling.conftest import redis_url
 from tests.support.fake_channel import FakeChannel, business_of, deliveries, delivery, message
+from tests.support.redis_db import REDIS_URL
 
 
 def _event(world: World, *accounts: str) -> int:
@@ -304,7 +304,7 @@ def test_a_broken_adapter_stops_only_its_own_delivery(
 def broker(monkeypatch: pytest.MonkeyPatch) -> Iterator[RedisBroker]:
     """A broker of its own namespace, so development's worker never sees these tasks."""
     before = dramatiq.get_broker()
-    own = RedisBroker(url=redis_url(), namespace="cm-m1-test")
+    own = RedisBroker(url=REDIS_URL, namespace="cm-m1-test")
     dramatiq.set_broker(own)
     monkeypatch.setattr(channels, "WAITING_MARK", "cm-m1-test:waiting")
     monkeypatch.setattr(channels.dispatch_channel_work, "broker", own)

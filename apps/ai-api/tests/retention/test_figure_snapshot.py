@@ -15,6 +15,7 @@ from sqlalchemy import Engine, text
 
 from tests.retention.conftest import SeedUpdate, dry_counts
 from tests.support.figure_snapshot import snapshot
+from tests.support.redis_db import REDIS_URL
 
 PAYLOADS = "telegram_update_payloads"
 
@@ -170,7 +171,7 @@ async def test_figures_survive_a_committed_purge(
     scope, reactions = figure_chat
     settings = Settings(
         DATABASE_URL=role_engine("ai_app").url.render_as_string(hide_password=False),
-        REDIS_URL="redis://localhost:6379/0",
+        REDIS_URL=REDIS_URL,
     )
     async with worker_session_factory(settings) as factory:
         before = await snapshot(factory, **scope)

@@ -17,6 +17,8 @@ from app.providers.telegram.models import BotIdentity, ChatMemberStatus, Webhook
 from app.scripts.tg_doctor import _run
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.support.redis_db import REDIS_URL
+
 
 class _StubProvider:
     def __init__(
@@ -66,7 +68,7 @@ def _settings(*, token: str | None) -> Settings:
     # scan_secrets.sh), which only inspects the KEY at the *start* of a line.
     return Settings(
         DATABASE_URL="postgresql+psycopg://x:x@localhost/x",
-        REDIS_URL="redis://localhost:6379/0", TELEGRAM_BOT_TOKEN=token,
+        REDIS_URL=REDIS_URL, TELEGRAM_BOT_TOKEN=token,
     )
 
 

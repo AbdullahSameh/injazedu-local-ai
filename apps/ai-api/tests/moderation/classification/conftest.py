@@ -83,6 +83,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from tests.support.redis_db import REDIS_URL
+
 _APP_DIR = Path(__file__).resolve().parents[3]
 
 _MODERATION_PROFILE_NAME = "cls-test-moderation-active"
@@ -679,8 +681,7 @@ async def classification_redis(classification_redis_namespace: str) -> AsyncIter
     """A real Redis client, scoped to keys under this run's namespace, cleaned up on teardown —
     mirrors `tests/gateway/conftest.py`'s `gateway_redis`, for `classify_one`'s `claim()` lock
     (`ai:mod:classify:msg:*`, T034)."""
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    client: Redis = Redis.from_url(redis_url, decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     try:
         yield client
     finally:
@@ -769,7 +770,6 @@ async def scripted_gateway(
     `fail_with`, the gateway tests' lane and breaker wiring (namespaced per call so concurrent
     tests never collide), a real `AccountingWriter` on the test session factory, and
     `max_retries=0` (a cut-off answer's retry is the task's job, US3 — research Finding 6)."""
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
     opened_clients: list[Redis] = []
 
     def _build(
@@ -789,7 +789,7 @@ async def scripted_gateway(
             return _RecordingProvider(fake, provider_calls)  # type: ignore[return-value]
 
         namespace = f"test-{uuid.uuid4().hex[:12]}"
-        redis: Redis = Redis.from_url(redis_url, decode_responses=True)
+        redis: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
         opened_clients.append(redis)
 
         registry = ProfileRegistry(classification_session_factory)

@@ -32,6 +32,10 @@ class TestDatabaseGuardTest extends TestCase
             'the runtime database' => ['injaz_ai'],
             'another _test database' => ['other_test'],
             'a longer name' => ['injaz_ai_test2'],
+            'a fifth copy' => ['injaz_ai_test_php5'],
+            'a copy with a longer number' => ['injaz_ai_test_php10'],
+            'a copy without a number' => ['injaz_ai_test_php'],
+            'a database of pytest' => ['injaz_ai_test_gw1'],
             'a different case' => ['INJAZ_AI_TEST'],
             'surrounding whitespace' => [' injaz_ai_test '],
             'an in-memory sqlite database' => [':memory:'],
@@ -39,8 +43,16 @@ class TestDatabaseGuardTest extends TestCase
         ];
     }
 
+    /** Operator decision, 2027-01-01: one copy for each of the four processes of a parallel run. */
+    public function test_its_four_copies_pass(): void
+    {
+        foreach ([1, 2, 3, 4] as $process) {
+            $this->assertNull(TestDatabaseGuard::check("injaz_ai_test_php{$process}", 'localhost', 'injaz_ai'));
+        }
+    }
+
     #[DataProvider('wrongNames')]
-    public function test_any_name_but_the_exact_one_is_refused(string $database): void
+    public function test_any_other_name_is_refused(string $database): void
     {
         $reason = TestDatabaseGuard::check($database, 'localhost', null);
 

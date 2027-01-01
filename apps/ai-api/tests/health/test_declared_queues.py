@@ -13,6 +13,8 @@ import dramatiq
 import pytest
 from app.infrastructure.queue import DECLARED_QUEUES
 
+from tests.support.redis_db import REDIS_URL
+
 _SUFFIXES = (".DQ", ".XQ")  # Dramatiq's delay and dead-letter companions of a queue.
 
 
@@ -40,7 +42,7 @@ def _every_actor_queue() -> set[str]:
 @pytest.fixture
 def worker_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai")
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
 
 
 def test_the_worker_brokers_declared_queues_are_all_listed(worker_env: None) -> None:

@@ -38,6 +38,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from tests.support.redis_db import REDIS_URL
+
 _APP_DIR = Path(__file__).resolve().parents[3]
 
 
@@ -301,8 +303,7 @@ async def tick_lease_redis() -> AsyncIterator[Redis]:
     """A real Redis client for `tick_lease` / `_poll_once` tests (TG-M3, T062, T066,
     D-TG-86) — same shape as `poll_lease_redis`, its own key (`ai:tg:tick:lease`), deleted
     before *and* after each test so a prior run's admitted lease never leaks into the next."""
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    client: Redis = Redis.from_url(redis_url, decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     await client.delete("ai:tg:tick:lease")
     try:
         yield client
@@ -320,8 +321,7 @@ async def poll_lease_redis() -> AsyncIterator[Redis]:
     deletes it before *and* after each test instead, guarding against a prior crashed run leaving
     it set as well as leaving one behind for the next.
     """
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    client: Redis = Redis.from_url(redis_url, decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     await client.delete("ai:tg:poll:lease")
     try:
         yield client

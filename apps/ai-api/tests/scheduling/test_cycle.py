@@ -33,7 +33,7 @@ from app.application.scheduling.lease import (
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from tests.scheduling.conftest import redis_url
+from tests.support.redis_db import REDIS_URL
 
 INTERVAL_S = 0.2
 CYCLE_S = 0.05
@@ -72,7 +72,7 @@ async def test_two_instances_dispatch_each_job_once_in_each_of_30_windows(
         JobSpec("sweep", INTERVAL_S, lambda: sends.append("sweep")),
     )
     a, b = SchedulerState(token="a"), SchedulerState(token="b")
-    async with Redis.from_url(redis_url(), decode_responses=True) as other:
+    async with Redis.from_url(REDIS_URL, decode_responses=True) as other:
         for k in range(100, 130):
             sends.clear()
             # Advance both clocks together, half a cycle off the boundary. This avoids
@@ -134,7 +134,7 @@ async def test_a_standby_takes_over_within_ttl_plus_cycle(
     sends: list[str] = []
     first = (JobSpec("tick", 60, lambda: sends.append("a")),)
     second = (JobSpec("tick", 60, lambda: sends.append("b")),)
-    async with Redis.from_url(redis_url(), decode_responses=True) as other:
+    async with Redis.from_url(REDIS_URL, decode_responses=True) as other:
         a = await _cycle(sched_redis, SchedulerState(token="a"), first, sched_prefix)
         assert a.role is Role.HOLDER
         b = await _cycle(other, SchedulerState(token="b"), second, sched_prefix)

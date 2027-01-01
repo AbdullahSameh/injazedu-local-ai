@@ -1,8 +1,11 @@
 <!--
 Sync Impact Report
 ==================
-Version change: (template, unversioned) → 1.0.0
-Rationale: First ratification. All template placeholders replaced with concrete,
+Version change: 1.0.0 → 1.1.0 (2027-01-01, decided by the operator)
+Rationale: Principle I was not applied as meant. It now lists the six reasons for a test, and
+what gets none. Gate question 1 asks for the reason of each test. Both templates follow.
+
+Version 1.0.0: first ratification. All template placeholders replaced with concrete,
 enforceable rules for the InjazEdu Local AI project.
 
 Principles defined (5):
@@ -24,8 +27,8 @@ Template consistency:
      ("[Gates determined based on constitution file]"); the gate list in
      "Development Workflow" below is what plans must instantiate. No edit required.
   ✅ .specify/templates/spec-template.md — no constitution-specific slots. No edit required.
-  ✅ .specify/templates/tasks-template.md — task categories already allow
-     risk-proportional test tasks. No edit required.
+  ✅ .specify/templates/tasks-template.md — its line about tests names Principle I (1.1.0).
+  ✅ .specify/templates/plan-template.md — its gate asks for the reason of each test (1.1.0).
   ✅ .specify/extensions.yml — Git auto-commit hooks remain registered but are
      operator-triggered only; see Principle IV.
   ⚠ CLAUDE.md / AGENTS.md — currently contain only the Spec Kit stub. Consider adding a
@@ -48,24 +51,33 @@ reviewer can check mechanically.
 
 ### I. Risk-Proportional Testing
 
-Automated tests are required only for behavior that is important, high-risk, or
-business-critical. Tests are NOT required for trivial CRUD, framework behavior,
-simple wiring, or low-risk implementation details.
+An automated test is required only for:
 
-Write focused tests that protect:
+1. **Security, privacy, permissions and the separation of organisations.**
+2. **Message integrity:** a message is never sent twice, lost, or sent against a stop.
+3. **Data integrity and the prevention of data loss:** migrations, purges, two people at once.
+4. **External API contracts:** what another system sends us, and what we answer.
+5. **Regression of a real bug.**
+6. **Critical business logic and core workflows.**
 
-- Contracts and public interfaces (HTTP APIs, job payloads, model gateway boundaries)
-- Textbook parsing and structure recovery
-- AI pipeline behavior (prompting, schema validation, generation output shape)
-- Validation and business rules
-- Publishing and approval flows
-- Security and authorization
-- Idempotency and retry safety
-- Data integrity and migrations that transform data
+Rules:
 
-**Rationale:** Exam content is human-approved before publish, so the value of a test
-lies in protecting the pipeline that produces and gates that content — not in
-re-testing Laravel.
+- No automated test for every requirement or contract clause, and none for trivial UI
+  behavior, wording, framework behavior, simple wiring, tools that run once, or low-risk
+  implementation details. Look at those in the smoke test.
+- No duplicate test. What one layer already proves is not proved again in another one.
+- Faults are planted to check the tests ("mutation testing") only for reasons 1 to 3, and
+  only where a wrong result would be serious.
+- Each test task names its reason (1 to 6). A task without one is not written.
+- If a milestone adds more than about **30 seconds** to `make check`, its tests are reviewed.
+  This is a threshold for a review, never a limit that keeps out a necessary test.
+- While working, run only the tests of the area that changes. Run `make check` once at the
+  end of a group of tasks.
+
+**Rationale:** A test has to protect something whose failure would hurt. Every other test
+costs time at each run and work at each change, and protects nothing. Until 2027-01-01 most
+contract clauses got a test, and the suite doubled in two weeks
+(`docs/plan/side/test-issue.md`).
 
 ### II. Test Database Isolation (NON-NEGOTIABLE)
 
@@ -151,8 +163,8 @@ spec are reviewable; opportunistic ones are not.
 
 Every plan's **Constitution Check** gate MUST answer these five questions:
 
-1. Which behaviors here are high-risk enough to need tests, and which are explicitly
-   exempt under Principle I?
+1. Which tests are written, and which of the six reasons of Principle I does each one have?
+   What is exempt, and what is already proved by an existing test?
 2. Do any tests touch a database — and is the `_test` database wired through the
    testing environment (Principle II)?
 3. Does anything in this work require writing inside `injazedu/`? If yes, it is
@@ -184,4 +196,4 @@ Report comment at the top.
 agent must self-check against these principles before reporting a task complete, and
 must say so plainly when it has not.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-02 | **Last Amended**: 2026-09-02
+**Version**: 1.1.0 | **Ratified**: 2026-09-02 | **Last Amended**: 2027-01-01

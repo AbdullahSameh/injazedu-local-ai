@@ -26,7 +26,7 @@ from app.application.scheduling.lease import lease_key
 from dramatiq.brokers.stub import StubBroker
 from redis.asyncio import Redis
 
-from tests.scheduling.conftest import redis_url
+from tests.support.redis_db import REDIS_URL
 
 _APP_DIR = Path(__file__).resolve().parents[2]
 
@@ -35,6 +35,7 @@ import asyncio, os
 from redis.asyncio import Redis
 from app.application.scheduling.cycle import run_forever
 from app.scheduler_main import _stop_on_sigterm
+from tests.support.redis_db import REDIS_URL
 
 async def main():
     redis = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
@@ -70,7 +71,7 @@ async def test_sigterm_releases_the_lease_and_exits_zero(
     child = subprocess.Popen(
         [sys.executable, "-c", _CHILD],
         cwd=_APP_DIR,
-        env={**os.environ, "REDIS_URL": redis_url(), "SCHED_PREFIX": sched_prefix},
+        env={**os.environ, "REDIS_URL": REDIS_URL, "SCHED_PREFIX": sched_prefix},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -98,7 +99,7 @@ def _settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in (*_SCHEDULER_VARS, "TELEGRAM_BOT_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai")
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
 
 
 def _isolate_process_globals(monkeypatch: pytest.MonkeyPatch) -> list[Any]:

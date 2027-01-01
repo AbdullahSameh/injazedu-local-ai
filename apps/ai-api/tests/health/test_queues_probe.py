@@ -19,7 +19,7 @@ from app.application.probes import queues as queues_probe
 from dramatiq.brokers.redis import RedisBroker
 from redis.asyncio import Redis
 
-from tests.health.conftest import redis_url
+from tests.support.redis_db import REDIS_URL
 
 QUEUES = ("default", "moderation_attention", "moderation_classify")
 
@@ -28,7 +28,7 @@ QUEUES = ("default", "moderation_attention", "moderation_classify")
 def broker(health_prefix: str) -> Iterator[RedisBroker]:
     """A broker of its own under the test's namespace. It is never made the global broker, so no
     other test's actors are affected. `health_redis`'s teardown deletes its keys."""
-    test_broker = RedisBroker(url=redis_url(), namespace=health_prefix)  # type: ignore[no-untyped-call]
+    test_broker = RedisBroker(url=REDIS_URL, namespace=health_prefix)  # type: ignore[no-untyped-call]
     for queue in QUEUES:
         test_broker.declare_queue(queue)
     try:

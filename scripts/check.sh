@@ -4,34 +4,11 @@
 # Must pass with Ollama quit and no network egress (FR-026, SC-009) — everything here is either
 # static analysis or talks to the local Postgres/Redis containers `make up` already started.
 #
-# Each connection variable falls back to its value in .env / .env.testing, but an already-exported
-# value (e.g. `TEST_DATABASE_URL=... make check`, used to prove the guard aborts — SC-010) always
-# wins. Never unconditionally re-source the file over an operator's explicit override.
+# Its settings are in scripts/test_env.sh.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# Never on production: the suite starts its own Dramatiq worker on localhost Redis and resets a test
-# schema (docs/runbooks/production-deployment.md §12).
-if grep -qs '^DEPLOYMENT_ENV=production' .env; then
-  echo "check.sh: refused on production (.env has DEPLOYMENT_ENV=production)" >&2
-  exit 1
-fi
-
-_from_file() {
-  local var="$1" file="$2"
-  grep "^${var}=" "$file" 2>/dev/null | head -1 | cut -d= -f2-
-}
-
-: "${DATABASE_URL:=$(_from_file DATABASE_URL .env)}"
-# REDIS_URL in .env names the docker-compose service ("redis"), for the containers that share
-# its network — it does not resolve from the host running this script. pytest talks to the same
-# Redis over its published port instead (mirrors TEST_DATABASE_URL vs. DATABASE_URL, above).
-: "${REDIS_URL:=redis://localhost:6379/0}"
-: "${AI_APP_PASSWORD:=$(_from_file AI_APP_PASSWORD .env)}"
-: "${AI_CONTROL_PASSWORD:=$(_from_file AI_CONTROL_PASSWORD .env)}"
-: "${AI_INGRESS_PASSWORD:=$(_from_file AI_INGRESS_PASSWORD .env)}"
-: "${TEST_DATABASE_URL:=$(_from_file TEST_DATABASE_URL .env.testing)}"
-export DATABASE_URL REDIS_URL AI_APP_PASSWORD AI_CONTROL_PASSWORD AI_INGRESS_PASSWORD TEST_DATABASE_URL
+. scripts/test_env.sh
 
 echo "== ruff =="
 (cd apps/ai-api && uv run ruff check .)
@@ -72,6 +49,15 @@ if grep -rnE 'task: search result|title: none' --include='*.py' apps/ai-api/app 
   exit 1
 fi
 echo "  OK: no httpx/ollama/openai import and no task-prefix string outside app/providers/"
+
+# docs/plan/side/test-issue.md, P6: a test takes its Redis address from tests/support/redis_db.py. One
+# that names development's (database 0) itself gives its tasks to development's workers.
+if grep -rnE 'localhost:6379(/0|["'"'"'])' --include='*.py' apps/ai-api/tests \
+    | grep -v '^apps/ai-api/tests/unit/test_test_safety.py:'; then
+  echo "A test names development's Redis; use REDIS_URL of tests/support/redis_db.py." >&2
+  exit 1
+fi
+echo "  OK: no test names development's Redis"
 
 echo
 echo "== moderation domain boundary (contracts/domain-boundary.md) =="
@@ -138,35 +124,11 @@ echo "== mypy =="
 
 echo
 echo "== pytest (aborts here if TEST_DATABASE_URL is unsafe — Principle II) =="
-(cd apps/ai-api && uv run pytest)
-
-# test_migrations.py deliberately leaves the test database's schema empty at teardown (T033) — put
-# it back to head before the PHP feature test, which needs `users` to exist, runs against it.
-echo
-echo "== restoring the test schema for the PHP feature test =="
-(cd apps/ai-api && MIGRATOR_DATABASE_URL="$TEST_DATABASE_URL" uv run alembic upgrade head)
-
-# ai_control cannot insert or suspend tenants. Reuse both fixtures without new audit events.
-echo
-echo "== seeding the synthetic tenants for PHP =="
-(
-  cd apps/ai-api
-  export MIGRATOR_DATABASE_URL="$TEST_DATABASE_URL"
-  uv run python -m app.scripts.tenancy create-tenant --slug leakage-two --name "Leakage two" --synthetic
-  uv run python -m app.scripts.tenancy create-tenant --slug leakage-suspended --name "Leakage suspended" --synthetic
-  uv run python -m app.scripts.tenancy set-status --slug leakage-suspended --status suspended
-  # D-PF-60: only the migrator can seed a non-governance pair for PHP's agent switches.
-  uv run python -m tests.support.php_seed
-)
+scripts/test.sh python
 
 echo
 echo "== PHP feature test =="
-# The panel runs PHP 8.4 (Dockerfile, Dockerfile.prod); testing it on an older local PHP proves nothing.
-if ! php -r 'exit(PHP_VERSION_ID >= 80400 ? 0 : 1);'; then
-  echo "The panel needs PHP 8.4 or newer; \`php\` here is $(php -r 'echo PHP_VERSION;'). Put php@8.4 first on PATH." >&2
-  exit 1
-fi
-(cd apps/ai-control && vendor/bin/phpunit --testsuite=Feature)
+scripts/test.sh panel
 
 echo
 echo "== secret scan =="

@@ -2,7 +2,7 @@
 
 /*
  * PHPUnit bootstrap (PF-M1a, FR-625, D-PF-17): refuse the whole run, before any test, unless the panel's tests would
- * use exactly `injaz_ai_test` on a local host, and not the runtime database.
+ * use exactly `injaz_ai_test`, or its own copy in a parallel run, on a local host, and not the runtime database.
  *
  * The configuration is resolved the way a test resolves it: the same application, the `APP_ENV` phpunit.xml sets
  * (so `.env.testing` is read), any environment override, and a `DB_URL` merged as the database manager would merge
@@ -17,6 +17,14 @@ use Illuminate\Support\ConfigurationUrlParser;
 use Tests\Support\TestDatabaseGuard;
 
 require __DIR__.'/../vendor/autoload.php';
+
+// A parallel run (`vendor/bin/paratest`): in one shared database two tests lock each other (docs/plan/side/test-issue.md,
+// D2). Set before the configuration is read, and checked below like any other name.
+if (($process = getenv('TEST_TOKEN')) !== false) {
+    $copy = TestDatabaseGuard::REQUIRED_DATABASE."_php{$process}";
+    putenv("DB_DATABASE={$copy}");
+    $_ENV['DB_DATABASE'] = $_SERVER['DB_DATABASE'] = $copy;
+}
 
 (static function (): void {
     $app = require __DIR__.'/../bootstrap/app.php';

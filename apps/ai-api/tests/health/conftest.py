@@ -21,9 +21,7 @@ from redis.asyncio import Redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-
-def redis_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+from tests.support.redis_db import REDIS_URL
 
 
 @pytest.fixture
@@ -34,7 +32,7 @@ def health_prefix() -> str:
 @pytest_asyncio.fixture
 async def health_redis(health_prefix: str) -> AsyncIterator[Redis]:
     """Decodes responses, as `app.state.redis` does (`make_redis_client`)."""
-    client: Redis = Redis.from_url(redis_url(), decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     try:
         yield client
     finally:

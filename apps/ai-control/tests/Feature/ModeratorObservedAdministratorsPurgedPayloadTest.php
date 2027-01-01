@@ -14,7 +14,7 @@ class ModeratorObservedAdministratorsPurgedPayloadTest extends TestCase
 
     public function test_a_removed_membership_payload_contributes_no_administrator(): void
     {
-        $this->assertSame('injaz_ai_test', DB::connection()->getDatabaseName());
+        $this->assertStringStartsWith('injaz_ai_test', DB::connection()->getDatabaseName());
         $reader = new ReflectionMethod(ModeratorForm::class, 'observedAdministratorTgUserIds');
         $before = $reader->invoke(null);
         $botId = random_int(10_000_000, 2_000_000_000);

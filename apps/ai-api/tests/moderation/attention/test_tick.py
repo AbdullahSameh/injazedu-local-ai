@@ -14,7 +14,6 @@ and every ingest table already exists at revision `0005`'s head.
 
 from __future__ import annotations
 
-import os
 import random
 from collections.abc import AsyncIterator
 
@@ -31,6 +30,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.moderation.ingest.conftest import FakeTelegramTransport
+from tests.support.redis_db import REDIS_URL
 
 _TICK_LEASE_NAME = "ai:tg:tick:lease"
 
@@ -40,8 +40,7 @@ async def tick_redis() -> AsyncIterator[Redis]:
     """A real Redis client, isolated from `poll_lease_redis` by key — deleted before *and* after
     each test so a prior run's admitted lease never leaks into the next (mirrors
     `poll_lease_redis`, `tests/moderation/ingest/conftest.py`)."""
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    client: Redis = Redis.from_url(redis_url, decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     await client.delete(_TICK_LEASE_NAME)
     try:
         yield client
@@ -56,7 +55,7 @@ def _settings() -> Settings:
     # scanner's own heuristic.
     return Settings(
         DATABASE_URL="postgresql+psycopg://x:x@localhost/x",
-        REDIS_URL="redis://localhost:6379/0", TELEGRAM_BOT_TOKEN="t",
+        REDIS_URL=REDIS_URL, TELEGRAM_BOT_TOKEN="t",
     )
 
 

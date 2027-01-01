@@ -29,6 +29,8 @@ from app.application.probes import scheduler as scheduler_probe
 from app.application.probes import worker as worker_probe
 from httpx import ASGITransport, AsyncClient
 
+from tests.support.redis_db import REDIS_URL
+
 _ALL_COMPONENTS = {
     "database",
     "broker",
@@ -50,7 +52,7 @@ _ALL_COMPONENTS = {
 @pytest.fixture
 def app_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai")
-    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("REDIS_URL", REDIS_URL)
 
 
 def _ok(detail: str = "") -> ComponentReport:

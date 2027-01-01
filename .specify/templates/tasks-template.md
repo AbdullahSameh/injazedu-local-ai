@@ -8,7 +8,7 @@ description: "Task list template for feature implementation"
 **Input**: Design documents from `/specs/[###-feature-name]/`
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: The examples below include test tasks. Tests are OPTIONAL - only include them if explicitly requested in the feature specification.
+**Tests**: The examples below include test tasks. Include one ONLY for a reason of constitution I (security and separation, message integrity, data integrity, external contract, real bug, core workflow), and name the reason in the task. No test for every requirement or contract clause, and none for what an existing test already proves.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 

@@ -21,6 +21,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.moderation.ingest.conftest import RecordingSleep
+from tests.support.redis_db import REDIS_URL
 
 _STANDDOWN_COUNT = 5
 
@@ -31,7 +32,7 @@ def _settings() -> Settings:
     # scanner's own heuristic.
     return Settings(
         DATABASE_URL="postgresql+psycopg://x:x@localhost/x",
-        REDIS_URL="redis://localhost:6379/0", TELEGRAM_BOT_TOKEN="t",
+        REDIS_URL=REDIS_URL, TELEGRAM_BOT_TOKEN="t",
     )
 
 

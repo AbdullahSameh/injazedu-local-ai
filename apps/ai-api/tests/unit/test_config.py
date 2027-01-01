@@ -4,7 +4,7 @@ import pytest
 from app.infrastructure.config import load_settings
 
 VALID_DATABASE_URL = "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai"
-VALID_REDIS_URL = "redis://localhost:6379/0"
+VALID_REDIS_URL = "redis://localhost:6379/1"
 
 
 def _clear_ai_api_env(monkeypatch: pytest.MonkeyPatch) -> None:

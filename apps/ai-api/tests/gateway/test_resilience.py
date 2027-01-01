@@ -11,7 +11,6 @@ is a decision `Gateway._call` makes about *which* errors reach `record_failure`.
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -32,7 +31,7 @@ from app.providers.llm.base import Message, TextRequest, TextResponse, Usage
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-_REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+from tests.support.redis_db import REDIS_URL
 
 
 class _InstantLane:
@@ -238,7 +237,7 @@ async def test_deadline_is_not_reset_per_attempt() -> None:
 
 
 def _breaker(namespace: str, *, threshold: int = 3, open_s: int = 30) -> CircuitBreaker:
-    redis = Redis.from_url(_REDIS_URL, decode_responses=True)
+    redis = Redis.from_url(REDIS_URL, decode_responses=True)
     return CircuitBreaker(
         redis, threshold=threshold, open_s=open_s, key_prefix=f"ai:gw:{namespace}:breaker"
     )

@@ -1,9 +1,8 @@
 """Fixtures for the diagnostics integration tests (T041, T042, T045).
 
-Runs against a real Redis (REDIS_URL, not test-namespaced — the keys are ephemeral and
-self-contained, so Principle II's `_test` guard applies only to Postgres) and a real, separate
-`dramatiq` worker process, proving FR-016's "separate process" requirement for real rather than
-mocking it away.
+Runs against a real Redis (the tests' own database, `tests/support/redis_db.py`) and a real,
+separate `dramatiq` worker process, proving FR-016's "separate process" requirement for real rather
+than mocking it away.
 """
 
 from __future__ import annotations
@@ -19,11 +18,13 @@ import pytest
 import redis
 from httpx import ASGITransport, AsyncClient
 
+from tests.support.redis_db import REDIS_URL
+
 APP_DIR = Path(__file__).resolve().parents[2]
 
 WORKER_ENV = {
     **os.environ,
-    "REDIS_URL": "redis://localhost:6379/0",
+    "REDIS_URL": REDIS_URL,
     "DATABASE_URL": "postgresql+psycopg://ai_app:x@localhost:5432/injaz_ai",
 }
 

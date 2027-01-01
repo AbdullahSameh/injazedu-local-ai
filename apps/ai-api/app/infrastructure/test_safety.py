@@ -6,9 +6,12 @@ misconfigured database (research D-21).
 
 from __future__ import annotations
 
+from redis.connection import parse_url
 from sqlalchemy.engine import make_url
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", None}
+# Development's services use this one (`REDIS_URL` in .env). An address without a number means it.
+_DEVELOPMENTS_REDIS_DATABASE = 0
 
 
 def check_test_database_url(test_database_url: str | None, database_url: str | None) -> str | None:
@@ -30,5 +33,24 @@ def check_test_database_url(test_database_url: str | None, database_url: str | N
 
     if test_url.host not in _LOCAL_HOSTS:
         return f'host "{test_url.host}" is not local'
+
+    return None
+
+
+def check_test_redis_url(redis_url: str) -> str | None:
+    """Return None if the tests may use this Redis database, else a reason string.
+
+    Development's workers take every task that lies in theirs, and would run a test's on real rows.
+    """
+    try:
+        parts = parse_url(redis_url)  # type: ignore[no-untyped-call]
+    except ValueError as exc:
+        return f"REDIS_URL is not a valid Redis URL: {exc}"
+
+    if parts.get("host") not in _LOCAL_HOSTS:
+        return f'host "{parts.get("host")}" is not local'
+
+    if parts.get("db", _DEVELOPMENTS_REDIS_DATABASE) == _DEVELOPMENTS_REDIS_DATABASE:
+        return "Redis database 0 is development's; name another one, for example redis://localhost:6379/1"
 
     return None

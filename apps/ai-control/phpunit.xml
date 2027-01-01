@@ -23,6 +23,8 @@
         <ini name="memory_limit" value="256M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <!-- No sign-in waits its 0.2 s here (config/auth.php). No test measures the time. -->
+        <env name="AUTH_TIMEBOX_DURATION" value="0"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>

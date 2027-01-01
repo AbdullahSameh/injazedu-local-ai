@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.retention.conftest import SeedUpdate, content_checksums, dry_counts
 from tests.retention.test_migration_0014 import CLASSES
+from tests.support.redis_db import REDIS_URL
 
 Capture = Callable[[], list[dict[str, Any]]]
 Events = Callable[[], list[tuple[str, int]]]
@@ -29,7 +30,7 @@ PAYLOADS = "telegram_update_payloads"
 def settings(role_engine: Callable[[str], Engine]) -> Settings:
     return Settings(
         DATABASE_URL=role_engine("ai_app").url.render_as_string(hide_password=False),
-        REDIS_URL="redis://localhost:6379/0",
+        REDIS_URL=REDIS_URL,
         RETENTION_BATCH_SIZE=2,
         RETENTION_MAX_BATCHES_PER_RUN=10,
     )

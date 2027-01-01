@@ -1,17 +1,18 @@
 """Planted-violation tests for the moderation domain boundary (contracts/domain-boundary.md).
 
-Each test writes a real violation into a real file inside the scope the relevant
-`scripts/check.sh` rule scans, runs the gate, and asserts it fails naming the file. The plant
-is always removed in a `finally` — a test that leaves a violation behind poisons every later
-run (FR-005, SC-002).
+Each test writes a real violation into a copy of the application's code, inside the scope the
+relevant `scripts/check.sh` rule scans, runs the gate there, and asserts it fails naming the file
+(FR-005, SC-002). Never into the real tree: in a parallel run another test reads it meanwhile.
 """
 
 from __future__ import annotations
 
 import ast
+import os
+import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -44,10 +45,12 @@ _MOD_DIRS = (
 Plant = Callable[[str, str], Path]
 
 
-def _run_check() -> subprocess.CompletedProcess[str]:
+def _run_check(probe: Path) -> subprocess.CompletedProcess[str]:
+    """The gate goes to the top of the repository that it is started in: the probe's copy."""
     return subprocess.run(
         ["bash", str(CHECK_SH)],
-        cwd=REPO_ROOT,
+        cwd=probe.parent,
+        env={**os.environ, "UV_PROJECT_ENVIRONMENT": sys.prefix, "UV_NO_SYNC": "1"},
         capture_output=True,
         text=True,
         timeout=120,
@@ -55,22 +58,22 @@ def _run_check() -> subprocess.CompletedProcess[str]:
 
 
 @pytest.fixture
-def plant() -> Iterator[Plant]:
-    """Writes one throwaway module at a repo-relative path; always removes it afterward."""
-    written: list[Path] = []
+def plant(tmp_path: Path) -> Plant:
+    """Writes one module at a repo-relative path of a fresh copy. The copy has no `.env` and no
+    `infra/`, so a gate that misses the violation ends there and reaches no database."""
+    api = Path("apps/ai-api")
+    shutil.copytree(REPO_ROOT / "scripts", tmp_path / "scripts")
+    compiled = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(REPO_ROOT / api / "app", tmp_path / api / "app", ignore=compiled)
+    shutil.copy(REPO_ROOT / api / "pyproject.toml", tmp_path / api)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
 
     def _plant(rel_path: str, content: str) -> Path:
-        full = REPO_ROOT / rel_path
-        assert not full.exists(), f"refusing to overwrite an existing file: {full}"
+        full = tmp_path / rel_path
         full.write_text(content)
-        written.append(full)
         return full
 
-    try:
-        yield _plant
-    finally:
-        for full in written:
-            full.unlink(missing_ok=True)
+    return _plant
 
 
 def test_forward_rule_rejects_moderation_importing_assessment(plant: Plant) -> None:
@@ -78,7 +81,7 @@ def test_forward_rule_rejects_moderation_importing_assessment(plant: Plant) -> N
         "apps/ai-api/app/application/moderation/_boundary_probe_forward.py",
         "from app.application.health_service import run_health_check\n\n_ = run_health_check\n",
     )
-    result = _run_check()
+    result = _run_check(probe)
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert probe.name in output
@@ -90,7 +93,7 @@ def test_reverse_rule_rejects_assessment_importing_moderation(plant: Plant) -> N
         "apps/ai-api/app/application/_boundary_probe_reverse.py",
         "from app.application.moderation.text import normalize\n\n_ = normalize\n",
     )
-    result = _run_check()
+    result = _run_check(probe)
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert probe.name in output
@@ -102,7 +105,7 @@ def test_reverse_rule_rejects_retention_importing_moderation(plant: Plant) -> No
         "apps/ai-api/app/application/retention/_boundary_probe.py",
         "import app.workers.tasks.moderation\n\n_ = app.workers.tasks.moderation\n",
     )
-    result = _run_check()
+    result = _run_check(probe)
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert probe.name in output
@@ -114,7 +117,7 @@ def test_telegram_sdk_rejected_outside_provider(plant: Plant) -> None:
         "apps/ai-api/app/domain/moderation/_boundary_probe_sdk.py",
         "import telegram\n\n_ = telegram\n",
     )
-    result = _run_check()
+    result = _run_check(probe)
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert probe.name in output
@@ -128,7 +131,7 @@ def test_forward_rule_rejects_a_new_worker_actor_importing_assessment(plant: Pla
         "apps/ai-api/app/workers/tasks/moderation/_boundary_probe_forward.py",
         "from app.application.health_service import run_health_check\n\n_ = run_health_check\n",
     )
-    result = _run_check()
+    result = _run_check(probe)
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert probe.name in output
@@ -144,7 +147,7 @@ def test_check4_rejects_message_text_on_a_new_actors_logging_call(plant: Plant) 
         'import logging\n\nlogger = logging.getLogger(__name__)\noriginal_text = "sample"\n'
         'logger.info("opened %s", original_text)\n',
     )
-    result = _run_check()
+    result = _run_check(probe)
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert probe.name in output

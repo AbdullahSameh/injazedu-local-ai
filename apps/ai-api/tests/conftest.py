@@ -8,11 +8,18 @@ import os
 from collections.abc import Iterator
 
 import pytest
-from app.infrastructure.test_safety import check_test_database_url
+from app.infrastructure.test_safety import check_test_database_url, check_test_redis_url
 
-from tests.support import no_network
+from tests.support import no_network, redis_db, worker
 
+worker.take_own_postgres()
 no_network.install()
+redis_db.install()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        item.add_marker(pytest.mark.xdist_group(worker.part(item.path)))
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +43,11 @@ def _test_database_guard() -> None:
     reason = check_test_database_url(test_database_url, database_url)
     if reason is not None:
         pytest.exit(f"Refusing to run: unsafe TEST_DATABASE_URL — {reason}", returncode=1)
+
+    reason = check_test_redis_url(redis_db.REDIS_URL)
+    if reason is not None:
+        pytest.exit(f"Refusing to run: unsafe REDIS_URL — {reason}", returncode=1)
+    redis_db.empty()
 
 
 @pytest.fixture(scope="session", autouse=True)

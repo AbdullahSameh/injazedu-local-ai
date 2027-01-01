@@ -19,6 +19,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from tests.support.redis_db import REDIS_URL
+
 GATEWAY_LANE_LEASE_TTL_S = 30
 
 _SEEDED_PROFILE_NAMES = (
@@ -58,6 +60,8 @@ async def seeded_profiles(gateway_test_database_url: str) -> AsyncIterator[None]
     engine = create_async_engine(gateway_test_database_url, pool_pre_ping=True)
     try:
         async with engine.begin() as conn:
+            # Only one may be active per role, and a package that ran before may have left its own.
+            await conn.execute(text("UPDATE model_profiles SET is_active = false WHERE is_active"))
             await conn.execute(
                 text(
                     "INSERT INTO model_profiles "
@@ -105,8 +109,7 @@ async def gateway_redis(gateway_redis_namespace: str) -> AsyncIterator[Redis]:
     All gateway Redis keys already carry a TTL (data-model.md §3), so a failed test cannot leave
     a lane permanently held even if this cleanup is skipped.
     """
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    client: Redis = Redis.from_url(redis_url, decode_responses=True)
+    client: Redis = Redis.from_url(REDIS_URL, decode_responses=True)
     try:
         yield client
     finally:

@@ -50,7 +50,8 @@ Production (Contabo VPS, behind nginx and HTTPS) is a separate setup on top of t
 | `make migrate` / `make migrate-down` | Alembic to head / back one revision |
 | `make seed-admin` | Create or reset the panel operator account |
 | `make psql` | `psql` inside the postgres container (host client is v14 vs server v16) |
-| `make check` | Quality gate: ruff, mypy, pytest, PHP tests, secret scan — offline, under 3 min |
+| `make check` | Quality gate: ruff, mypy, pytest, PHP tests, secret scan — offline, about 4 min |
+| `make test PATHS=tests/platform` / `make test-php FILTER=Inbox` | The tests of one area while working, the way `make check` runs them |
 | `make mem-report` | Container memory usage vs. the 5 GB budget |
 | `make logs` | Tail all service logs |
 | `make tg-doctor` | Telegram ingestion setup check: credential, `getMe`, subscriptions, per-chat standing |
