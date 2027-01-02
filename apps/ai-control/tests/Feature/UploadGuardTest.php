@@ -16,6 +16,8 @@ use Tests\TestCase;
 /**
  * CM-M2 T1601 (specs/023 contracts/sending.md U1): Livewire's address takes 100 MB, and the signature it asks for is given out by every
  * page, the sign-in page too. Only somebody who manages channels gets a file through.
+ *
+ * Amended by CM-M3 (2027-01-02), T1742, 024 contracts/files.md U1: whoever may reply uploads too.
  */
 class UploadGuardTest extends TestCase
 {
@@ -44,20 +46,22 @@ class UploadGuardTest extends TestCase
         return FileUploadConfiguration::storage()->allFiles(FileUploadConfiguration::path());
     }
 
-    public function test_only_who_manages_channels_uploads(): void
+    public function test_only_who_replies_or_manages_channels_uploads(): void
     {
         $tenant = $this->tenant('leakage-two');
-        [$nobody, $agent, $manager] = [User::factory()->create(), User::factory()->create(), User::factory()->create()];
-        $this->addMember($tenant, $agent, 'agent');
-        $this->addMember($tenant, $manager, 'admin');
-        foreach ([null, $nobody, $agent] as $who) {
+        $this->addMember($this->tenant(), $moderator = User::factory()->create(), 'telegram_moderator');
+        $reader = $this->signInWith(['inbox.view', 'inbox.assign', 'inbox.marked_documents', 'inbox.manage'], $tenant);
+        [$agent, $manager] = [$this->signInWith(['inbox.reply'], $tenant), $this->signInWith(['channels.manage'], $tenant)];
+        auth()->logout();
+        foreach ([null, User::factory()->create(), $moderator, $reader] as $who) {
             $this->upload($who)->assertForbidden();
         }
-        $this->assertSame([], $this->kept());
         $this->upload($manager, route('livewire.upload-file'))->assertUnauthorized();
         $this->assertSame([], $this->kept());
-        $this->assertCount(1, $this->upload($manager)->assertOk()->json('paths'));
-        $this->assertCount(2, $this->kept(), 'the file, and what Livewire notes beside it');
+        foreach ([$agent, $manager] as $times => $who) {
+            $this->assertCount(1, $this->upload($who)->assertOk()->json('paths'));
+            $this->assertCount(2 * ($times + 1), $this->kept(), 'the file, and what Livewire notes beside it');
+        }
     }
 
     public function test_a_full_disk_is_said_beside_the_field(): void

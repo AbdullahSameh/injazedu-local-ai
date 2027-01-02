@@ -17,27 +17,44 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
  */
 final class ReplyFiles
 {
+    public const TOO_LARGE = 'The file is too large. Images may have 5 MB, documents 100 MB.';
+
+    public const WRONG_KIND = 'WhatsApp does not take this kind of file.';
+
     /** The column holds 240 characters. */
     private const LONGEST_NAME = 200;
 
     public function __construct(private readonly UploadRoom $room) {}
 
+    /** @param string $signed what Livewire's address for files answered (CM-M3, specs/024 contracts/files.md U1). Nobody can make one for another file. */
+    public static function uploaded(string $signed): TemporaryUploadedFile
+    {
+        $path = TemporaryUploadedFile::extractPathFromSignedPath($signed);
+
+        return $path === false ? throw self::gone() : TemporaryUploadedFile::createFromLivewire($path);
+    }
+
+    public static function gone(): ChannelRefused
+    {
+        return new ChannelRefused(__('The file is not here any more. Choose it again.'), 'file');
+    }
+
     /** @return array{key: string, type: string, name: string, size: int} the key is the one that the media store will use */
     public function keep(Tenant $tenant, TemporaryUploadedFile $file): array
     {
+        if (! $file->exists()) { // Tidied after two days.
+            throw self::gone();
+        }
         $name = self::name($file->getClientOriginalName());
         $type = ReplyFile::typeOf($name) ?? throw self::refused();
         $size = $file->getSize();
         if ($size > ReplyFile::mostBytes($type)) {
-            throw new ChannelRefused(__('The file is too large. Images may have 5 MB, documents 100 MB.'), 'file');
+            throw new ChannelRefused(__(self::TOO_LARGE), 'file');
         }
         if (! $this->room->isLeft()) {
             throw new ChannelRefused(UploadRoom::refusal(), 'file');
         }
-        $content = $file->exists() ? $file->readStream() : null;
-        if ($content === null) {
-            throw new ChannelRefused(__('The file is not here any more. Choose it again.'), 'file');
-        }
+        $content = $file->readStream() ?? throw self::gone();
         try {
             if (! ReplyFile::isAllowed($type, $name, $size, $content)) {
                 throw self::refused();
@@ -83,7 +100,7 @@ final class ReplyFiles
 
     private static function refused(): ChannelRefused
     {
-        return new ChannelRefused(__('WhatsApp does not take this kind of file.'), 'file');
+        return new ChannelRefused(__(self::WRONG_KIND), 'file');
     }
 
     private function disk(): FilesystemAdapter

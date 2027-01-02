@@ -8,6 +8,7 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\MySignInSecurity;
 use App\Filament\Auth\SetUpAuthenticator;
 use App\Http\Controllers\DownloadAttachment;
+use App\Http\Controllers\DownloadSentFile;
 use App\Http\Controllers\InboxNews;
 use App\Http\Controllers\RedirectOldAddress;
 use App\Http\Controllers\SwitchPanelLocale;
@@ -99,11 +100,14 @@ class AdminPanelProvider extends PanelProvider
                     ->whereIn('locale', array_keys(PanelLocale::SUPPORTED))
                     ->name('locale');
             })
-            // PF-M4a (specs/021 contracts/media-store.md R1). `MessageAttachmentPolicy` says no to everyone until CM-M3.
+            // Files of customers (PF-M4a; `MessageAttachmentPolicy` says who) and of replies (CM-M3, specs/024 contracts/files.md R1).
             ->authenticatedTenantRoutes(function (): void {
                 Route::get('/attachments/{attachment}', DownloadAttachment::class)
                     ->where('attachment', '[0-9]{1,18}')
                     ->name('attachments.download');
+                Route::get('/sent-files/{reply}', DownloadSentFile::class)
+                    ->where('reply', '[0-9]{1,18}')
+                    ->name('sent-files.download');
                 // CM-M3 (specs/024 contracts/news-and-load.md Q). A POST, so nothing of it is in an address or a log.
                 Route::post('/inbox/news', InboxNews::class)->name('inbox.news');
             })

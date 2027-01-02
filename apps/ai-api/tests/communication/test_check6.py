@@ -280,6 +280,8 @@ STORES = "<?php\n\nDB::scalar('SELECT {}(?, ?)', [1, 2]);\n"
     [
         {REPLIES: STORES.format("reply_to_conversation") + STORES.format("enqueue_outbound")[6:]},
         {SERVICE: "<?php\n\n/** The function `enqueue_outbound` adds it. */\n"},
+        {SERVICE: STORES.format("cancel_outbound")},
+        {SERVICE: "<?php\nDB::select('SELECT o.body FROM outbound_messages o');\n"},
         {VIEW: '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n<a href="{{ $place }}">Map</a>\n'},
         {SCRIPT: "// A note. See news-and-load.md\nfetch(url) // and again\nconst half = 1 / 2\n"},
         {STYLE: "/* 1 // 2 */\n.inbox { background: url('/images/paper.png'); }\n"},
@@ -291,8 +293,9 @@ STORES = "<?php\n\nDB::scalar('SELECT {}(?, ?)', [1, 2]);\n"
         {SERVICE: "<?php\n$map = 'https://www.openstreetmap.org/?mlat=1';\n"},
     ],
     ids=[
-        "the one service", "a comment", "a namespace and a link", "a script", "a stylesheet",
-        "a rule and a number", "the class of an error", "no log call", "a link",
+        "the one service", "a comment", "the one that cancels", "a question",
+        "a namespace and a link", "a script", "a stylesheet", "a rule and a number",
+        "the class of an error", "no log call", "a link",
     ],
 )  # fmt: skip
 def test_the_inbox_may(tmp_path: Path, files: dict[str, str]) -> None:
@@ -307,6 +310,10 @@ def test_the_inbox_may(tmp_path: Path, files: dict[str, str]) -> None:
         (f"{PANEL}/app/Livewire/Part.php", STORES.format("enqueue_outbound"), ":3: B11"),
         (f"{PANEL}/app/Console/Send.php", '<?php\n"SELECT enqueue_outbound (?)";\n', ":2: B11"),
         (f"{PANEL}/routes/web.php", STORES.format("reply_to_conversation"), ":3: B11"),
+        (REPLIES, STORES.format("cancel_outbound"), ":3: B11"),
+        (SERVICE, "<?php\n\"UPDATE  outbound_messages SET send_state = ?\";\n", ":2: B11"),
+        (SERVICE, "<?php\nDB::table('outbound_messages')->update([]);\n", ":2: B11"),
+        (SERVICE, "<?php\nOutboundMessage::query()\n  ->whereKey(1)->update([]);\n", ":2: B11"),
         (VIEW, '<p>\n<img src="https://example.test/a.png">\n', ":2: B12"),
         (VIEW, "<script src='//cdn.example.test/a.js'></script>\n", ":1: B12"),
         (VIEW, "<img src=//example.test/a.png>\n", ":1: B12"),

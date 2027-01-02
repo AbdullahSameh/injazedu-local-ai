@@ -392,7 +392,9 @@ def _only_app(migrator: Engine) -> int:
         return int(conn.scalar(text("SELECT id FROM meta_apps")) or 0)
 
 
-def add_agent(migrator: Engine, tenant: int, *, member: bool = True) -> int:
+def add_agent(
+    migrator: Engine, tenant: int, *, member: bool = True, role: str = "agent"
+) -> int:
     with migrator.begin() as conn:
         user = conn.scalar(
             text("""
@@ -404,9 +406,9 @@ def add_agent(migrator: Engine, tenant: int, *, member: bool = True) -> int:
             conn.execute(
                 text("""
                 INSERT INTO tenant_memberships (tenant_id, user_id, role_id)
-                SELECT :t, :u, id FROM tenant_roles WHERE tenant_id = :t AND template = 'agent'
+                SELECT :t, :u, id FROM tenant_roles WHERE tenant_id = :t AND template = :r
                 """),
-                {"t": tenant, "u": user},
+                {"t": tenant, "u": user, "r": role},
             )
     return int(user)
 

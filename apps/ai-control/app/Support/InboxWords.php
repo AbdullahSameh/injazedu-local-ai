@@ -11,7 +11,10 @@ final class InboxWords
 {
     public const NOT_SAVED = 'not_saved';
 
-    /** What a refusal says, by the code that the database's functions and `InboxRules` give it. */
+    /**
+     * What a refusal says, by the code that the database's functions and the inbox's services give it. Two codes only say it in other words (T1732). A rule
+     * of the sender that is not here has its own sentence (`ReplyResult::RULES`).
+     */
     public const REFUSALS = [
         self::NOT_SAVED => 'It could not be saved. Nothing was changed.',
         'not_allowed' => 'You cannot do this here.',
@@ -20,10 +23,17 @@ final class InboxWords
         'document_not_found' => 'You cannot do this here.',
         'conversation_not_found' => 'This conversation is not here.',
         'already_assigned' => ':name has this conversation.',
+        'was_faster' => ':name was faster and has this conversation now. Your text is still here.',
         'another_conversation_open' => 'The customer has a newer open conversation. Your text is there now.',
+        'newer_conversation' => 'The customer has a newer open conversation.',
         'newer_message' => 'A new message has arrived. Read it before you resolve.',
         'too_long' => 'The message has more than 4,096 characters.',
+        'caption_too_long' => 'A text beside a file may have up to 1,024 characters.',
         'sent_before' => 'An earlier version of this text is already on its way. Press Send again to send this one too.',
+        'cannot_have_it' => 'This person cannot reply here any more. Choose somebody else.',
+        'too_late' => 'Too late: this reply is already being sent.',
+        'suspended' => 'Your organisation is suspended. Nothing can be sent.',
+        'WINDOW' => 'The customer wrote more than 24 hours ago. WhatsApp allows only approved templates now.',
         'label_not_found' => 'This label is archived.',
         'not_after_the_stop' => 'Choose a message that the customer wrote after the stop.',
     ];
@@ -35,6 +45,17 @@ final class InboxWords
         'unsupported' => 'This kind of message cannot be shown.',
         'edit' => 'The customer edited a message. WhatsApp does not send us the new text.',
     ];
+
+    /** W4: what a customer's file was marked as. */
+    public const MARKS = ['identity_document' => 'Identity document', 'payment_receipt' => 'Payment receipt'];
+
+    /** V5: why there is no file, by what the worker stored. */
+    public const NO_FILE = [
+        'pending' => 'The file is on its way.', 'rejected' => 'The file was not stored: it is not what WhatsApp announced.',
+        'failed' => self::FILE_GONE, 'expired' => self::FILE_GONE, 'purged' => self::FILE_GONE,
+    ];
+
+    public const FILE_GONE = 'The file is no longer available.';
 
     /** W2: what happened. Somebody gives a conversation, takes it, or sets it free: in the database that is one kind. */
     public const EVENTS = [
@@ -62,7 +83,7 @@ final class InboxWords
     /** @param array<string, string> $names */
     public static function refusal(string $why, array $names = []): string
     {
-        return __(self::REFUSALS[$why], $names);
+        return __(self::REFUSALS[$why] ?? ReplyResult::RULES[$why], $names);
     }
 
     /** A colleague's name. Somebody who was never a member is "Platform", as in the organisation's history (018 W2). */

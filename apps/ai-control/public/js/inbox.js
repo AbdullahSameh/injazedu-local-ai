@@ -11,8 +11,8 @@
     const DRAW_AT_MOST = 10_000
     const DRAW_AT_LEAST = 60_000
     const TICK = 15_000
-    /** E2: from so many characters on, they are counted. */
-    const COUNTED_FROM = 3_900
+    /** E2: so many characters before the most, they are counted: from 3,900 on, and beside a file from 828 on. */
+    const COUNTED_BEFORE = 196
     /** So near to the end counts as being there. */
     const AT_THE_END = 40
     /** As in the stylesheet: two parts beside each other, and three. */
@@ -46,13 +46,20 @@
             count.textContent = fresh > 0 ? count.dataset.words.replace(':count', fresh) : ''
             document.title = fresh > 0 ? `(${fresh}) ${title}` : title
         }
+        const locale = head.dataset.locale
+        const inUnits = (amount, unit) =>
+            new Intl.NumberFormat(`${locale}-u-nu-latn`, { style: 'unit', unit, unitDisplay: locale === 'ar' ? 'long' : 'short' }).format(amount)
         const inWords = (seconds) => {
             const minutes = Math.max(1, Math.floor(seconds / 60))
-            const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
-            const locale = head.dataset.locale
-            const unitDisplay = locale === 'ar' ? 'long' : 'short'
 
-            return new Intl.NumberFormat(`${locale}-u-nu-latn`, { style: 'unit', unit, unitDisplay }).format(amount)
+            return minutes < 60 ? inUnits(minutes, 'minute') : minutes < 48 * 60 ? inUnits(Math.floor(minutes / 60), 'hour') : inUnits(Math.floor(minutes / 1440), 'day')
+        }
+        // E6: an end is told to the minute, and the last one is not "0 min".
+        const inHoursAndMinutes = (seconds) => {
+            const minutes = Math.ceil(seconds / 60)
+            const parts = [[Math.floor(minutes / 60), 'hour'], [minutes % 60, 'minute']].filter(([amount]) => amount > 0)
+
+            return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format(parts.map(([amount, unit]) => inUnits(amount, unit)))
         }
         const tick = () => {
             for (const clock of page.querySelectorAll('[data-waits]')) {
@@ -61,6 +68,7 @@
                     clock.textContent = words
                 }
             }
+            showDraft()
         }
 
         // J6
@@ -131,6 +139,8 @@
             talk = part && { part, id: Number(part.dataset.part), drawnMark: part.dataset.mark, newestMark: part.dataset.mark, isDrawing: false, unread: 0, place: null, isAtTheEnd: true }
             if (talk) {
                 const box = within('[data-talk]')
+                talk.stands = stands()
+                watchFiles()
                 adoptTyped()
                 showDraft()
                 goDown()
@@ -152,7 +162,7 @@
                     }
                 }).observe(box)
                 if (former?.leadsTo === talk.id) {
-                    within('[data-typed]')?.focus()
+                    focusField()
                 } else if (!TWO.matches) {
                     within('[data-goes-back]')?.focus()
                 }
@@ -222,7 +232,7 @@
         const drafts = new Map()
         const draftOf = (conversation) => {
             if (!drafts.has(conversation)) {
-                drafts.set(conversation, { text: '', request: null, answers: null, says: null, isSending: false })
+                drafts.set(conversation, { text: '', file: null, request: null, answers: null, template: null, says: null, isTaken: false, isSending: false })
             }
 
             return drafts.get(conversation)
@@ -233,40 +243,208 @@
                 draftOf(talk.id).text = typed // Before this script was there.
             }
         }
+        // E5: something stands in place of the field, and nothing is written in it.
+        const isClosed = () => within('[data-writing]').hasAttribute('data-closed')
+        // E6: at the end of the 24 hours the page says so by itself. Until when they last, the server has said.
+        const showTimeLeft = () => {
+            const left = within('[data-left]')
+            if (!left) {
+                return
+            }
+            const seconds = (Date.parse(left.dataset.left) - Date.now() - ahead) / 1_000
+            if (seconds > 0) {
+                talk.isOverSaid = false
+                left.textContent = left.dataset.words.replace(':time', inHoursAndMinutes(seconds))
+            } else if (!left.hidden) {
+                const over = within('[data-over]')
+                left.hidden = true
+                over.hidden = false
+                within('[data-writing]').setAttribute('data-closed', '')
+                if (!talk.isOverSaid) {
+                    talk.isOverSaid = true
+                    within('[data-says]').textContent = over.textContent
+                }
+            }
+        }
         const showDraft = () => {
-            if (!talk || !within('[data-field]')) {
+            if (!talk || !within('[data-writing]')) {
                 return
             }
             const draft = draftOf(talk.id)
+            const says = (!isOver && draft.says) || ''
+            const whose = within('[data-whose]')
+            within('[data-refused]').textContent = says
+            if (whose) {
+                whose.hidden = draft.isTaken && !isOver // The refusal names them already.
+            }
+            showTimeLeft()
+            for (const line of talk.part.querySelectorAll('[data-why], [data-over]')) {
+                line.classList.toggle('inbox-said', says !== '' && line.textContent === says) // So does this one.
+            }
+            talk.part.toggleAttribute('data-shut', isClosed() || draft.template !== null) // What would bring something into the field waits.
+            showTemplate(draft)
             const [typed, count, answering, copies] = ['[data-typed]', '[data-count]', '[data-answering]', '[data-copies-typed]'].map(within)
-            const [length, most] = [[...draft.text.trim()].length, Number(typed.dataset.most)]
+            const [length, most] = [[...draft.text.trim()].length, Number(draft.file ? typed.dataset.mostBesideAFile : typed.dataset.most)]
             if (typed.value !== draft.text) {
                 typed.value = draft.text
             }
-            typed.readOnly = draft.isSending
-            within('[data-sends]').disabled = length === 0 || draft.isSending || isOver
-            count.textContent = length < COUNTED_FROM ? '' : `${length} / ${most}`
+            typed.readOnly = draft.isSending || isClosed()
+            within('[data-sends]').disabled = (draft.file ? !draft.file.signed : length === 0) || draft.isSending || isOver || isClosed()
+            showFile(within('[data-field]'), draft)
+            count.textContent = length < most - COUNTED_BEFORE ? '' : `${length} / ${most}`
             count.classList.toggle('inbox-too-long', length > most)
             answering.hidden = draft.answers === null
             answering.firstElementChild.textContent = answering.firstElementChild.dataset.words.replace(':text', () => draft.answers?.text ?? '')
-            within('[data-refused]').textContent = (!isOver && draft.says) || ''
-            // J6
+            // J6, E5
             copies.dataset.copy = draft.text
-            copies.hidden = !isOver || length === 0
+            copies.hidden = !(isOver || isClosed()) || length === 0
         }
+        // Files U: the file of a text or of a template. A template says itself whether it has one, and of which kind.
+        const kindOf = (letter) => ('offers' in letter ? (letter.offers.find(({ id }) => id === letter.id)?.file ?? null) : 'any')
+        const showFile = (form, letter) => {
+            const [line, name, says, attaches] = ['[data-attached]', '[data-attached-name]', '[data-attached-says]', '[data-attaches]'].map((part) => form.querySelector(part))
+            const file = letter.file
+            line.hidden = file === null
+            name.textContent = file?.name ?? ''
+            says.textContent = file?.says ?? (file && !file.signed ? within('[data-field]').dataset.uploading.replace(':percent', file.percent) : '')
+            says.classList.toggle('inbox-too-long', Boolean(file?.says))
+            attaches.hidden = kindOf(letter) === null
+            attaches.disabled = line.lastElementChild.disabled = letter.isSending || isOver
+        }
+        const choose = (form) => {
+            const [kind, chosen] = [kindOf(letterOf(form)), form.querySelector('[data-chosen]')]
+            const files = JSON.parse(within('[data-field]').dataset.files)
+            chosen.accept = Object.keys(files).filter((ending) => [files[ending][0], 'any'].includes(kind)).map((ending) => `.${ending}`).join()
+            chosen.value = ''
+            chosen.click()
+        }
+        // It goes to the server when it is chosen, and stays with its text, also while somebody looks at another conversation. What it is called there, only
+        // the server can make, and the reply brings it back.
+        const attach = async (form, chosen) => {
+            const [mine, letter, words] = [talk, letterOf(form), within('[data-field]').dataset]
+            const [shownAs, most] = JSON.parse(words.files)[chosen.name.split('.').at(-1).toLowerCase()] ?? []
+            const file = { name: chosen.name, percent: 0, signed: null, says: null, upload: new XMLHttpRequest() }
+            const isKind = most && [shownAs, 'any'].includes(kindOf(letter))
+            detach(letter)
+            letter.file = file
+            file.says = !isKind ? words.wrongKind : chosen.size > most ? words.tooLarge : null
+            say(mine.id, null)
+            showDraft()
+            if (file.says) {
+                return
+            }
+            const address = await call(mine, 'uploadAddress')
+            const { upload } = file
+            upload.upload.onprogress = ({ loaded, total }) => {
+                file.percent = Math.floor((loaded / total) * 100)
+                showDraft()
+            }
+            upload.onloadend = () => {
+                let answer = null
+                try {
+                    answer = JSON.parse(upload.responseText)
+                } catch {
+                    // Something before the panel has answered, or nothing.
+                }
+                file.signed = (upload.status === 200 && answer?.paths?.[0]) || null
+                // Only 422 has a sentence for somebody who writes.
+                file.says = file.signed ? null : ((upload.status === 422 && Object.values(answer?.errors ?? {})[0]?.[0]) || words.notArrived)
+                if ([401, 419].includes(upload.status)) {
+                    ask() // The address was too old, or the session is over.
+                }
+                showDraft()
+            }
+            if (!address) {
+                file.says = words.notArrived
+                showDraft()
+            } else if (!file.isGone) {
+                const body = new FormData()
+                body.append('files[]', chosen)
+                upload.open('POST', address)
+                upload.setRequestHeader('Accept', 'application/json')
+                upload.setRequestHeader('X-CSRF-TOKEN', document.querySelector('meta[name="csrf-token"]').content)
+                upload.send(body)
+            }
+        }
+        const detach = (letter) => {
+            if (letter.file) {
+                letter.file.isGone = true
+                letter.file.upload.abort()
+                letter.file = null
+            }
+        }
+        const letterOf = (form) => (form.matches('[data-template]') ? draftOf(talk.id).template : draftOf(talk.id))
+        // E7: a template in place of the field, with what was chosen and typed. Which ones there are, and where each value stands, comes from the server.
+        const showTemplate = (draft) => {
+            const [form, opens, mine] = [within('[data-template]'), within('[data-opens-template]'), draft.template]
+            form.hidden = mine === null
+            within('[data-writing]').toggleAttribute('data-with-template', mine !== null)
+            if (mine === null) {
+                talk.offers = talk.offer = undefined
+
+                return
+            }
+            const [choice, none, values, finished] = ['[data-chooses-template]', '[data-no-template]', '[data-values]', '[data-finished]'].map((part) => form.querySelector(part))
+            const offer = mine.offers.find(({ id }) => id === mine.id) ?? null
+            if (talk.offers !== mine.offers) {
+                talk.offers = mine.offers
+                choice.replaceChildren(choice.options[0], ...mine.offers.map(({ id, title }) => new Option(title, id)))
+            }
+            if (talk.offer !== offer) {
+                talk.offer = offer
+                values.replaceChildren(...Object.entries(offer?.fields ?? {}).map(([name, label]) => {
+                    const [row, words, input] = ['label', 'bdi', 'input'].map((tag) => document.createElement(tag))
+                    words.textContent = label
+                    Object.assign(input, { value: mine.typed[name] ?? '', maxLength: Number(values.dataset.most), autocomplete: 'off', dir: 'auto' })
+                    input.dataset.value = name
+                    row.append(words, input)
+
+                    return row
+                }))
+            }
+            choice.value = offer?.id ?? ''
+            choice.closest('.fi-input-wrp').hidden = mine.offers.length === 0
+            none.hidden = mine.offers.length > 0
+            finished.hidden = offer === null
+            finished.replaceChildren(...(offer?.pieces ?? []).map((piece) => {
+                const typed = typeof piece === 'string' ? piece : mine.typed[piece.field]?.trim()
+                if (typed) {
+                    return typed
+                }
+                const missing = document.createElement('mark')
+                missing.textContent = offer.fields[piece.field]
+
+                return missing
+            }))
+            form.firstElementChild.disabled = !opens || mine.isSending || isOver
+            showFile(form, mine)
+            form.querySelector('[data-sends-template]').disabled = form.firstElementChild.disabled || offer === null || Object.keys(offer.fields).some((name) => !mine.typed[name]?.trim())
+                || (offer.file !== null && !mine.file?.signed)
+        }
+        // What was said of it is over when something else stands there: somebody else has the conversation, or the customer wrote again.
+        const stands = () => [...talk.part.querySelectorAll('[data-whose], [data-why], [data-over]:not([hidden])')].map((line) => line.textContent).join('\n')
+        const noticeWhatStands = () => {
+            if (stands() !== talk.stands) {
+                talk.stands = stands()
+                say(talk.id, null)
+            }
+        }
+        const say = (conversation, says, why = null) => Object.assign(draftOf(conversation), { says, isTaken: why === 'already_assigned' })
 
         // J1: an act of the person, and then at once the question what is new. The list shows it without its usual rest.
         const act = async (mine, name, ...values) => {
-            let answer = null
-            try {
-                answer = await Promise.race([window.Livewire.find(mine.part.getAttribute('wire:id')).$call(name, ...values), new Promise((_, refuse) => setTimeout(refuse, 20_000))])
-            } catch {
-                // Whether it was done is not known. The same request can be sent again.
-            }
+            const answer = await call(mine, name, ...values)
             drawnAt = 0
             ask()
 
             return answer
+        }
+        const call = async (mine, name, ...values) => {
+            try {
+                return await Promise.race([window.Livewire.find(mine.part.getAttribute('wire:id')).$call(name, ...values), new Promise((_, refuse) => setTimeout(refuse, 20_000))])
+            } catch {
+                return null // Whether it was done is not known. The same request can be sent again.
+            }
         }
         // Together T5: the customer has a newer conversation. The page goes there, and the text comes along.
         const goOn = (mine, answer) => {
@@ -275,44 +453,91 @@
             }
             const [from, to] = [draftOf(mine.id), draftOf(answer.goesTo)]
             to.text = [to.text, from.text].filter(Boolean).join('\n\n')
-            to.says = answer.says
-            Object.assign(from, { text: '', request: null, answers: null })
+            to.template ??= from.template
+            to.file ??= from.file
+            say(answer.goesTo, answer.says)
+            Object.assign(from, { text: '', file: null, request: null, answers: null, template: null })
             if (talk === mine) {
                 mine.leadsTo = answer.goesTo
                 wire.$set('conversation', String(answer.goesTo))
             }
         }
-        const send = async () => {
+        const send = async (form) => {
             const mine = talk
             const draft = draftOf(mine.id)
-            const text = draft.text.trim()
-            if (text === '' || draft.isSending || isOver) {
+            const isTemplate = form.matches('[data-template]')
+            // What leaves, with its request: the text, or the template beside it.
+            const letter = letterOf(form)
+            if (form.querySelector('[type=submit]').matches(':disabled') || letter.isSending) {
                 return
             }
             const noAnswer = within('[data-field]').dataset.noAnswer
-            const wasInside = within('[data-field]').contains(document.activeElement)
-            draft.request ??= crypto.randomUUID()
-            draft.isSending = mine.isSending = true
+            const wasInside = form.contains(document.activeElement)
+            letter.request ??= crypto.randomUUID()
+            letter.isSending = mine.isSending = true
             showDraft()
-            const answer = await act(mine, 'send', text, draft.request, draft.answers?.id ?? null)
-            draft.isSending = mine.isSending = false
+            const answer = await (isTemplate
+                ? act(mine, 'sendTemplate', letter.id, { ...letter.typed }, letter.request, letter.file?.signed ?? null)
+                : act(mine, 'send', draft.text.trim(), letter.request, draft.answers?.id ?? null, letter.file?.signed ?? null))
+            letter.isSending = mine.isSending = false
             if (answer?.why === null) {
-                Object.assign(draft, { text: '', request: null, answers: null, says: null })
+                say(mine.id, null)
+                Object.assign(draft, isTemplate ? { template: null } : { text: '', file: null, request: null, answers: null })
             } else {
-                draft.says = answer?.says ?? (isOver ? null : noAnswer)
-                draft.request = answer?.why === 'sent_before' ? null : draft.request
+                say(mine.id, answer?.says ?? (isOver ? null : noAnswer), answer?.why)
+                letter.request = answer?.why === 'sent_before' ? null : letter.request
             }
             goOn(mine, answer)
             showDraft()
             if (talk === mine && wasInside) {
-                within('[data-typed]')?.focus()
+                focusField()
             }
         }
-        // Together Z1: with the last message that stands on the page.
-        const setState = async (state) => {
+        // Where one goes on writing: in the field, or where it would stand.
+        const focusField = () => {
+            const draft = draftOf(talk.id)
+            const place = draft.template !== null ? '[data-chooses-template]' : isClosed() && draft.text.trim() === '' ? '[data-opens-template]' : '[data-typed]'
+            within(place)?.focus()
+            if (document.activeElement === document.body) {
+                within('[data-talk]').focus({ preventScroll: true })
+            }
+        }
+        const openTemplate = async () => {
             const mine = talk
-            const answer = await act(mine, 'setState', state, Number(mine.part.dataset.last) || null)
-            draftOf(mine.id).says = answer?.says ?? null
+            const draft = draftOf(mine.id)
+            if (draft.template === null) {
+                const offers = await call(mine, 'templates')
+                if (offers === null) {
+                    return // The page says already that it is not up to date.
+                }
+                draft.template = { offers, id: null, typed: {}, file: null, request: null, isSending: false }
+            } else {
+                detach(draft.template)
+                draft.template = null
+            }
+            if (talk === mine) {
+                showDraft()
+                focusField()
+            }
+        }
+        // E8: the text of a refused reply. What is typed already is not thrown away without asking.
+        const writeAgain = (item) => {
+            const draft = draftOf(talk.id)
+            const text = item.querySelector('[data-text]').textContent.trim()
+            const isTyped = ![text, ''].includes(draft.text.trim())
+            if (draft.isSending || isClosed() || (isTyped && !window.confirm(within('[data-field]').dataset.replaces))) {
+                return
+            }
+            Object.assign(draft, { text, request: null })
+            say(talk.id, null)
+            showDraft()
+            focusField()
+        }
+        // Every other act in the conversation: its state, who has it, and a reply that waits.
+        const change = async (name, ...values) => {
+            const mine = talk
+            const answer = await act(mine, name, ...values)
+            say(mine.id, answer?.says ?? null, answer?.why)
             goOn(mine, answer)
             showDraft()
         }
@@ -322,21 +547,43 @@
             within('[data-typed]').focus()
         }
         page.addEventListener('input', (event) => {
-            if (event.target.matches('[data-typed]')) {
-                Object.assign(draftOf(talk.id), { text: event.target.value, says: null })
-                showDraft()
+            const [draft, { value, dataset }] = [talk && draftOf(talk.id), event.target]
+            if ('chosen' in dataset) {
+                if (event.target.files.length > 0) {
+                    attach(event.target.form, event.target.files[0])
+                }
+
+                return
             }
+            if ('typed' in dataset) {
+                draft.text = value
+            } else if ('choosesTemplate' in dataset) {
+                detach(draft.template)
+                Object.assign(draft.template, { id: Number(value) || null, typed: {} })
+            } else if ('value' in dataset) {
+                draft.template.typed[dataset.value] = value
+            } else {
+                return
+            }
+            say(talk.id, null)
+            showDraft()
         })
         page.addEventListener('submit', (event) => {
-            if (event.target.matches('[data-field]')) {
+            if (event.target.matches('[data-field], [data-template]')) {
                 event.preventDefault()
-                send()
+                send(event.target)
             }
         })
+        // E2: Enter alone sends nothing, in the values of a template neither.
         page.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing && event.target.matches('[data-typed]')) {
+            if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-typed], [data-value]')) {
+                return
+            }
+            if (event.ctrlKey || event.metaKey) {
                 event.preventDefault()
-                send()
+                send(event.target.form)
+            } else if (event.target.matches('[data-value]')) {
+                event.preventDefault()
             }
         })
 
@@ -355,6 +602,47 @@
         }
         const isAboutOpen = () => Boolean(talk && within('.inbox-about-is-open'))
         TWO.addEventListener('change', () => about(isAboutOpen(), false))
+
+        // Files V3: what this browser cannot show is taken away, and its link stays. A player asks for its beginning when it comes into view (V4).
+        const cannotShow = (media) => {
+            media.closest('[data-shown]').hidden = true
+        }
+        const comesIntoView = new IntersectionObserver((seen) => {
+            for (const { target, isIntersecting } of seen) {
+                if (isIntersecting) {
+                    target.preload = 'metadata'
+                    comesIntoView.unobserve(target)
+                }
+            }
+        })
+        const watchFiles = () => {
+            for (const media of talk.part.querySelectorAll('[data-shown] :is(img, audio, video)')) {
+                if (media.error || (media.complete && media.naturalWidth === 0)) {
+                    cannotShow(media) // Before this script was there.
+                } else if (media.preload === 'none') {
+                    comesIntoView.observe(media)
+                }
+            }
+        }
+        page.addEventListener('error', ({ target }) => target.closest?.('[data-shown]') && cannotShow(target), true)
+        // M7: a marked picture is asked for only here, and is gone with the window. Each time with another address: the browser would take it out of its memory
+        // the second time, and that opening would not be recorded (M4).
+        const enlarge = (button) => {
+            const [large, picture] = [within('[data-large]'), new Image()]
+            picture.src = button.dataset.enlarges + (button.closest('.inbox-marked') ? `?${Date.now()}` : '')
+            picture.alt = ''
+            picture.addEventListener('error', () => large.close())
+            large.append(picture)
+            large.showModal()
+        }
+        const closeLarge = () => {
+            const large = talk && within('[data-large]')
+            const shown = large?.querySelector('img')?.getAttribute('src').split('?')[0]
+            if (shown && !within(`[data-enlarges="${shown}"]`)) {
+                large.close() // M2: it was marked meanwhile, or the conversation is somebody else's.
+            }
+        }
+        page.addEventListener('close', ({ target }) => target.matches('[data-large]') && target.querySelector('img')?.remove(), true)
 
         const copy = async (button) => {
             try {
@@ -387,17 +675,41 @@
             } else if ('goesTo' in pressed) {
                 goTo(pressed.goesTo)
             } else if ('sets' in pressed) {
-                setState(pressed.sets)
+                // Together Z1: with the last message that stands on the page.
+                change('setState', pressed.sets, Number(talk.part.dataset.last) || null)
+            } else if ('takes' in pressed) {
+                change('take')
+            } else if ('gives' in pressed) {
+                change('assign', Number(pressed.gives) || null)
+            } else if ('cancels' in pressed) {
+                change('cancel', Number(event.target.closest('[data-item]').dataset.item.split('-')[1]))
+            } else if ('writesAgain' in pressed) {
+                writeAgain(event.target.closest('[data-item]'))
+            } else if ('opensTemplate' in pressed || 'closesTemplate' in pressed) {
+                openTemplate()
             } else if ('answersIt' in pressed) {
                 answerIt(event.target.closest('[data-item]'))
             } else if ('answersNothing' in pressed) {
                 answerIt(null)
             } else if ('copy' in pressed) {
                 copy(event.target.closest('button'))
+            } else if ('enlarges' in pressed) {
+                enlarge(event.target.closest('button'))
+            } else if ('closesLarge' in pressed || event.target.matches('[data-large]')) {
+                within('[data-large]').close()
+            } else if ('marks' in pressed) {
+                pressed.marks === '' ? change('clearMark', Number(pressed.fileNumber)) : change('mark', Number(pressed.fileNumber), pressed.marks)
+            } else if ('attaches' in pressed) {
+                choose(event.target.form)
+            } else if ('detaches' in pressed) {
+                const form = event.target.form
+                detach(letterOf(form))
+                showDraft()
+                form.querySelector('[data-attaches]').focus()
             }
         })
         page.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !THREE.matches && isAboutOpen()) {
+            if (event.key === 'Escape' && !THREE.matches && isAboutOpen() && !event.target.closest('dialog')) {
                 event.preventDefault()
                 about(false)
             }
@@ -486,10 +798,23 @@
             })
         })
         const isTalk = (component) => talk !== null && component.el === talk.part
-        window.Livewire.hook('morph', ({ component }) => isTalk(component) && keepPlace())
+        window.Livewire.hook('morph', ({ component }) => {
+            if (isTalk(component)) {
+                keepPlace()
+                talk.hadFocus = talk.part.contains(document.activeElement)
+            }
+        })
         window.Livewire.hook('morphed', ({ component }) => {
             if (isTalk(component)) {
                 findPlace()
+                watchFiles()
+                closeLarge()
+                noticeWhatStands()
+                showDraft()
+                // M2: a button that is not offered any more takes the focus with it.
+                if (talk.hadFocus && document.activeElement === document.body) {
+                    within('[data-talk]')?.focus({ preventScroll: true })
+                }
             }
             begin()
             tick()

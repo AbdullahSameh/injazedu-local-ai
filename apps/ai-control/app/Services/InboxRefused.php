@@ -11,14 +11,21 @@ use DomainException;
  */
 final class InboxRefused extends DomainException
 {
-    private function __construct(public readonly string $why, string $sentence)
+    /** @param array<string, string> $names who is named in the sentence, for a page that says it in its own words */
+    private function __construct(public readonly string $why, string $sentence, public readonly array $names)
     {
         parent::__construct($sentence);
+    }
+
+    /** A file that cannot be sent. What is wrong with it, the service of the files says. */
+    public static function ofFile(ChannelRefused $e): self
+    {
+        return new self('file', $e->getMessage(), []);
     }
 
     /** @param array<string, string> $names */
     public static function because(string $why, array $names = []): self
     {
-        return new self($why, InboxWords::refusal($why, $names));
+        return new self($why, InboxWords::refusal($why, $names), $names);
     }
 }

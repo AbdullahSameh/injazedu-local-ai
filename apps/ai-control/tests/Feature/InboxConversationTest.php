@@ -14,6 +14,7 @@ use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -48,6 +49,7 @@ class InboxConversationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('media');
         $this->travelTo(Carbon::parse('2027-01-10 12:00:00', 'UTC'));
         $this->tenant = $this->tenant('leakage-two');
         app(FeatureService::class)->switchOrganisation($this->superAdmin(), $this->tenant, 'inbox', true);
@@ -344,7 +346,7 @@ class InboxConversationTest extends TestCase
             }
         }
         $page = self::document($this->open($talk));
-        $this->assertCount(0, $page->querySelectorAll('script, img, style, iframe, object, form:not([data-field])'));
+        $this->assertCount(0, $page->querySelectorAll('script, img, style, iframe, object, form:not([data-field], [data-template])'));
         $this->assertSame('<img src=x onerror=alert(1)>', self::words($page->querySelector('h2')->textContent));
     }
 
@@ -377,18 +379,19 @@ class InboxConversationTest extends TestCase
         $this->open($later)->assertSee('Show earlier')->call('showEarlier')->assertSee('After it')->assertSee('Words 70')->assertSee('Show earlier')->assertDontSee('Long ago');
     }
 
-    /** C8: who it is, who has it and its state. */
+    /** C8: who it is, who has it and its state. Amended by group 8 (2027-01-02, US2-2): a free one can be taken, and a colleague's only be read. */
     public function test_what_stands_above(): void
     {
         $above = function (array $talk): string {
             $header = self::document($this->open($talk))->querySelector('[data-above]');
-            $state = self::words($header->querySelector('[aria-pressed=true]')->textContent);
-            $header->querySelector('[role=group]')->remove();
+            $state = self::words($header->querySelector('[aria-pressed=true]')?->textContent);
+            $header->querySelector('[role=group]')?->remove();
 
             return self::words($header->textContent)." · {$state}";
         };
-        $this->assertSame('Back Lina Nobody Customer · Open', $above($this->talk($this->number, name: 'Lina')));
-        $this->assertSame('Back Lina Sara Customer · Pending customer', $above($this->talk($this->number, name: 'Lina', status: 'pending', holder: $this->colleague)));
+        $this->assertSame('Back Lina Nobody Take Customer · Open', $above($this->talk($this->number, name: 'Lina')));
+        $this->assertSame('Back Lina Omar Customer · Pending customer', $above($this->talk($this->number, name: 'Lina', status: 'pending', holder: $this->agent)));
+        $this->assertSame('Back Lina Sara Pending customer Customer · ', $above($this->talk($this->number, name: 'Lina', status: 'pending', holder: $this->colleague)));
 
         $resolved = $this->talk($this->number, name: 'Lina', status: 'resolved', holder: $this->colleague);
         $this->changeRow('conversations', $resolved['conversation'], ['resolved_at' => $this->ago(3_600)]);

@@ -19,8 +19,20 @@ use PDOException;
  */
 final class InboxRules
 {
+    /** H3: a conversation that is theirs or nobody's, and for who may assign every one. The page draws by it, and each act asks it again under the lock. */
+    public static function isTheirTurn(?int $holderId, int $personId, bool $mayAssign): bool
+    {
+        return $holderId === null || $holderId === $personId || $mayAssign;
+    }
+
+    /** Files M3: a marked document opens for who has its conversation, and for who holds the permission. The page draws by it, and the address asks it again. */
+    public static function mayOpenMarked(User $person, ?int $holderId): bool
+    {
+        return $holderId === $person->getKey() || $person->can(Permission::InboxMarkedDocuments->value);
+    }
+
     /**
-     * An act in a conversation that is theirs or nobody's. Whoever may assign acts in every one.
+     * An act in a conversation in which it is their turn.
      *
      * @template T
      *
@@ -39,8 +51,8 @@ final class InboxRules
     }
 
     /**
-     * Without asking whose it is. Two acts need it: a mark on a document (FR-1636), and a reply, because a request that comes twice gets the
-     * stored reply first, and `reply_to_conversation` asks the same question after that (T2).
+     * Without asking whose it is. Three acts need it: a mark on a document (FR-1636); a reply, because a request that comes twice gets the stored
+     * reply first, and `reply_to_conversation` asks the same question after that (T2); and cancelling, where it counts whose reply it is (C1).
      *
      * @template T
      *

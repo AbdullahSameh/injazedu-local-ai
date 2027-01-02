@@ -170,6 +170,7 @@
 .inbox-answers:focus-visible,
 .inbox-text a:focus-visible,
 .inbox-item:focus,
+.inbox-shown button:focus-visible,
 .inbox-talk:focus-visible,
 .inbox-states button:focus-visible {
     outline: 2px solid var(--primary-600);
@@ -410,6 +411,111 @@
     text-decoration: underline;
 }
 
+/* Files V. A picture has its place before it is there, so that nothing jumps (V4). */
+.inbox-shown {
+    display: block;
+}
+
+.inbox-shown[hidden] {
+    display: none;
+}
+
+.inbox-shown-picture button {
+    display: block;
+    width: 16rem;
+    max-width: 100%;
+    height: 14rem;
+    border-radius: 0.5rem;
+    background: var(--inbox-over);
+}
+
+.inbox-shown-picture img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: contain;
+}
+
+.inbox-shown-sound audio {
+    width: 18rem;
+    max-width: 100%;
+    height: 3rem;
+}
+
+.inbox-shown-film video {
+    width: 20rem;
+    max-width: 100%;
+    height: 14rem;
+    border-radius: 0.5rem;
+    background: black;
+}
+
+/* What is seen needs no word. It stays for who cannot see, and is back when the browser cannot show the file (V3). */
+.inbox-item:has([data-shown]:not([hidden])) > .inbox-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.inbox-file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+}
+
+.inbox-marked {
+    display: grid;
+    justify-items: start;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px dashed var(--inbox-quiet);
+    border-radius: 0.5rem;
+}
+
+.inbox-large {
+    margin: auto;
+    max-width: 96vw;
+    max-height: 96dvh;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    background: var(--inbox-back);
+    color: inherit;
+}
+
+.inbox-large::backdrop {
+    background: rgb(0 0 0 / 70%);
+}
+
+.inbox-large img {
+    min-width: 4rem;
+    min-height: 4rem;
+    max-width: 100%;
+    max-height: calc(96dvh - 3.5rem);
+    margin-top: 0.25rem;
+    object-fit: contain;
+}
+
+/* The menu of a message (C7). */
+.inbox-acts {
+    align-self: center;
+}
+
+.inbox-acts .fi-dropdown-trigger .inbox-press {
+    padding-inline: 0.25rem;
+    font-size: 1.125rem;
+}
+
+.inbox-attached {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    overflow-wrap: anywhere;
+}
+
 .inbox-answers {
     display: -webkit-box;
     overflow: hidden;
@@ -440,6 +546,17 @@ button.inbox-answers:hover {
     margin-inline-end: auto;
     font-size: 1rem;
     line-height: 1.25rem;
+}
+
+/* FR-1628: why it was refused, or what it waits for. */
+.inbox-item .inbox-why {
+    color: var(--inbox-quiet);
+    font-size: 0.75rem;
+    line-height: 1rem;
+}
+
+.inbox-does {
+    margin-inline-end: auto;
 }
 
 .inbox-state-refused,
@@ -488,6 +605,15 @@ button.inbox-answers:hover {
     font-weight: 600;
 }
 
+/* G1: as in the list, a long name is cut at its own end. */
+.inbox-gives bdi {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
 /* C7: seen at once on a phone, and elsewhere when one is at the message. */
 .inbox-answers-it {
     margin-inline-end: auto;
@@ -499,6 +625,12 @@ button.inbox-answers:hover {
     }
 }
 
+/* E8: as long as nothing can be written in the field, nothing is brought there. */
+[data-shut] [data-answers-it],
+[data-shut] [data-writes-again] {
+    display: none;
+}
+
 /* Where there is no pointer, there are seldom these keys. */
 @media (hover: none) {
     #inbox-keys {
@@ -507,13 +639,41 @@ button.inbox-answers:hover {
 }
 
 /* E: the field grows with its text, up to a third of the page. */
+.inbox-writing,
 .inbox-field {
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
     gap: 0.5rem;
+}
+
+.inbox-writing {
     padding: 0.75rem 1rem;
     border-top: 1px solid var(--inbox-line);
+}
+
+/* What stands in place of the field or above it, and the way to a template. */
+.inbox-way {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+}
+
+.inbox-way:not(:has(> :not([hidden], .inbox-said))),
+.inbox-writing[data-may-not]:has(textarea:placeholder-shown):has(.inbox-refused:empty),
+.inbox-writing[data-with-template] > [data-field],
+.inbox-writing[data-with-template] [data-opens-template],
+.inbox-said {
+    display: none;
+}
+
+/* E5: what is typed stays to be read and copied. */
+.inbox-writing[data-closed] > .inbox-field:has(textarea:placeholder-shown),
+.inbox-writing[data-closed] #inbox-keys,
+.inbox-writing[data-closed] > [data-field] [data-attaches],
+.inbox-writing[data-closed] [data-sends] {
+    display: none;
 }
 
 .inbox-field textarea {
@@ -528,6 +688,11 @@ button.inbox-answers:hover {
     line-height: 1.5rem;
     resize: none;
     field-sizing: content;
+}
+
+/* Without a text of its own it has the direction of the page. */
+.inbox-field textarea:placeholder-shown {
+    direction: inherit;
 }
 
 .inbox-field textarea:focus {
@@ -551,6 +716,60 @@ button.inbox-answers:hover {
     margin-inline-start: auto;
 }
 
+/* E7: the values, and under them what the customer gets. */
+.inbox-template fieldset,
+.inbox-values {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.inbox-values {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    max-height: 25dvh;
+    overflow-y: auto;
+}
+
+.inbox-values:empty {
+    display: none;
+}
+
+.inbox-values label {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+}
+
+.inbox-values input {
+    min-width: 0;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--inbox-line);
+    border-radius: 0.375rem;
+    background: transparent;
+    font-size: 1rem;
+    line-height: 1.5rem;
+}
+
+.inbox-values input:focus {
+    outline: 2px solid var(--primary-600);
+    outline-offset: -2px;
+}
+
+.inbox-finished {
+    max-height: 25dvh;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    overflow-y: auto;
+    background: var(--inbox-ours);
+    overflow-wrap: anywhere;
+}
+
+.inbox-finished mark {
+    background: var(--inbox-note);
+    color: inherit;
+}
+
 .inbox-answering {
     display: flex;
     align-items: flex-start;
@@ -558,7 +777,8 @@ button.inbox-answers:hover {
     gap: 0.75rem;
 }
 
-.inbox-answering[hidden],
+.inbox-writing [hidden],
+.inbox-count:empty,
 .inbox-refused:empty {
     display: none;
 }

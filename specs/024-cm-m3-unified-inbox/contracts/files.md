@@ -18,6 +18,8 @@
 - **V3** What a browser cannot show or play becomes a download link by itself: an old iPhone and Ogg, or a file that is not what it is called.
 - **V4** A picture is asked for when it comes into view. It has a fixed place before, so that the text does not jump. Sound and video load only their beginning until somebody presses play.
 - **V5** Files that are not there: pending, gone, not stored (page W4).
+  **Settled (2027-01-02, T1744):** "Download" stands under every file, also under a picture or a player. If the browser cannot show it, the picture or the player is taken away, and the word for its kind is there instead. A picture has a place of 256 by 224 points, and is never
+  cut. A player asks for its beginning when it comes into view. The file of a reply is "on its way" until `ai-media` has stored it.
 
 ## R — The two addresses
 
@@ -35,6 +37,7 @@
 
 - **R3** Headers, always: `Content-Disposition: attachment` with a cleaned name, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control: private, no-store`. `Content-Type` by V2.
 - **R4 The name:** what the customer called it, without a path, invisible and control characters, at most 100 characters, and always with the ending that belongs to the type of V2. If nothing is left, or the type is unknown: `attachment-812.bin`.
+  **Settled (2027-01-02, D-CM-149):** a PDF, an office document or a text keeps its ending if it begins like one. A sent file without a name is `reply-812`.
 - **R5** A part of a file (`Range`) is answered for files that are not marked.
 - **R6** The file is streamed. The panel never holds it in memory.
 
@@ -47,6 +50,8 @@
 - **M5** A marked file is always given whole: a request for a part gets all of it.
 - **M6** Clear and change: only `inbox.marked_documents`. Changing no file, no name and no key.
 - **M7** The picture opens in a window of its own above the page and is loaded only then. Closing removes it.
+  **Settled (2027-01-02):** the window closes by itself when the person may not open the document any more (D-CM-148 for its address). The placeholder does not say the file's name, because a name can say whose document it is. In former conversations a file can be marked too. Nobody has those,
+  so their marked documents open only with `inbox.marked_documents`.
 
 ## U — Uploading
 
@@ -54,6 +59,7 @@
 - **U2** nginx: 8 at a time from one internet address, 10 in all. The free disk is checked as before (5 GB and 10 %).
 - **U3** The browser checks the ending and the size before it uploads, and says so. The server checks again by the content (023 U1–U3).
 - **U4** A file that was chosen and not sent is removed by the daily tidying.
+- **U5** (2027-01-02, D-CM-144, D-CM-145) The upload begins when the file is chosen and goes on while somebody looks at another conversation. "Send" opens when it has arrived. One file for each reply. What was refused stays there with its reason, until it is taken away or another one is chosen.
 
 ## N — Never
 

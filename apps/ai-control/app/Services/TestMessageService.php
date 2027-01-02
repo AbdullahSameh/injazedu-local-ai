@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Audit;
 use App\Support\AuditNames;
 use App\Support\ReplyResult;
+use App\Support\ReplyWay;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -39,12 +40,9 @@ final class TestMessageService
      */
     public static function whyNot(ChannelNumber $number, ?object $ready): ?string
     {
-        return match (true) {
-            $ready === null || $number->status !== 'active' || ! $number->sending_enabled
-                || ! $ready->account_in_use || ! $ready->account_confirmed || ! $ready->number_confirmed => ReplyResult::rule('ACCOUNT'),
-            $ready->account_blocked || $ready->number_blocked => ReplyResult::rule('META_BLOCKED'),
-            default => null,
-        };
+        $why = ReplyWay::ofNumber($number, $ready);
+
+        return $why === null ? null : ReplyResult::rule($why);
     }
 
     /**

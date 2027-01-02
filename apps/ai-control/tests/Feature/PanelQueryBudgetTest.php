@@ -84,8 +84,12 @@ class PanelQueryBudgetTest extends TestCase
      *
      * Amended by group 6 (2027-01-01, D-CM-94): an open conversation is a part of its own with twelve: its mark, the customer, what they stopped, the
      * people above; the order, one for each of the four kinds of item, the answered messages, the reactions and the people in them.
+     *
+     * Amended by group 8 (2027-01-02, Together G1): one more for who may assign: the colleagues who can have it.
+     *
+     * Amended by group 9 (2027-01-02, Page E5): one more for who may reply: whether a reply could leave now.
      */
-    private const INBOX = ['inbox?tab=all' => 20, 'inbox?tab=all&conversation=:conversation' => 32];
+    private const INBOX = ['inbox?tab=all' => 20, 'inbox?tab=all&conversation=:conversation' => 34];
 
     private mixed $warmed = null;
 

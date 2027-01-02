@@ -31,14 +31,14 @@ def test_it_waits_for_a_rule_and_is_cancelled(world: World, panel: World) -> Non
         " WHERE id = :o",
         o=reply,
     )
-    colleague = add_agent(world.migrator, world.tenant)
-    assert _cancel(panel, reply, colleague)
+    boss = add_agent(world.migrator, world.tenant, role="admin")
+    assert _cancel(panel, reply, boss)
     row = world.outbound(reply)
     assert (row.send_state, row.waiting_rule, row.waiting_since) == ("cancelled", None, None)
     assert row.finished_at is not None
     (event,) = world.rows("SELECT * FROM conversation_events WHERE kind = 'reply_cancelled'")
     assert (event.conversation_id, event.actor_kind, event.actor_user_id, event.payload) == (
-        world.conversation, "user", colleague, {"outbound_id": reply},
+        world.conversation, "user", boss, {"outbound_id": reply},
     )  # fmt: skip
     # Pressed twice, it is cancelled once.
     assert not _cancel(panel, reply)
@@ -62,6 +62,35 @@ def test_too_late(world: World, panel: World, state: str) -> None:
     assert not _cancel(panel, reply)
     assert world.outbound(reply) == before
     assert world.one("SELECT count(*) FROM conversation_events WHERE actor_kind = 'user'") == 0
+
+
+def test_its_author_or_who_may_assign(world: World, panel: World) -> None:
+    """C1. Who may cancel is asked here and not only in the panel: whatever calls this function, a
+    colleague's reply is not taken back. Whose conversation it is by now does not matter."""
+    world.write()
+    colleague = add_agent(world.migrator, world.tenant)
+    world.rows("UPDATE conversations SET assignee_user_id = :u", u=colleague)
+    reply = world.reply()
+    with pytest.raises(DBAPIError, match="not_allowed"):
+        _cancel(panel, reply, colleague)
+    assert world.outbound(reply).send_state == "queued"
+    assert _cancel(panel, reply)
+
+    # As in the panel, the permission of now counts. Without it even an author takes nothing back.
+    reply = world.reply()
+    role = "(SELECT id FROM tenant_roles WHERE tenant_id = :t AND template = 'agent')"
+    held = f"tenant_role_capabilities WHERE role_id = {role} AND capability_key = 'inbox.reply'"
+    world.rows(f"DELETE FROM {held}", t=world.tenant)
+    try:
+        with pytest.raises(DBAPIError, match="not_allowed"):
+            _cancel(panel, reply)
+    finally:
+        world.rows(
+            "INSERT INTO tenant_role_capabilities (tenant_id, role_id, capability_key)"
+            f" VALUES (:t, {role}, 'inbox.reply')",
+            t=world.tenant,
+        )
+    assert world.outbound(reply).send_state == "queued"
 
 
 def test_only_what_a_person_wrote_here(world: World, second: World, panel: World) -> None:

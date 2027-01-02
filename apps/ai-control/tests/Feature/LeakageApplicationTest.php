@@ -22,21 +22,19 @@ use App\Filament\Resources\TelegramChats\Pages\ListTelegramChats;
 use App\Filament\Resources\Members\Pages\ListMembers;
 use App\Filament\Resources\Roles\Pages\ListRoles;
 use App\Models\AuditEvent;
-use App\Models\MessageAttachment;
 use App\Models\Tenant;
 use App\Models\TenantRole;
 use App\Models\MetaQuestion;
 use App\Models\User;
 use App\Services\ChannelService;
+use App\Services\FeatureService;
 use App\Support\Audit;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleComponents\Checksum;
-use Tests\Feature\Concerns\AllowAttachmentsForTests;
 use Tests\Feature\Concerns\SeedsAttachments;
 use Tests\Feature\Concerns\SeedsChannels;
 use Tests\Feature\Concerns\SeedsLabelRounds;
@@ -279,9 +277,11 @@ class LeakageApplicationTest extends TestCase
     public function test_a_file_of_the_other_tenant_is_not_found(): void
     {
         $this->ownerOfTenantOne();
-        $this->setRolePermission($this->tenant(), 'owner', $this->probeKey(), true);
-        Gate::policy(MessageAttachment::class, AllowAttachmentsForTests::class);
         $second = $this->tenant('leakage-two');
+        // Amended by CM-M3 (2027-01-02), 024 contracts/files.md R2: the inbox's own rule, in place of a policy of the tests.
+        foreach ([$this->tenant(), $second] as $organisation) {
+            app(FeatureService::class)->switchOrganisation($this->superAdmin(), $organisation, 'inbox', true);
+        }
         $this->emptyAttachments();
         $own = $this->attachment($this->tenant(), 'our own file');
         $other = $this->attachment($second, 'leak probe');

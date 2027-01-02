@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\GuardUploads;
+use App\Http\Middleware\SetPanelLocale;
 
 /*
  * Only what differs from Livewire's own file, which fills in the rest.
@@ -12,7 +13,7 @@ return [
         'disk' => 'uploads', // `ai-media` tidies it every day.
         'rules' => ['required', 'file', 'max:102400'],
         'directory' => null,
-        'middleware' => [GuardUploads::class, 'throttle:20,1'],
+        'middleware' => [SetPanelLocale::class, GuardUploads::class, 'throttle:20,1'], // The address is not the panel's, and a refusal is read there.
         'preview_mimes' => [],
         'max_upload_time' => 15, // Minutes: 100 MB at 1 Mbit/s.
         'cleanup' => true,

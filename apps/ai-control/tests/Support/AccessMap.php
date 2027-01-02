@@ -313,7 +313,7 @@ final class AccessMap
         MetaAppDetails::class => ['mount', 'getTitle', 'getBreadcrumbs', 'dehydrateHandlesSecrets', 'dehydrateHoldsRowActions'],
         // `updated` only brings the list back to its first 30.
         Inbox::class => ['getTitle', 'getHeading', 'mount', 'updated', 'showMore'],
-        InboxConversation::class => ['boot', 'mount', 'showEarlier', 'send', 'setState', 'render'],
+        InboxConversation::class => ['boot', 'mount', 'showEarlier', 'send', 'templates', 'sendTemplate', 'setState', 'take', 'assign', 'cancel', 'mark', 'clearMark', 'uploadAddress', 'render'],
         EditModerator::class => ['save', 'saveFormComponentOnly', 'form'],
         EditTelegramChat::class => ['save', 'saveFormComponentOnly', 'form'],
         AssignmentsRelationManager::class => ['form', 'table'],

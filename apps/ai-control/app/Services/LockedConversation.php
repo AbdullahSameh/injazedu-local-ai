@@ -23,6 +23,6 @@ final readonly class LockedConversation
     /** H3: theirs, nobody's, or they may act for others. */
     public function isTheirTurn(): bool
     {
-        return $this->holderId === null || $this->holderId === $this->actorId || $this->may(Permission::InboxAssign);
+        return InboxRules::isTheirTurn($this->holderId, $this->actorId, $this->may(Permission::InboxAssign));
     }
 }

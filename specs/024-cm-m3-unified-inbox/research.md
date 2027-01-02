@@ -1,6 +1,6 @@
 # Research: CM-M3 — The unified inbox
 
-**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-135, continuing 023's D-CM-23…D-CM-82
+**Date**: 2026-12-31 · **Spec**: [spec.md](spec.md) · **Findings**: F166…F197, continuing 023's F129–F165 · **Decisions**: D-CM-83…D-CM-149, continuing 023's D-CM-23…D-CM-82
 
 §1 to §3 were written with the spec, §4 and §5 with [the plan](plan.md). The evidence comes into §8 while it is built.
 
@@ -200,6 +200,20 @@ whoever opens the page. That is so in production today. → D-CM-122
 | D-CM-133 | A request that is stored already, but with another text or another answered message, is refused with `sent_before` | The same request gives the stored reply (T2). If its answer got lost and the person changed the text, the page would have said yes to a text that nobody gets. *Left out:* a new request at every change, because then a lost answer and a second press send two messages |
 | D-CM-134 | The state is set with three buttons beside each other. After an own act the list is drawn at once | A list to choose from changes at every arrow key in some browsers, and two of its three entries would be acts. Ten seconds without one's own change look like a fault |
 | D-CM-135 | "Answer this message" is a button, seen at once on a phone and elsewhere at the message that one points at or reaches by keyboard | A menu with one entry is one press more. T1744 and T1748 bring the others |
+| D-CM-136 | `cancel_outbound` itself decides who may cancel: who holds `inbox.assign`, or the author with `inbox.reply`, also after the conversation was given to somebody else (2027-01-02) | What is cancelled cannot be taken back, and one forgotten question in the panel would have let every member do it. The author knows best that their text was wrong. *Left out:* a definer function, which would also close the plain `UPDATE`; `purge_content` stays the only one (016 F26) |
+| D-CM-137 | "Assign to" is a menu with names, not a list to choose from | As with the states (D-CM-134): in some browsers such a list acts at every arrow key. The names cost one question, asked only for who may assign |
+| D-CM-138 | When a colleague gets the conversation, a typed text stays in its field, read only, with "Copy text" | Nothing that somebody wrote is lost (US2, Page E5). If the conversation becomes free, the field opens again with the text |
+| D-CM-139 | `App\Support\ReplyWay` is the panel's one answer to "could a reply leave now, and which?". The page draws by it and `InboxService` asks it again under the lock. Its codes are the names of the sender's rules (2027-01-02) | The person reads the reason before they type, and a method called by hand gets the same one. The sender's rules (`policy_v2`) decide in the end, as before. *Left out:* storing it and letting the sender refuse it, because the person would learn it later and the customer gets nothing |
+| D-CM-140 | The templates are fetched when "Choose a template" is pressed. The server sends the fixed text in pieces, and the browser puts the values between them | No question more when a conversation opens, and no request at every letter. What is stored is put together by the server alone (`TemplateValues`). Those with a file wait for T1745 |
+| D-CM-141 | Only templates that would leave now are offered: none after a stop of everything, offers only with an agreement and from a number whose quality is not red, and outside the 24 hours only if the customer wrote in this conversation or agreed | These are the sender's rules (020 R, 023 M). No limit is new |
+| D-CM-142 | "Write again" puts the text of any refused reply of this conversation into the field, for who may write now; if something else is typed, the browser's own question comes first. "Cancel" asks nothing | Nothing is sent by it. A cancelled text stays to be read, and a question costs the seconds in which the reply leaves |
+| D-CM-143 | Under a reply stands when it was written, and the time of its state only if that is a later minute | The order of the messages follows the first time. Two equal times say nothing |
+| D-CM-144 | A file is uploaded when it is chosen, by the page's own script to Livewire's address, and stays with its text in the browser. The reply brings back the signed name that the server gave it | Livewire's own upload belongs to the part of one conversation, and would end when somebody looks at another one. "Send" does not wait for 100 MB. `GuardUploads` and the limits are the same |
+| D-CM-145 | A file is part of its request: the same number with another file is "sent before", as with another text. The uploaded file is not deleted at sending | Somebody presses "Send" again when no answer came, and then the same file has to be there. The daily tidying removes it (U4) |
+| D-CM-146 | "Answer this message" stays a button. Everything else that can be done with a message stands in a menu beside it, "⋯" | It is what an agent does most, and would otherwise need two presses. The menu is there only where it has an entry: now at files |
+| D-CM-147 | The entries of that menu are written out, not Filament's components for entries. The menu itself is Filament's | 50 messages with 49 files are drawn again in 94 ms without a menu, in 132 ms this way, and in 156 ms with components (median, development) |
+| D-CM-148 | Each time a marked picture is opened, its address is a new one (`?` and the time, which the server ignores) | The browser took it from its memory the second time, and that opening was not recorded (M4) |
+| D-CM-149 | Documents that are only downloaded keep an ending that fits how they begin: PDF, Word, Excel, PowerPoint, text. Everything else ends with `.bin`. Their type stays `application/octet-stream` | R4 would have made every PDF a `.bin`, which nobody can open. Nothing is shown because of it (N1) |
 
 ## 6. Not settled yet, and who does
 
@@ -207,7 +221,7 @@ whoever opens the page. That is so in production today. → D-CM-122
 |---|---|
 | Do four threads carry ten agents (F170)? | T1703 measures one refresh with the production image, before the pages are built. If one takes more than 150 ms there, the plan says so before it goes on. SC-1608 measures all. **Measured on 2026-12-31: 20 to 32 ms, worst 58 (§8.3).** |
 | Which width is left for the conversation beside Filament's menu? | T1728, in the browser; the menu can be folded. **Measured on 2027-01-01** with the menu open (320 points), list and conversation: 272 and 366 at 1,024, 286 and 608 at 1,280, 324 and 690 at 1,400. **Settled on 2027-01-01 (T1728 (b)):** from 1,400 on the customer has 256 beside the conversation, which keeps 434 (460 at 1,440). From 1,024 to 1,399 the customer stands over the conversation's side with 288, on a press |
-| Does a voice message play on the operator's iPhone (F177, F180)? | The walkthrough |
+| Does a voice message play on an iPhone (F177, F180)? The operator has none (2027-01-02) | Whoever has one in the pilot. Until then "Download" is the way (Files L3) |
 | How long may identity documents and receipts be kept? | You, after the legal review (G21). Not needed for this milestone |
 
 ## 7. Risks
@@ -390,6 +404,93 @@ What this does not say: the inbox's own queries come on top (§4: 25 ms for the 
 - **Older tests changed:** four places in `InboxConversationTest`, because the page has a field now: they look at the messages, or leave the field out. `AccessMap` got the two acts.
 - **`make check`:** green at the first run: 5,128 Python tests (9 skipped, 2 left out) in 13:23, 1,245 PHP tests with 57,681 assertions. The secret scan was also run with the new files in it (1,550 files). Development's panel was built anew: without a
   sign-in the inbox leads to the sign-in page, and `/inbox/news` answers 401.
+
+### 8.10 Group 8: two agents (T1731–T1734; 2027-01-02)
+
+- **Built:** `take`, `assign` and `cancel` in `InboxService` and as acts of `InboxConversation`; "Take", "Assign to" and who has it on the page; in place of the field "a colleague has it". Decisions: D-CM-136…D-CM-138. "Cancel" has no button yet (T1739).
+- **The boundary of cancelling** (T1733). Before, `cancel_outbound` asked only whether the person is a member and the reply still waits:
+
+| Way | Before | Now |
+|---|---|---|
+| The service | did not exist | asks for `inbox.view` and that the reply is of this conversation; the function decides the rest in the same step |
+| The function, with the panel's login | every member could cancel every waiting reply of the organisation | `not_allowed`, except for its author with `inbox.reply` and for who holds `inbox.assign` |
+| A plain `UPDATE` of the four columns, with the panel's login | the trigger allows "waiting" → "cancelled" only, but does not know who asks | the same. No person reaches it: no code of the panel changes the table, and check 6 (B11) now refuses such code. The function runs with the caller's rights, so this right cannot be taken away without a definer function |
+
+- **What the tests hold:** `InboxAccessTest` (4 tests) has each act once: with its permission, without it, in a colleague's conversation, in another organisation; an act of the page that is missing in the table fails. `InboxReplyTest` has two more: the slower colleague is told
+  who has it and keeps the text; only who can reply now is given a conversation. `test_cancel_outbound.py` has one more, and `test_check6.py` the planted lines of B11.
+- **In a real browser** (Chrome, two agents and an admin signed in at once; a throwaway copy of the test database with invented people; server, browser and database are gone again):
+
+| Scenario of US2 | Seen |
+|---|---|
+| 1 Both send at once | One reply is stored. The slower one reads who was faster; their text stays, to be read and copied. After the admin had set the conversation free the field was open again, with the text |
+| 2 A colleague's conversation | Read only, with the name. `send`, `setState` and `take` called by hand: `already_assigned`; `assign`: `not_allowed` |
+| 3 Handed over | Both agents saw it without loading the page again, after 2.4 s and 3.1 s. The half sentence of the one who lost it stayed, with "Copy text". The event names who gave it to whom |
+| 4 Somebody left | Their conversation stood in "Unassigned" and could be taken at once. Their own open page said so after 2.0 s |
+| 5 New for each | Read by one agent: no longer new for them, still new for the other two |
+| 6 A copied address of another organisation | "This conversation is not here.", and `take` by hand: `conversation_not_found` |
+
+  Also seen: "Assign to" by keyboard (Enter, arrows, Escape) and it stays open while a new message is drawn; after "Take" the focus goes to the messages. 320, 390, 1,024 and 1,440 points, nothing is cut; English (light) and Arabic (light and dark). No error of the script, no question to another server.
+  Found and repaired: in Arabic a long English name was cut at its beginning, and the empty field's words stood on the wrong side (since group 7). No real phone and no screen reader was used.
+- **Do the tests notice?** Four faults in the panel, one at a time, after a control run: whose turn it is not asked; `inbox.reply` enough to assign; the chosen colleague not asked again; a reply of another conversation cancelled. All found. Without the new lines in
+  `cancel_outbound` its test fails.
+- **Older tests changed:** the first test of `test_cancel_outbound.py` cancels as an admin now; `InboxConversationTest::test_what_stands_above` knows the new buttons; an open conversation may ask 33 questions in place of 32 (the names, only for who may assign).
+- **Development** went down to `0022` with the old image and up again. Its rows are the same as before, but for the numbers and times of those that `0023` writes itself; the times of 9 messages and the one read position were put back. Its panel was built anew: the inbox leads to the sign-in page,
+  `/inbox/news` answers 401, `/health` is `ok`.
+- **`make check`:** green at the first run: 5,140 Python tests (9 skipped) in 2:30, 1,256 PHP tests with 57,860 assertions. The secret scan was also run with the new file in it (1,556 files).
+
+### 8.11 Group 9: what became of it (T1735, T1736, T1738, T1739; 2027-01-02)
+
+- **Built:** `ReplyWay`; `replyWithTemplate` and `templates` in `InboxService`, as `sendTemplate` and `templates` of `InboxConversation`; the state, its reason and its time under each reply; "Write again" and "Cancel"; the time that is left; a template in place of the field.
+  Decisions: D-CM-139…D-CM-143. `0023` was not touched.
+- **What the tests hold:** `InboxReplyTest` has four more: a reply that is not confirmed is not sent again, by the page or by hand; after 24 hours only a template leaves; an offer needs an agreement; a stop of everything holds. Before the code they failed for these reasons. `InboxAccessTest` has the line of
+  `sendTemplate`, and that only who may reply is offered templates.
+- **In a real browser** (Chrome, two agents, an admin and a super admin; a throwaway copy of the test database with invented people; server, browser and database are gone again). The states were planted as rows. That Meta's answers lead to them is tested with the sender (023).
+
+| Scenario of US3 | Seen |
+|---|---|
+| 1 The 24 hours end while somebody types | The field closed by itself at the end, without a call, and the sentence was announced. The text stayed, with "Copy text" and "Choose a template". When the customer wrote again the field was open again, with the text. Sent a moment too late: refused with the same sentence, nothing lost |
+| 2 A template with values | "Send" opened only when every value was there. The finished text was the stored one, in Arabic too. Typed values and the focus stayed while a note was drawn. Enter alone sent nothing. With a picture: T1745 |
+| 3 A refused reply | The reason in words, with an unknown code in brackets. "Write again" filled an empty field, asked before it replaced a typed text, and left it alone after "no" |
+| 4 Not confirmed | "It may have arrived. It is not sent again.", and no button |
+| 5 A reply that waits | What it waits for, and "Cancel" for its author and the admin, not for a colleague (by hand: `not_allowed`). Cancelled, the event names who did it. Already being sent (by hand): "Too late". That the next ones then leave is held by `test_cancel_outbound.py` |
+| 6 Sending off, blocked, stopped | The reason stood there on opening. An open page showed it after 3.7 s and 3.8 s and opened the field again afterwards. A customer who wrote after the stop can be answered, without templates. Suspended: read by the super admin; a member's open page told them to copy their text |
+
+  Also seen: the conversation given away while a template was filled in (the values stay, nothing can be sent); a newer conversation of the customer (the template comes along); `inbox.reply` taken away while somebody types (the text stays, to be copied); a viewer has no field and is offered no template.
+  320, 390, 1,024 and 1,440 points, nothing is cut; English and Arabic, light and dark. No error of the script, no question to another server.
+  Found and repaired: the fields of the values did not stand in one line; "Choose a template" stood there twice. No real phone and no screen reader was used.
+- **Do the tests notice?** Six faults, one at a time, after a control run: the 24 hours not asked; a stop that does not hold for a text, or for a template; an offer without an agreement; "Write again" at a reply that is not confirmed; templates offered to who may only look. Five were found at once.
+  The last one was not: `InboxAccessTest` has the question now and finds it.
+- **Older tests changed:** `InboxConversationTest` does not count the form of a template as a field; an open conversation may ask 34 questions in place of 33 (`ReplyWay`).
+- **Development:** the database needed nothing. Its panel was built anew: the inbox leads to the sign-in page, `/inbox/news` answers 401, `/health` is `ok`.
+- **`make check`:** green at the first run: 5,140 Python tests (9 skipped) in 2:33, 1,260 PHP tests with 57,971 assertions in 1:12. The secret scan was also run with the two new files in it (1,557 files).
+
+### 8.12 Group 10: files (T1740–T1746; 2027-01-02)
+
+- **Built:** `ShownFile` (what a file is by its first bytes, its name, the answer), `DownloadSentFile`, `ItemFile`; the policy asks `inbox.view` and, for a marked file, who has the conversation or `inbox.marked_documents`; `InboxService::mark`; pictures, players, downloads, placeholders and the
+  menu of a message; the file in the field and in a template, uploaded by the page's own script. `needsNoFile()` is gone. Decisions: D-CM-144…D-CM-149. `0023` was not touched.
+- **What the tests hold:** `AttachmentDownloadTest` was amended where 021 R changed (who gets the file, its type, its ending). New: `ShownFileTest` and `MarkedDocumentsTest`, and one test each in `InboxReplyTest` (a file is part of its request) and `UploadGuardTest`. Marking and clearing are lines
+  in `InboxAccessTest`. The stand-in policy `AllowAttachmentsForTests` is gone, because the real one is there. Before the code they failed for these reasons.
+- **In a real browser** (Chrome, two agents and an admin; a throwaway copy of the test database with invented people and files; server, browser and database are gone again):
+
+| What | Seen |
+|---|---|
+| A picture, a sticker, a voice message (MP4), a film, a PDF, both ways | Shown and played; moving inside the sound and the film works, with answers for a part. A film plays on while the conversation is drawn again |
+| SVG, HTML, a script, a program, called and announced as `.jpg` (step 7, SC-1606) | Nothing shown, only "Download", with `octet-stream`, `nosniff` and `sandbox`. Opened by its address, in a frame, as an object and as a script: nothing ran |
+| A document marked while a colleague had it open, large | Gone from their page after 3.6 s, with the window. The copied address answers 403 |
+| A marked document as each role (SC-1607) | Opens for who has the conversation and for the admin, with one entry each time. Given away while it was open: the window closed after 4 s, and the address answered 403. Only the admin can change or remove the mark |
+| Uploading | Wrong kind and too large are said at once, before anything is sent. At 300 KB/s the agent went to another conversation and back, and the file was there. No connection, a wrong answer and a lost answer each have their sentence, and a second press after a lost answer stored one reply |
+| A template with a picture | "Send" opens with the value and the file. A PDF is refused there |
+
+  320, 390, 1,024 and 1,440 points, English and Arabic, light and dark: nothing is cut. The menu works by keyboard. No error of the script, no question to another server.
+  50 messages with 49 files: 132 ms for a redraw (median; 94 ms without the menus), and 14 of the 49 pictures are asked for on opening.
+  Found and repaired: the second opening of a marked picture came out of the browser's memory and was not recorded (D-CM-148); the menus made a redraw slow (D-CM-147).
+- **Do the tests notice?** Ten faults, one at a time, after a control run, and all ten were found: an unknown file shown as a page; a marked document without its entry; the mark not asked; a marked file in parts; another organisation's key in a row; a reply's file for everybody; a mark changed by whoever may
+  reply; uploads for everybody; another file with the same request; the address of a marked file in the page.
+- **With a phone (T1746, operator, development, Meta's test number):** a picture, a voice message, a film, a PDF, a sticker, a place, a contact card and a reaction arrived, and the operator found all of it good in the panel. In the database: one of each, all five files `stored`, the voice message as
+  `audio/ogg`. A picture and a PDF from the panel: both `delivered`. No error in the logs of the panel, `ai-media`, `ai-worker` and `ai-ingress` in that time.
+- **Not tried:** an iPhone, because there was none (F177, F180). If it cannot play Ogg, "Download" stands there instead (Files V3, L3). No screen reader was used.
+- **Development:** the database needed nothing. Its panel was built anew: the inbox and both addresses of files lead to the sign-in page, stored files can be read, `/health` is `ok`.
+- **`make check`:** green at the first run: 5,140 Python tests (9 skipped) in 2:46, 1,274 PHP tests with 58,312 assertions in 1:09. The secret scan was also run with the new files in it.
 
 [w1]: https://lists.w3.org/Archives/Public/public-webapps-github/2019Mar/0987.html
 [w2]: https://apple.gadgethacks.com/how-to/safari-18-4-hidden-web-features

@@ -39,6 +39,17 @@ final class ReplyFile
         return array_find_key(self::KINDS, fn (array $kind): bool => in_array($ending, $kind[0], true));
     }
 
+    /** @return array<string, array{string, int}> by the ending: how it is shown, and the most bytes. The browser says so before it uploads (specs/024 contracts/files.md U3). */
+    public static function forBrowser(): array
+    {
+        $files = [];
+        foreach (self::KINDS as $type => [$endings]) {
+            $files += array_fill_keys($endings, [self::shownAs($type), self::mostBytes($type)]);
+        }
+
+        return $files;
+    }
+
     /** How WhatsApp shows it: "image" or "document". */
     public static function shownAs(string $type): string
     {

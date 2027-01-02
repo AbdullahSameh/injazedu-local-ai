@@ -10,6 +10,7 @@ What happens in the database and in the services. The words are in [the page](in
 - **H2** Nobody has a conversation that is resolved, or whose person has left the organisation, is suspended, or may no longer reply. Nothing is written for that; it follows from what is stored.
 - **H3** A person **may act** in a conversation if it is theirs, if it is nobody's, or if they hold `inbox.assign`. Acting means: reply, note, label, state, cancel, record a stop. Marking a document is the one exception: whoever may reply may mark
   in any conversation (FR-1636).
+  **Settled (2027-01-02, D-CM-136):** cancelling is the second. The author may cancel their own waiting reply, also after the conversation was given to somebody else (C1, FR-1630).
 - **H4** A super admin is treated like somebody with all six permissions (017). What they take is theirs.
 
 ## S — How every act runs
@@ -23,6 +24,7 @@ What happens in the database and in the services. The words are in [the page](in
 ## T — Taking and replying
 
 - **T1 Take** calls `take_conversation`. If somebody else has it: `already_assigned`, and the page says who.
+  **Settled (2027-01-02):** the page offers it while nobody has the conversation and it is not resolved. A super admin who is no member may take too (H4).
 - **T2 Reply** calls `reply_to_conversation`, which does this in one step, in this order:
   1. lock the conversation;
   2. **the same request again** (same ID, same person, same conversation) gives the reply that is stored, and changes nothing;
@@ -42,11 +44,13 @@ What happens in the database and in the services. The words are in [the page](in
 - **T6 What a reply may be:** a text of 1 to 4,096 characters; a file of 023 FR-1537 with a caption of up to 1,024; an approved template with all its values. `ReplyService` builds it, for the inbox and for the test message alike. The rules
   are asked by the sender as before.
 - **T7 Templates that are offered:** those of 023 A8, and those for offers only if `contact_consent_state` says `opt_in` for offers. The service asks again.
+  **Settled (2027-01-02, D-CM-141):** and only what the sender's rules would let leave now: none after a stop of everything, and no offers from a number whose quality is red.
 
 ## G — Giving
 
 - **G1** With `inbox.assign`: to any active member who has `inbox.reply`, or to nobody. The list shows names of members only; a super admin who is no member is not in it.
 - **G2** `assign_conversation`, as before. Who is chosen is checked in the same step.
+  **Settled (2027-01-02):** against the same list that the page shows. Somebody who left meanwhile, or may no longer reply, is refused with `cannot_have_it`.
 
 ## Z — States
 
@@ -59,6 +63,8 @@ What happens in the database and in the services. The words are in [the page](in
 - **C2** The sender takes a reply with "from `queued` to `sending`", and the panel cancels with "from `queued` to `cancelled`". Postgres lets one of them win. Whoever loses finds nothing to change.
 - **C3** Afterwards the next reply of the conversation is due at once. The file of a cancelled reply stays where it is, and is removed by the daily tidying if it was not in the media store yet.
 - **C4** Only the page's own replies are cancelled so. The system's questions are the worker's (020 K11).
+- **C5** *Added on 2027-01-02 (D-CM-136).* Who may cancel is decided in `cancel_outbound` itself: who holds `inbox.assign`, or the author while they hold `inbox.reply`. Anybody else gets `not_allowed`. In the panel only `InboxService` calls it, and
+  nothing there changes `outbound_messages` directly; check 6 (B11) holds both.
 
 ## Q — Notes, labels, quick replies
 

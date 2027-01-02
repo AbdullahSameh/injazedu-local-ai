@@ -62,7 +62,7 @@ All are `SECURITY INVOKER`, begin with `assert_tenant`, and check with `assert_m
 | Function | Does | Refuses with |
 |---|---|---|
 | `reply_to_conversation(tenant, conversation, actor, for_others, request, purpose, kind, body, template, params, media_key, media_type, reply_to, file_name, file_size) → bigint` | working-together T | `conversation_not_found`, `already_assigned`, `another_conversation_open`, `message_not_here`, `client_request_reused` |
-| `cancel_outbound(tenant, reply, actor) → boolean` | "waiting" becomes "cancelled", with its event. False if somebody has begun to send it, or it has ended | — |
+| `cancel_outbound(tenant, reply, actor) → boolean` | "waiting" becomes "cancelled", with its event. False if somebody has begun to send it, or it has ended | `not_allowed`: neither who holds `inbox.assign` nor its author with `inbox.reply` (2027-01-02, D-CM-136) |
 | `mark_document(tenant, attachment, kind, actor) → boolean` | sets, changes or clears (kind empty) the mark, with its event | `document_not_found` (also for a file that is not a customer's) |
 | `mark_conversation_read(tenant, conversation, user, message)` | raises the person's position, never lowers it. A message of another conversation changes nothing | — |
 | `take_stop_back(tenant, conversation, message, actor) → text` | working-together O4. Gives `asked` or `mistake` | `not_after_the_stop`, `no_stop`, `message_not_here` |

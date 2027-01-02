@@ -128,16 +128,17 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Tests
 
-- [ ] T1731 [P] [US2] Write `tests/Feature/InboxAccessTest.php` (FR-1618…FR-1620, FR-1630, FR-1646, FR-1651, SC-1603, Together H3, H4, C1). **(1)** One table with each act once: with its permission alone, without it, in a colleague's conversation, in another organisation. Each act is called directly, not through its button. Every later group adds its acts.
+- [x] T1731 [P] [US2] Write `tests/Feature/InboxAccessTest.php` (FR-1618…FR-1620, FR-1630, FR-1646, FR-1651, SC-1603, Together H3, H4, C1). **(1)** One table with each act once: with its permission alone, without it, in a colleague's conversation, in another organisation. Each act is called directly, not through its button. Every later group adds its acts.
   **Who may cancel a reply is part of it: the database does not check that** (T1733).
-- [ ] T1732 [P] [US2] Add to `InboxReplyTest.php` (US2, Together T3, G): **(2, 6)** the slower colleague is refused, is told who has it, and keeps the text; **(1)** a chosen colleague who left meanwhile, or may no longer reply, is refused. *Was `WorkingTogetherTest.php`.*
+- [x] T1732 [P] [US2] Add to `InboxReplyTest.php` (US2, Together T3, G): **(2, 6)** the slower colleague is refused, is told who has it, and keeps the text; **(1)** a chosen colleague who left meanwhile, or may no longer reply, is refused. *Was `WorkingTogetherTest.php`.*
 
 ### Implementation
 
-- [ ] T1733 [US2] Add take, assign and "who has it" to `InboxService.php`, the part and its views (Page C8, E5, W2). Make T1731 and T1732 green.
+- [x] T1733 [US2] Add take, assign and "who has it" to `InboxService.php`, the part and its views (Page C8, E5, W2). Make T1731 and T1732 green.
   **The boundary of cancelling (operator, 2027-01-01).** Who may cancel is decided in the panel's service only: `cancel_outbound` checks that the person is a member and that the reply still waits, not that it is theirs. Look at every way to it: the service, the function with the panel's login, and a plain `UPDATE` of its four columns.
   Close what a person without the permission could use, in the function if possible (`0023` is deployed nowhere, so it may still change), and write the result into `research.md` §8.
-- [ ] T1734 [US2] **(try, agent)** Quickstart §1, step 4, with two browsers.
+  *Done on 2027-01-02:* the function asks now (D-CM-136, Together C5; `research.md` §8.10). `cancel` stands in the service and in T1731's table.
+- [x] T1734 [US2] **(try, agent)** Quickstart §1, step 4, with two browsers.
 
 **Checkpoint**: a team can work with it. The smallest useful whole.
 
@@ -150,14 +151,15 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Tests
 
-- [ ] T1735 [P] [US3] Add to `InboxReplyTest.php` (FR-1629, SC-1605, Page E8): **(2)** a reply that is "not confirmed" cannot be sent again, in the page or by calling a method. *Was `ReplyStatesTest.php`; the sentences are looked at in quickstart §1, step 5.*
-- [ ] T1736 [P] [US3] Add to `InboxReplyTest.php` (FR-1626, FR-1627, Page E5, Together T7): **(4)** after the 24 hours the inbox takes a template only; **(2)** a template for offers needs an agreement, asked again by the service. *Was `InboxFieldTest.php`.*
+- [x] T1735 [P] [US3] Add to `InboxReplyTest.php` (FR-1629, SC-1605, Page E8): **(2)** a reply that is "not confirmed" cannot be sent again, in the page or by calling a method. *Was `ReplyStatesTest.php`; the sentences are looked at in quickstart §1, step 5.*
+- [x] T1736 [P] [US3] Add to `InboxReplyTest.php` (FR-1626, FR-1627, Page E5, Together T7): **(4)** after the 24 hours the inbox takes a template only; **(2)** a template for offers needs an agreement, asked again by the service. *Was `InboxFieldTest.php`.*
 - [x] T1737 [US3] *Left out on 2027-01-01:* who may cancel stands in T1731's table, and the rest is proved by `tests/communication/test_cancel_outbound.py`.
 
 ### Implementation
 
-- [ ] T1738 [US3] Extend `app/Support/TemplateValues.php` and `app/Models/MessageTemplate.php` with the finished text, and offer the templates that fit (Page E7, C6). Make T1736 green. *The finished text is there since T1726 (2027-01-01): `TemplateValues::finished()`.*
-- [ ] T1739 [US3] Show states, reasons, "Write again" and "Cancel" with `app/Support/ReplyResult.php`, for all replies of a page in one question. Make T1735 and the line of cancelling in T1731 green. Quickstart §1, step 5.
+- [x] T1738 [US3] Extend `app/Support/TemplateValues.php` and `app/Models/MessageTemplate.php` with the finished text, and offer the templates that fit (Page E7, C6). Make T1736 green. *The finished text is there since T1726 (2027-01-01): `TemplateValues::finished()`.*
+- [x] T1739 [US3] Show states, reasons, "Write again" and "Cancel" with `app/Support/ReplyResult.php`, for all replies of a page in one question. Make T1735 and the line of cancelling in T1731 green. Quickstart §1, step 5.
+  *From group 8 (2027-01-02):* the act `cancel` exists and its line in T1731 is green; the button, its words and "Too late" on the page are left.
   *Left by group 7:* when only `inbox.reply` is taken away while somebody types, the field is gone at the next drawing and the text with it. What stands in its place keeps the text with "Copy text" (Page E5, News J6).
 
 **Checkpoint**: every state has its sentence.
@@ -171,17 +173,18 @@ Approved by the operator on 2026-12-31 with the plan: the work is done group by 
 
 ### Tests
 
-- [ ] T1740 [P] [US4] Amend `tests/Feature/AttachmentDownloadTest.php` where 021 R changed, and write `ShownFileTest.php` (FR-1633, FR-1634, SC-1606, Files V, R). **(1)** an SVG, an HTML page, a script and a PDF called and announced as a picture; each allowed type once; the headers; one table of harmful names; who gets a received and a sent file, and that
+- [x] T1740 [P] [US4] Amend `tests/Feature/AttachmentDownloadTest.php` where 021 R changed, and write `ShownFileTest.php` (FR-1633, FR-1634, SC-1606, Files V, R). **(1)** an SVG, an HTML page, a script and a PDF called and announced as a picture; each allowed type once; the headers; one table of harmful names; who gets a received and a sent file, and that
   another organisation's is not there.
-- [ ] T1741 [P] [US4] Write `tests/Feature/MarkedDocumentsTest.php` (FR-1636…FR-1638, SC-1607, Files M). **(1)** a copied address after the mark, and after the conversation was given away; an entry before the first byte, and no byte without one; a request for a part. Who marks and clears stands in T1731's table.
-- [ ] T1742 [P] [US4] Extend `tests/Feature/UploadGuardTest.php` (FR-1632, Files U): **(1)** `inbox.reply` may upload, a Telegram moderator may not.
+- [x] T1741 [P] [US4] Write `tests/Feature/MarkedDocumentsTest.php` (FR-1636…FR-1638, SC-1607, Files M). **(1)** a copied address after the mark, and after the conversation was given away; an entry before the first byte, and no byte without one; a request for a part. Who marks and clears stands in T1731's table.
+- [x] T1742 [P] [US4] Extend `tests/Feature/UploadGuardTest.php` (FR-1632, Files U): **(1)** `inbox.reply` may upload, a Telegram moderator may not.
 
 ### Implementation
 
-- [ ] T1743 [US4] Write `app/Support/ShownFile.php` and `app/Http/Controllers/DownloadSentFile.php`; change `DownloadAttachment.php`, `MessageAttachment.php`, `MessageAttachmentPolicy.php`. Make T1740 green.
-- [ ] T1744 [US4] Show pictures, players, downloads and placeholders (Files V, M2, M7, Page W4), mark and clear. Make T1741 green.
-- [ ] T1745 [US4] Change `app/Http/Middleware/GuardUploads.php` and add the file to the field, with the browser's check. Make T1742 green.
-- [ ] T1746 [US4] **(try, operator and agent)** Quickstart §1, steps 6 and 7, with a phone; settle F177 and F180.
+- [x] T1743 [US4] Write `app/Support/ShownFile.php` and `app/Http/Controllers/DownloadSentFile.php`; change `DownloadAttachment.php`, `MessageAttachment.php`, `MessageAttachmentPolicy.php`. Make T1740 green.
+- [x] T1744 [US4] Show pictures, players, downloads and placeholders (Files V, M2, M7, Page W4), mark and clear. Make T1741 green.
+- [x] T1745 [US4] Change `app/Http/Middleware/GuardUploads.php` and add the file to the field, with the browser's check. Make T1742 green.
+  *From group 9 (2027-01-02):* templates that need a file are not offered yet (`MessageTemplate::needsNoFile()`, used in `InboxService::templates()`). Offer them here, with the field for their file. "Write again" is at refused texts only: say what a refused reply with a file gets.
+- [x] T1746 [US4] **(try, operator and agent)** Quickstart §1, steps 6 and 7, with a phone; settle F177 and F180. *Done on 2027-01-02 (`research.md` §8.12): every kind from the operator's phone, and a picture and a PDF back. There was no iPhone, so F177 and F180 stay open for an iPhone only (Files L3).*
 
 **Checkpoint**: nothing of a stranger runs, and a marked document is closed.
 

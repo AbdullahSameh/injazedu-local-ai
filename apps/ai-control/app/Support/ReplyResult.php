@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\ChannelNumber;
-use App\Models\OutboundMessage;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -46,6 +45,15 @@ final readonly class ReplyResult
         'unknown' => 'warning', 'cancelled' => 'gray',
     ];
 
+    /** What `from()` reads of a row of `outbound_messages`, which the question calls `o`. So all replies of a page cost one question (CM-M3 FR-1628). */
+    public const COLUMNS = "o.send_state, o.delivery_state, o.error_code, o.waiting_rule, o.created_at, o.finished_at,
+        (SELECT json_object_agg(e.status, e.at) FROM (
+            SELECT s.status, min(s.provider_ts) AS at FROM message_status_events s
+            WHERE s.tenant_id = o.tenant_id AND s.outbound_message_id = o.id GROUP BY s.status) e) AS said,
+        CASE WHEN 'OPT_OUT' IN (o.error_code, o.waiting_rule) THEN (
+            SELECT (d.facts->>'stopped')::boolean FROM policy_decisions d
+            WHERE d.tenant_id = o.tenant_id AND d.outbound_message_id = o.id ORDER BY d.id DESC LIMIT 1) END AS has_stopped";
+
     /** R9: then the page looks again soon. */
     private const SOON_FOR_S = 60;
 
@@ -55,20 +63,28 @@ final readonly class ReplyResult
         public ?string $reason,
         /** @var array<string, Carbon> what has happened, and when */
         public array $times,
+        /** When it came to this state. Null while it is on its way to WhatsApp. */
+        public ?Carbon $since,
         public bool $isOnItsWay,
     ) {}
 
     public static function of(ChannelNumber $number, int $id): ?self
     {
-        $reply = OutboundMessage::query()->where('tenant_id', $number->tenant_id)->where('channel_account_id', $number->getKey())
-            ->find($id, ['id', 'tenant_id', 'send_state', 'delivery_state', 'error_code', 'waiting_rule', 'created_at', 'finished_at']);
-        if ($reply === null) {
-            return null;
-        }
-        $state = self::state($reply->send_state, $reply->delivery_state);
+        $reply = DB::selectOne('SELECT '.self::COLUMNS.' FROM outbound_messages o WHERE o.tenant_id = ? AND o.channel_account_id = ? AND o.id = ?',
+            [$number->tenant_id, $number->getKey(), $id]);
 
-        return new self($state, self::reasonOf($reply, $state), self::timesOf($reply, $state),
-            in_array($state, ['queued', 'sending', 'sent'], true) && $reply->created_at->diffInSeconds(now()) < self::SOON_FOR_S);
+        return $reply === null ? null : self::from($reply);
+    }
+
+    /** @param object $reply with what `COLUMNS` names */
+    public static function from(object $reply): self
+    {
+        $state = self::state($reply->send_state, $reply->delivery_state);
+        $finished = $reply->finished_at === null ? null : Carbon::parse($reply->finished_at);
+        $times = self::timesOf($reply, $state, $finished);
+
+        return new self($state, self::reasonOf($reply, $state), $times, $times[$state] ?? $finished,
+            in_array($state, ['queued', 'sending', 'sent'], true) && Carbon::parse($reply->created_at)->diffInSeconds(now()) < self::SOON_FOR_S);
     }
 
     /** A rule's sentence. */
@@ -88,33 +104,26 @@ final readonly class ReplyResult
         };
     }
 
-    private static function reasonOf(OutboundMessage $reply, string $state): ?string
+    /** P5 has two sentences: for everything, and for one kind of message. */
+    private static function reasonOf(object $reply, string $state): ?string
     {
         $code = $state === 'refused' ? $reply->error_code ?? 'other' : $reply->waiting_rule;
 
         return match (true) {
             $code === null => null,
-            $code === 'OPT_OUT' && self::hasStopped($reply) => self::rule('STOPPED'),
+            $code === 'OPT_OUT' && $reply->has_stopped => self::rule('STOPPED'),
             default => self::rule($code),
         };
     }
 
-    /** P5 has two sentences: for everything, and for one kind of message. */
-    private static function hasStopped(OutboundMessage $reply): bool
-    {
-        return (bool) DB::scalar("SELECT (facts->>'stopped')::boolean FROM policy_decisions WHERE tenant_id = ? AND outbound_message_id = ? ORDER BY id DESC LIMIT 1",
-            [$reply->tenant_id, $reply->getKey()]);
-    }
-
     /** @return array<string, Carbon> */
-    private static function timesOf(OutboundMessage $reply, string $state): array
+    private static function timesOf(object $reply, string $state, ?Carbon $finished): array
     {
-        $said = DB::table('message_status_events')->where('tenant_id', $reply->tenant_id)->where('outbound_message_id', $reply->getKey())
-            ->groupBy('status')->selectRaw('status, min(provider_ts) AS at')->pluck('at', 'status')->map(fn (string $at): Carbon => Carbon::parse($at))->all();
+        $said = array_map(Carbon::parse(...), json_decode($reply->said ?? '[]', true));
         $ours = match (true) {
-            $reply->finished_at === null => [],
-            $reply->send_state === 'accepted' => ['sent' => $reply->finished_at],
-            default => $state === 'refused' ? ['refused' => $reply->finished_at] : [],
+            $finished === null => [],
+            $reply->send_state === 'accepted' => ['sent' => $finished],
+            default => $state === 'refused' ? ['refused' => $finished] : [],
         };
         $times = [...$ours, ...array_diff_key($said, ['failed' => true]), ...(isset($said['failed']) ? ['refused' => $said['failed']] : [])];
 

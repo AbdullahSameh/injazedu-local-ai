@@ -3,7 +3,7 @@ Active feature: **CM-M3 — The unified inbox** (`specs/024-cm-m3-unified-inbox/
 `cm-m2/whatsapp-channel`; only the operator commits). Step 7 of the platform order (master plan §4.7, §4.9): CM-M2, CM-M3, PF-M6a, the pilot on InjazEdu (CM-M4), CM-M8a (notifications and campaigns, for any
 company), PF-M5, then a second organisation (Labbik).
 
-> **Status (2027-01-01): spec, plan and tasks are approved. Groups 1 to 7 are built (T1701–T1730; `research.md` §8). Next: group 8.**
+> **Status (2027-01-02): spec, plan and tasks are approved. Groups 1 to 10 are built (T1701–T1746; `research.md` §8). Next: group 11.** No iPhone was tried (F177).
 > - **`0023` is whole, and development is at it.** It is deployed nowhere, so it may still be changed: then empty the test database (`pytest tests/integration/test_migrations.py`), and take development down to `0022` with the old image first.
 > - **A stop that the customer made ends only by a later message of theirs** (D-CM-115). `contact_consent_history` says who stopped and how; `contact_consent_state` is its last line.
 > - **Every act of the inbox runs through `InboxRules`** (lock, permissions now, whose it is). A Livewire part asks for its permission itself and stands in `AccessMap::PARTS`.
@@ -18,17 +18,18 @@ company), PF-M5, then a second organisation (Labbik).
 
 Read first for CM-M3:
 - `spec.md`: FR-1601…FR-1657, SC-1601…SC-1613, EC-1…EC-14. The plan of record is the communication plan's §8 and §15 CM-M3.
-- `plan.md` (seven steps, one deploy), `research.md` (F166–F197, D-CM-83…D-CM-135), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
+- `plan.md` (seven steps, one deploy), `research.md` (F166–F197, D-CM-83…D-CM-149), `data-model.md` (revision `0023`, all rights), `tasks.md` (T1701–T1776) and `quickstart.md`.
 - `contracts/inbox-page.md` (P, F, C, E, K, M, Q, H, W, N, L), with every English and Arabic string, `contracts/working-together.md` (H, S, T, G, Z, C, Q, O, R, N, L), `contracts/files.md` (V, R, M, U, N, L) and
   `contracts/news-and-load.md` (Q, J, X, D, G, N, L).
 
 In one line: **a team reads and answers WhatsApp messages on one page; one person has a conversation at a time; and no new call to Meta is made.**
 - **Who has a conversation** is the view `conversation_holder`, never `assignee_user_id`. Somebody who left, or may no longer reply, has none.
 - **`reply_to_conversation` takes and stores in one step;** `ReplyService` is its only caller in PHP.
-- **The panel's login may do one thing to a reply:** "waiting" → "cancelled", held by a trigger.
+- **Whether a reply could leave now, and which, is `ReplyWay`** (D-CM-139). The page draws by it, `InboxService` asks it again, and the sender's rules (`policy_v2`) decide in the end.
+- **The panel's login may do one thing to a reply:** "waiting" → "cancelled", held by a trigger. Who may is decided in `cancel_outbound`; only `InboxService` calls it.
 - **The page asks `/inbox/news` every 4 seconds** and draws only what changed. What is typed stays in the browser.
 - **An act of the page** is a method of `InboxConversation` that calls `InboxService` and answers `{why, says, goesTo}`. The script keeps the text and the number of its request until `why` is null.
-- **A file is what its first bytes say.** Opening a marked document is recorded before its first byte.
+- **A file is what its first bytes say** (`ShownFile`; `ReplyFile` is for what we send). Opening a marked document is recorded before its first byte.
 
 Previous active feature: **CM-M2 — WhatsApp, for real** (`specs/023-cm-m2-whatsapp-channel/`), branch `cm-m2/whatsapp-channel`.
 

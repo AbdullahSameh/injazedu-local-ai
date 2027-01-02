@@ -5,8 +5,9 @@
 # A secret is opened in one place (PF-M4b; specs/022 contracts/vault.md B9, B10).
 # One folder calls Meta, and only the worker loads it (CM-M2; specs/023 contracts/asking-meta.md
 # G1, G3, N1, N3).
-# In the panel one service stores a reply, the inbox's page asks no other server, and no log call
-# names what somebody wrote (CM-M3; specs/024 contracts/working-together.md N2, N4, inbox-page.md N1).
+# In the panel one service stores a reply and one cancels it, the inbox's page asks no other server,
+# and no log call names what somebody wrote (CM-M3; specs/024 contracts/working-together.md N2, N4,
+# inbox-page.md N1).
 # `scripts/check.sh` runs it.
 #
 # Usage: check_communication.sh [ROOT]. ROOT defaults to the repository; the probes in
@@ -89,10 +90,18 @@ MAY_OPEN = (
     VAULT_USERS / "upkeep.py", VAULT_USERS / "credentials.py", VAULT_USERS / "meta_questions.py",
 )
 
-# B11. The panel's only way into the queue (CM-M3). A call, not a mention in a comment.
+# B11. The panel's only way into the queue, and its only way out (CM-M3). A call, not a mention in a
+# comment. The functions ask who may; a change of the table itself would not (Together C5).
 CONTROL = PANEL.parent
 REPLIES = PANEL / "Services/ReplyService.php"
+CANCELS = PANEL / "Services/InboxService.php"
 STORES_A_REPLY = re.compile(r"\b(reply_to_conversation|enqueue_outbound)\s*\(")
+CANCELS_A_REPLY = re.compile(r"\bcancel_outbound\s*\(")
+CHANGES_A_REPLY = re.compile(
+    r"\b(?:update|insert\s+into|delete\s+from)\s+outbound_messages\b"
+    r"|\b(?:table\(\s*['\"]outbound_messages\b|OutboundMessage::)[^;]*->(?:update|insert|delete|upsert)\w*\(",
+    re.I,
+)
 # B12. What the inbox's page is made of, and how PHP would ask another server. The name of a format
 # of the W3C is no address.
 PAGE = (CONTROL / "resources/views/filament/inbox", CONTROL / "resources/views/livewire")
@@ -295,6 +304,12 @@ for folder in (PANEL, CONTROL / "routes", CONTROL / "resources/views"):
         for found in STORES_A_REPLY.finditer(source) if path != REPLIES else ():
             line = source.count("\n", 0, found.start()) + 1
             problems.append(f"{path}:{line}: B11: only ReplyService stores a reply ({found[1]})")
+        for found in CANCELS_A_REPLY.finditer(source) if path != CANCELS else ():
+            line = source.count("\n", 0, found.start()) + 1
+            problems.append(f"{path}:{line}: B11: only InboxService cancels a reply")
+        for found in CHANGES_A_REPLY.finditer(source):
+            line = source.count("\n", 0, found.start()) + 1
+            problems.append(f"{path}:{line}: B11: a reply changes through a function only")
         for found in PHP_LOG.finditer(source):
             line = source.count("\n", 0, found.start()) + 1
             for name in sorted(set(php_private_names(php_call(source, found.start())))):
@@ -321,5 +336,5 @@ print("  OK: the messaging code keeps its boundaries, and its log calls name no 
 print("  OK: the public webhook service loads only its short list")
 print("  OK: a secret is sealed and opened in one place each")
 print("  OK: one folder calls Meta, and only the worker loads it")
-print("  OK: in the panel one service stores a reply, and the inbox asks no other server")
+print("  OK: in the panel one service stores a reply and one cancels it, and the inbox asks no other server")
 PYEOF

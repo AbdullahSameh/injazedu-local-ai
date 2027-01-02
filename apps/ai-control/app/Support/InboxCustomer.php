@@ -26,6 +26,7 @@ final readonly class InboxCustomer
         public ?string $resolved,
         /** Who has it, or "Nobody". A resolved one has nobody, and says nothing. */
         public ?string $holder,
+        public ?int $holderId,
         /** @var list<object{name: string, color: string}> */
         public array $labels,
         /** @var list<array{what: string, how: string}> */
@@ -96,6 +97,7 @@ final readonly class InboxCustomer
             resolved: ! $isResolved || $row->resolver === null ? null
                 : __('Resolved by :name, :date', ['name' => $people[$row->resolver], 'date' => InboxWords::moment($tenant, Carbon::parse($row->resolved_at))]),
             holder: $isResolved ? null : ($people[$row->holder ?? 0] ?? __('Nobody')),
+            holderId: $row->holder,
             labels: json_decode($row->labels ?? '[]'),
             stops: array_map(fn (object $stop): array => [
                 'what' => __(InboxWords::CONSENTS["opt_out.{$stop->purpose}"]),

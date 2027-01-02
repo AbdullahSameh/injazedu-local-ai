@@ -12,8 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Livewire's one address for files (CM-M2, specs/023 contracts/sending.md U1). Every Livewire page can hand out a signature for it, the
- * sign-in page too, and the signature names nobody. So who sends 100 MB is asked here: somebody who manages the channels of an
- * organisation. The act itself then asks again, for the open organisation.
+ * sign-in page too, and the signature names nobody. So who sends 100 MB is asked here: somebody who may reply in an organisation (CM-M3,
+ * specs/024 contracts/files.md U1) or manages its channels. The act itself then asks again, for the open organisation.
  */
 class GuardUploads
 {
@@ -23,7 +23,7 @@ class GuardUploads
     {
         $user = $request->user();
         abort_unless($user instanceof User && DB::table('tenant_member_capabilities')
-            ->where('user_id', $user->getKey())->where('capability_key', Permission::ChannelsManage->value)->exists(), 403);
+            ->where('user_id', $user->getKey())->whereIn('capability_key', [Permission::InboxReply->value, Permission::ChannelsManage->value])->exists(), 403);
         if (! $this->room->isLeft()) {
             // Livewire says this beside the field.
             return response()->json(['errors' => ['files.0' => [UploadRoom::refusal()]]], 422);

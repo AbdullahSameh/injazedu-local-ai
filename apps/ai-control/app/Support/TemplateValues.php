@@ -146,6 +146,33 @@ final readonly class TemplateValues
         return implode("\n\n", $texts);
     }
 
+    /**
+     * The same text for a page on which somebody fills in the values (CM-M3 FR-1626; specs/024 contracts/inbox-page.md E7): what stands fast, and between it
+     * the names of `fields()`. So the page shows what will leave, and knows nothing of places.
+     *
+     * @return list<string|array{field: string}>
+     */
+    public function pieces(mixed $components): array
+    {
+        $pieces = [];
+        foreach (is_array($components) ? $components : [] as $part) {
+            if (! is_string($part['text'] ?? null)) {
+                continue;
+            }
+            $fields = match ($part['type']) {
+                'HEADER' => array_fill_keys($this->header, 'header'),
+                'BODY' => array_map(fn (int $place): string => "body_{$place}", array_flip($this->body)),
+                default => [],
+            };
+            $pieces[] = $pieces === [] ? '' : "\n\n";
+            foreach (preg_split(self::PLACE, $part['text'], flags: PREG_SPLIT_DELIM_CAPTURE) as $place => $found) {
+                $pieces[] = $place % 2 === 0 ? $found : (isset($fields[$found]) ? ['field' => $fields[$found]] : self::shown($found));
+            }
+        }
+
+        return array_values(array_filter($pieces, fn (string|array $piece): bool => $piece !== ''));
+    }
+
     private function isNumbered(): bool
     {
         return array_filter($this->body, fn (string $name): bool => ! ctype_digit($name)) === [];

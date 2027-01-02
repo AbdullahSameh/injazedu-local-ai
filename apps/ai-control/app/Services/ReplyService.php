@@ -32,6 +32,9 @@ final class ReplyService
     /** WhatsApp's own limit, and the database's. */
     public const MOST_CHARACTERS = 4096;
 
+    /** WhatsApp's limit for a text beside a file. */
+    public const MOST_BESIDE_A_FILE = 1024;
+
     public function __construct(private readonly ReplyFiles $files) {}
 
     /** @return Collection<int, MessageTemplate> by id: those that the rules would let leave from this number (023 A8) */
@@ -125,6 +128,6 @@ final class ReplyService
     /** @return array{key: string, type: string, name: string, size: int} */
     private function keep(Tenant $tenant, ?TemporaryUploadedFile $file): array
     {
-        return $this->files->keep($tenant, $file ?? throw new ChannelRefused(__('The file is not here any more. Choose it again.'), 'file'));
+        return $this->files->keep($tenant, $file ?? throw ReplyFiles::gone());
     }
 }

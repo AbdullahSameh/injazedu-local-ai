@@ -302,22 +302,34 @@ def _create_answering() -> None:
                 p_media_size_bytes);
         END $$
     """)
-    # Together C. The sender takes a reply out of `queued` as well, and one of the two finds it.
+    # Together C. The sender takes a reply out of `queued` as well, and one of the two finds it. Who
+    # may cancel is asked here, because no later step could make it good.
     op.execute("""
         CREATE FUNCTION cancel_outbound(
             p_tenant_id bigint, p_outbound_id bigint, p_actor_user_id bigint)
         RETURNS boolean LANGUAGE plpgsql AS $$
         DECLARE
             conversation bigint;
+            author bigint;
         BEGIN
             PERFORM assert_tenant(p_tenant_id);
             PERFORM assert_member(p_tenant_id, p_actor_user_id);
+            SELECT conversation_id, author_user_id INTO conversation, author FROM outbound_messages
+            WHERE tenant_id = p_tenant_id AND id = p_outbound_id AND origin = 'agent';
+            IF NOT FOUND THEN
+                RETURN false;
+            END IF;
+            IF NOT EXISTS (
+                SELECT FROM tenant_member_capabilities
+                WHERE tenant_id = p_tenant_id AND user_id = p_actor_user_id
+                  AND (capability_key = 'inbox.assign'
+                       OR (capability_key = 'inbox.reply' AND author = p_actor_user_id))) THEN
+                RAISE EXCEPTION 'not_allowed';
+            END IF;
             UPDATE outbound_messages
             SET send_state = 'cancelled', finished_at = now(), waiting_rule = NULL,
                 waiting_since = NULL
-            WHERE tenant_id = p_tenant_id AND id = p_outbound_id AND origin = 'agent'
-              AND send_state = 'queued'
-            RETURNING conversation_id INTO conversation;
+            WHERE tenant_id = p_tenant_id AND id = p_outbound_id AND send_state = 'queued';
             IF NOT FOUND THEN
                 RETURN false;
             END IF;

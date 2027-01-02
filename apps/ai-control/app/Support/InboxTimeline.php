@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\InboxRules;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -117,9 +118,12 @@ final class InboxTimeline
      */
     private function messages(array $ids): array
     {
-        return $this->byId($ids, 'SELECT m.id, m.origin, m.kind, m.text, m.unsupported_type, m.reply_to_message_id,
-                (SELECT a.file_name FROM message_attachments a WHERE a.tenant_id = m.tenant_id AND a.message_id = m.id ORDER BY a.id LIMIT 1) AS file_name
-            FROM messages m WHERE m.tenant_id = ? AND m.id = ANY (?::bigint[])');
+        return $this->byId($ids, 'SELECT m.id, m.origin, m.kind, m.text, m.unsupported_type, m.reply_to_message_id, file.*
+            FROM messages m LEFT JOIN LATERAL (
+                SELECT a.id AS attachment, a.mime_type, a.file_name, a.size_bytes, a.download_state, a.storage_key, a.sensitive_kind FROM message_attachments a
+                WHERE a.tenant_id = m.tenant_id AND a.message_id = m.id ORDER BY a.id LIMIT 1
+            ) file ON true
+            WHERE m.tenant_id = ? AND m.id = ANY (?::bigint[])');
     }
 
     /**
@@ -128,8 +132,9 @@ final class InboxTimeline
      */
     private function replies(array $ids): array
     {
-        return $this->byId($ids, 'SELECT o.id, o.author_user_id, o.kind, o.body, o.body_purged_at, o.template_params, o.media_mime_type, o.media_file_name,
-                o.reply_to_message_id, o.send_state, o.delivery_state, f.name AS template, f.components, s.id AS sent_as
+        return $this->byId($ids, 'SELECT o.id, o.author_user_id, o.kind, o.body, o.body_purged_at, o.template_params, o.media_storage_key, o.media_mime_type,
+                o.media_file_name, o.media_size_bytes,
+                o.reply_to_message_id, '.ReplyResult::COLUMNS.', f.name AS template, f.components, s.id AS sent_as
             FROM outbound_messages o
             LEFT JOIN message_templates f ON f.tenant_id = o.tenant_id AND f.id = o.message_template_id
             LEFT JOIN messages s ON s.tenant_id = o.tenant_id AND s.channel_account_id = o.channel_account_id AND s.provider_message_id = o.provider_message_id
@@ -225,7 +230,8 @@ final class InboxTimeline
                 $row->kind === 'text' && $text === null => InboxWords::gone(),
                 default => $text,
             },
-            file: $row->file_name === null ? null : ShownText::file($row->file_name),
+            file: $row->attachment === null ? null : ItemFile::ofCustomer($this->tenant, $row,
+                InboxRules::mayOpenMarked($this->person, $about['conversation'] === $this->customer->conversation ? $this->customer->holderId : null)),
             map: $row->kind === 'location' ? self::map($text ?? '') : null,
             reaction: $reaction,
         );
@@ -240,16 +246,33 @@ final class InboxTimeline
         $text = $row->kind === 'template'
             ? TemplateValues::finished(json_decode($row->components, true), json_decode($row->template_params ?? 'null', true))
             : $row->body;
+        $result = ReplyResult::from($row);
 
         return new InboxItem(...$about, ...$this->answer($row, $answered),
             form: 'reply',
             writer: $this->writer($row->author_user_id),
             word: InboxWords::kind($row->kind, null, $row->template ?? $row->media_mime_type),
             text: $row->body_purged_at !== null ? InboxWords::gone() : ($text === null ? null : ShownText::text($text)),
-            file: $row->media_file_name === null ? null : ShownText::file($row->media_file_name),
+            file: $row->media_storage_key === null ? null : ItemFile::ofReply($this->tenant, $row, $result->state),
             reaction: $reaction,
-            state: ReplyResult::state($row->send_state, $row->delivery_state),
+            state: $result->state,
+            reason: $result->reason,
+            since: $this->since($result->since, $about['at']),
+            author: $row->author_user_id,
+            isOnlyText: $row->kind === 'text' && $row->body !== null,
         );
+    }
+
+    /** FR-1628. Most come to their state in the minute in which they were written, and another day is named. */
+    private function since(?Carbon $since, Carbon $written): ?string
+    {
+        $since = $since?->copy()->timezone($this->tenant->timezone);
+
+        return match (true) {
+            $since === null, $since->format('Y-m-d H:i') === $written->format('Y-m-d H:i') => null,
+            $since->isSameDay($written) => $since->format('H:i'),
+            default => InboxWords::moment($this->tenant, $since),
+        };
     }
 
     private function writer(?int $author): string

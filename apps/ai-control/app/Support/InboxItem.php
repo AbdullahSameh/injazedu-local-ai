@@ -21,7 +21,7 @@ final readonly class InboxItem
         /** What it is, where the text does not say it: a picture, a template. For an event the whole sentence. */
         public ?string $word = null,
         public ?string $text = null,
-        public ?string $file = null,
+        public ?ItemFile $file = null,
         /** The address of a map with the place. */
         public ?string $map = null,
         /** The message that it answers. Its key only if it is on the page. */
@@ -30,6 +30,14 @@ final readonly class InboxItem
         public ?string $reaction = null,
         /** Of a reply: one of `ReplyResult::STATES`. */
         public ?string $state = null,
+        /** Why it was refused, or what it waits for. */
+        public ?string $reason = null,
+        /** When it came to this state, if that was later than the minute in which it was written. */
+        public ?string $since = null,
+        /** Who wrote a reply. Nobody did, if it is the system's. */
+        public ?int $author = null,
+        /** It is a text and nothing else, and its words are still kept: it can be written again (E8). */
+        public bool $isOnlyText = false,
         /** Its sentence has the time already. */
         public bool $saysWhen = false,
     ) {}

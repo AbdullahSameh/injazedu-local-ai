@@ -45,6 +45,8 @@
   | event | one small line in the middle (W2) |
   | reaction | on the message it belongs to; not a line of its own |
 
+  **Settled (2027-01-02, D-CM-143):** under a reply stands first when it was written, then its state. The state has a time of its own only if that is a later minute. Of a reply that waits, the sentence says for what.
+
 - **C3** A message that answers another shows two lines of it above. Pressed, the page goes there if it is loaded.
 - **C4 Text** is escaped, keeps its lines, and has its own direction (`dir="auto"`). Only `http://` and `https://` addresses become links, with their whole address as their text, `rel="noopener noreferrer"`, in a new tab.
 - **C5 A place** has a link to a map with its coordinates. Contact cards are shown as lines of text.
@@ -53,8 +55,11 @@
 - **C7** The menu of a customer's message: Answer this message · Record a stop of offers · Record a stop of everything · Take the stop back · Record an agreement to offers · for a file: Mark as identity document · Mark as payment receipt · Remove the mark. Each is there
   only if the person may do it and it makes sense now.
   **Settled (2027-01-01, D-CM-135):** "Answer this message" is a button of its own, at the customer's messages of this conversation, until T1744 brings the second entry and with it the menu.
+  **Settled (2027-01-02, D-CM-146, which replaces the end of D-CM-135):** it stays a button, and the menu beside it has everything else. The three entries of files are built.
 - **C8** Above it all: name, who has it, and the buttons Take or Assign, the state, and on a phone "Back" and "Customer".
   **Settled (2027-01-01, D-CM-134):** the three states stand beside each other as buttons, and the one that is true is pressed. Who may not reply sees the word only.
+  **Settled (2027-01-02, D-CM-137):** "Assign to" opens a menu with the names, a mark at the one who has it, and "Nobody" at the end. In a colleague's conversation only who may assign has Take, Assign, the states or "Answer this message". A resolved
+  conversation offers neither Take nor "Assign to".
 
 ## E — The field
 
@@ -65,10 +70,18 @@
   **Settled (2027-01-01):** with the message it answers, and what the last press of Send was told. "Copy text" copies the text of the open conversation.
 - **E5 In place of the field** stands the first of these that is true: the organisation is suspended; sending is off or the number is paused; blocked by WhatsApp; the customer stopped everything and has not written since; a colleague has it; the 24 hours are over (then with
   "Choose a template"). With a text already typed, the text stays beside it, with "Copy text". The note's side stays usable in the first five, except in a colleague's conversation.
+  **Settled (2027-01-02, D-CM-138):** "a colleague has it" is built. A typed text stays in the field, to be read and copied only, and can be sent again as soon as the conversation is free. Who may assign keeps the field, with the sentence above it.
+  **Settled (2027-01-02, D-CM-139):** all six are built (`App\Support\ReplyWay`), and the service asks them again. Who may not reply has no field. If the permission is taken away while somebody types, the text stays, to be copied. The first sentence is
+  read by a super admin only: a member of a suspended organisation reaches none of its pages (016), and an open page tells them to copy their text.
 - **E6** "23 h 41 min left" runs in the browser. At the end E5 takes over, without a call.
 - **E7 A template:** choose, fill in the values and the file, and see the finished text beside. "Send" is possible only when nothing is missing.
+  **Settled (2027-01-02, D-CM-140, D-CM-141):** it opens in place of the field, and a typed text is there again afterwards. What is missing stands marked in the finished text. Only what would leave now is offered. Templates with a file come with T1745.
+  **Settled (2027-01-02, T1745):** they are offered, and "Send" needs their file too. Another template takes the file away.
 - **E8** A refused reply has "Write again": its text goes into the field. If something is typed there, the page asks first. A "not confirmed" one has nothing.
+  **Settled (2027-01-02, D-CM-142):** at refused texts of this conversation, whoever wrote them, for who may write in it now. Templates are chosen again instead.
+  **Settled (2027-01-02, T1745):** a refused reply with a file has no "Write again" either. The file has to be chosen again, and its caption can be copied from the reply.
 - **E9** A reply that waits has "Cancel" for its author and for who may assign.
+  **Settled (2027-01-02, D-CM-142):** pressed, it is cancelled without a question: nothing has left, and the text stays to be read.
 
 ## K — The customer
 
@@ -203,6 +216,13 @@ Show on a map «عرض على الخريطة»
 | You cannot do this here. | لا يمكنك فعل ذلك هنا. |
 | This label is archived. | هذا التصنيف مؤرشف. |
 | The message has more than 4,096 characters. | تتجاوز الرسالة 4096 حرفاً. |
+| *Added on 2027-01-02 (group 10):* Remove the file | إزالة الملف |
+| Uploading the file: :percent % | جارٍ رفع الملف: :percent % |
+| The file did not arrive. Choose it again. | لم يصل الملف. اختره من جديد. |
+| A text beside a file may have up to 1,024 characters. | يمكن أن يصل النص المرافق للملف إلى 1024 حرفاً. |
+| *Added on 2027-01-02 (group 9):* There is no approved template that fits here. | لا يوجد قالب معتمد يناسب هذه المحادثة. |
+| This is what the customer gets | هذا ما سيصل إلى العميل |
+| *Added on 2027-01-02 (group 8):* This person cannot reply here any more. Choose somebody else. | لم يعد بإمكان هذا الشخص الرد هنا. اختر شخصاً آخر. |
 | *Added on 2027-01-01 (group 7):* The customer has a newer open conversation. | للعميل محادثة مفتوحة أحدث. |
 | An earlier version of this text is already on its way. Press Send again to send this one too. | نسخة سابقة من هذا النص في طريقها إلى العميل. اضغط «إرسال» من جديد لإرسال هذه أيضاً. |
 | No answer came. Your text is still here. Press Send again: it will not be sent twice. | لم يصل رد من الخادم. نصك ما زال هنا. اضغط «إرسال» من جديد: لن يُرسل مرتين. |
